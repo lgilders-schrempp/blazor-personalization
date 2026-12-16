@@ -6,6 +6,7 @@ internal static class EditChecks
         InspectConstrainedWidth, RestoreAutomaticWidth, ReorderAfterEarlierSlotRequest,
         DropSupersededOrder, DropSupersededDefaultWithFixedAndHiddenSlots, ResolveChangedSlotWinner,
         RetainNecessarySlotReservation, ReserveFixedAndHiddenSlots, ResetIndependentRequests,
+        FieldResetRepairsDeparture, FieldResetPreservesNecessaryOrders,
         MoveToEmptyGroup, MoveIntoOrderVeto, RejectProtectedAndUnavailableEdits
     ]);
 
@@ -211,6 +212,39 @@ internal static class EditChecks
         ExpectPlacement(all, "ABCD|XY", """{"X":{"widthPercent":35}}""");
         Check.Equal(75m, Item(all, "C").WidthPercent);
         Check.Equal(35m, Item(all, "X").WidthPercent);
+    }
+
+    private static void FieldResetRepairsDeparture()
+    {
+        var screen = Screen("ABC", "XY", locked: "Y");
+        var resized = Accept(screen, Personalization.Empty, "C", new LayoutEdit.Width(45));
+        var moved = Accept(screen, resized.Preferences, "C", new LayoutEdit.Move("to"));
+        var reordered = Accept(screen, moved.Preferences, "X", new LayoutEdit.Position(3));
+        ExpectPlacement(reordered, "AB|CYX", """{"C":{"widthPercent":45,"container":"to"},"X":{"order":3}}""");
+
+        // X can no longer occupy slot 3 when C returns home. Y still owns slot 2.
+        var reset = Accept(screen, reordered.Preferences, "C", new LayoutEdit.Reset());
+        ExpectPlacement(reset, "ABC|XY", "{}");
+        Check.Equal(75m, Item(reset, "C").WidthPercent);
+        Check.Equal(0, reset.Result.Diagnostics.Length);
+        Check.Equal("""{"version":1,"components":{}}""", PersonalizationJson.Write(screen, reset.Preferences));
+    }
+
+    private static void FieldResetPreservesNecessaryOrders()
+    {
+        var screen = Screen("ABCD", "XYZ", locked: "Y");
+        var entry = Requests("""
+            {"A":{"container":"archive","order":9},"B":{"order":2},"C":{"order":1},
+             "D":{"container":"to","widthPercent":45},"T":{"widthPercent":60},"X":{"order":4}}
+            """);
+        var reset = Accept(screen, entry, "D", new LayoutEdit.Reset());
+
+        // Preserve Z before X after D leaves, as well as the reservation at B's default slot.
+        ExpectPlacement(reset, "CBAD|ZYX", """
+            {"A":{"container":"archive","order":9},"B":{"order":2},"C":{"order":1},
+             "T":{"widthPercent":60},"X":{"order":3}}
+            """);
+        Check.Equal("UnknownDestination", reset.Result.Diagnostics.Single().Code);
     }
 
     private static void MoveToEmptyGroup()

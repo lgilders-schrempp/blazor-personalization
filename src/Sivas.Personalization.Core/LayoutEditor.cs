@@ -91,7 +91,12 @@ public static class LayoutEditor
             request = request with { WidthPercent = width.Value == field.DefaultWidth ? null : width.Value };
         }
         else if (edit is LayoutEdit.Reset)
+        {
             request = new ComponentPreference();
+            // Return home through the same insertion and departure repair as a group reset.
+            if (field.Group != field.DefaultGroup)
+                return Place(declaration, preferences, current, field with { Requested = request }, new LayoutEdit.Move(null));
+        }
         else if (edit is LayoutEdit.Position { Value: null })
             request = request with { Order = null };
         else if (edit is LayoutEdit.Move { Container: null, Position: null } && request.Container == field.DefaultGroup)

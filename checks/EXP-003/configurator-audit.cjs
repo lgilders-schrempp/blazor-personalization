@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 
+const defaultOrder = 'customerName quantity deliveryDate reference | carrier tracking | costCenter';
 const exportBox = page => page.locator('#generated-json');
 const download = page => page.locator('.export a[download]');
 const panel = (page, id) => page.locator('.property-panel[data-field="' + id + '"]');
@@ -117,4 +118,26 @@ async function RemountRestoresExport({ page, click, apply, read, vendor }) {
     assert.equal(await read('notifications'), before + ' / ' + before);
 }
 
-module.exports = [PendingAccessPruning, RemountRestoresExport];
+async function ResetFieldRepairsOrigin(ctx) {
+    const { page, click, wait, order, group, codes } = ctx;
+    await click('personalize');
+    await wait('mode', 'Preview');
+    const quantity = await choose(page, 'quantity');
+    await changed(ctx, () => quantity.locator('[data-edit=group]').selectOption('shipping'));
+    await group('quantity', 'shipping');
+    assert.equal(await order(), 'customerName deliveryDate reference | carrier tracking quantity | costCenter');
+
+    const carrier = await choose(page, 'carrier');
+    await changed(ctx, () => carrier.locator('[data-edit=position]').selectOption('3'));
+    assert.equal(await order(), 'customerName deliveryDate reference | quantity tracking carrier | costCenter');
+    assert.equal((await requests(page)).carrier.order, 3);
+
+    await choose(page, 'quantity');
+    await changed(ctx, () => quantity.locator('[data-reset=field]').click());
+    await group('quantity', 'details');
+    assert.equal(await order(), defaultOrder);
+    assert.equal(await codes(), '', 'The reset repairs requests made invalid by the departure');
+    assert.deepEqual(await requests(page), {});
+}
+
+module.exports = [PendingAccessPruning, RemountRestoresExport, ResetFieldRepairsOrigin];
