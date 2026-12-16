@@ -90,6 +90,14 @@ public partial class Home : IAsyncDisposable
             _focusPreview = false;
             await _layoutControls.FocusAsync(preventScroll: true);
         }
+        // The layout can be unchanged while a marker read or a new form is still pending.
+        if (_resumeAfterRender || (_unlock && !Busy && !Locked))
+        {
+            var screen = _screen!;
+            await screen.WaitForPresentationAsync();
+            if (_disposed || screen != _screen)
+                return;
+        }
         if (_resumeAfterRender)
         {
             _resumeAfterRender = false;

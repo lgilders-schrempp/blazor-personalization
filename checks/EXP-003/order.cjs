@@ -75,6 +75,37 @@ async function DeclarationOrderCache({ page, vendor, controls, click, wait, appl
     await counts(page, initial + 2, 1);
 }
 
+// Hold a real declaration read while the previous editor is still on screen.
+async function StructuralEditBarrier({ page, controls, click, quantity, vendor, wait, read }) {
+    await controls();
+    for (const id of ['parent', 'vendor']) {
+        await page.evaluate(() => { orderProbe.hold = true; });
+        await click(id);
+        await page.waitForFunction(() => !!orderProbe.release);
+        try {
+            await quantity.focus();
+            assert.ok(await page.locator('fieldset.business').first().evaluate(f => f.inert || f.disabled),
+                'The previous editor must stay locked until its replacement is rendered');
+            assert.equal(await quantity.evaluate(el => el === document.activeElement), false);
+        } finally {
+            await page.evaluate(() => orderProbe.release());
+        }
+        await page.waitForFunction(() => !document.querySelector('.business').inert &&
+            !document.querySelector('.business').disabled);
+        assert.equal(await quantity.evaluate(el => el.closest('[data-group]').dataset.group), 'shipping');
+        if (id === 'vendor') {
+            assert.equal(await page.locator('#carrier').evaluate(el => el.matches('.rz-textbox')), !vendor);
+        }
+    }
+
+    // Replacing an editor with the same layout must release the lock without a new resolution.
+    assert.equal(await read('resolutions'), '2');
+    await quantity.fill('23');
+    await page.keyboard.press('Tab');
+    await wait('model-quantity', '23');
+    assert.equal(await read('changes'), '1 / 0');
+}
+
 async function StructuralOrderChanges({ page, click, wait, width }) {
     // The registration page has the mixed declarations and a separate callback fixture.
     await page.locator('[data-item=q]').waitFor();
@@ -147,6 +178,6 @@ async function PendingOrderRead({ page, click, wait, width, read }) {
 
 module.exports = {
     observeReads,
-    editorChecks: [DeclarationOrderCache],
+    editorChecks: [DeclarationOrderCache, StructuralEditBarrier],
     registrationChecks: [StructuralOrderChanges, PendingOrderRead]
 };

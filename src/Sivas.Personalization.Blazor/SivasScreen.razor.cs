@@ -29,6 +29,8 @@ public partial class SivasScreen : IAsyncDisposable
     private Task<IJSObjectReference>? _reader;
     private Task<int[]>? _order;
     private long _orderRevision;
+    private long _presentedRevision = -1;
+    private TaskCompletionSource? _presentation;
     private readonly Queue<Func<Task>> _notifications = [];
     private bool _notifying;
     private LayoutDeclaration? _declaration;
@@ -62,6 +64,14 @@ public partial class SivasScreen : IAsyncDisposable
         _registry.Begin();
     }
 
+    // A structural change can replace editors without changing JSON or raising OnResolved.
+    // Wait for the latest registration pass, including any pass that supersedes a pending read.
+    public async Task WaitForPresentationAsync()
+    {
+        while (!_disposed && _presentedRevision != _registry.Revision)
+            await (_presentation ??= new(TaskCreationOptions.RunContinuationsAsynchronously)).Task;
+    }
+
     private void Refresh()
     {
         if (!_disposed)
@@ -78,6 +88,7 @@ public partial class SivasScreen : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         _disposed = true;
+        _presentation?.TrySetResult();
         _notifications.Clear();
         try
         {
@@ -145,10 +156,10 @@ public partial class SivasScreen : IAsyncDisposable
         // Only the latest pass can publish, always using its own current metadata.
         if (_disposed || revision != _registry.Revision || pending != _order)
             return;
-        await PublishAsync(order.Select(index => entries[index].Node).ToArray());
+        await PublishAsync(order.Select(index => entries[index].Node).ToArray(), revision);
     }
 
-    private async Task PublishAsync(LayoutNode[] nodes)
+    private async Task PublishAsync(LayoutNode[] nodes, long revision)
     {
         bool changed = _declaration == null || !Matches(_declaration, nodes);
         if (changed)
@@ -173,6 +184,11 @@ public partial class SivasScreen : IAsyncDisposable
         var sections = nodes.Where(n => n.Kind == LayoutKind.Section).Select(n => owners[n.Key]).ToArray();
         foreach (var section in sections)
             section.Present(layouts.GetValueOrDefault(section.Key), EditSession);
+
+        // Queue all outlet updates before allowing the host to send its browser unlock.
+        _presentedRevision = revision;
+        _presentation?.TrySetResult();
+        _presentation = null;
 
         if (resolve)
             await NotifyAsync(sections, layouts, result);
