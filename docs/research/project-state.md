@@ -10,7 +10,7 @@ Extend the SIVAS Web Blazor framework so a user can edit a running form’s layo
 
 ## Next step
 
-Start with [reusable mode and field selection](live-configurator-plan.md#1-reusable-mode-and-selection). Prove that a user can select a field while the business form remains locked. Then build the panel, generate and reapply JSON, and add direct resizing, reordering and movement between groups. Check each stage before continuing. Track [Q-015 through Q-017](open-questions.md#live-configurator) alongside the existing host and external-update questions.
+Start with [Stage 1A](live-configurator-plan.md#1a-prove-selection-over-the-locked-form). Select Quantity and Carrier over the locked order form using the existing preview controls. Verify that selection leaves the business record, preferences and resolution counts unchanged. Then extract the toolbar and verify isolation across screen and record changes. Follow the [build sequence](live-configurator-plan.md#build-sequence) and [checks for each stage](live-configurator-plan.md#verification-by-stage). Track [Q-015 through Q-017](open-questions.md#live-configurator) alongside the existing host and external-update questions.
 
 The [plain and personalized comparison commits](verification-plan.md#implementation-overhead) are available. Evaluate implementation overhead after the live configurator passes its functional checks, then expand Layer 3. Continue to assess maintainability and separation of responsibilities. Performance evaluation follows functional feasibility.
 

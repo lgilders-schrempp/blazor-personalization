@@ -6,6 +6,8 @@ The [agreed requirements](sivas-web-requirements.md#live-configurator) cover the
 
 Extend the [EXP-003 order form](../../experiments/EXP-003/Components/Pages/Home.razor) in place. Keep its seven datasets as reproducible starting conditions. Use [the existing native and Radzen paths](verification-plan.md#implementation-sequence) and the [paired commits](verification-plan.md#implementation-overhead) for comparison. Record each stage’s evidence before proceeding.
 
+**First deliverable** · [Select a locked field by pointer and keyboard](#1a-prove-selection-over-the-locked-form). Only the Blazor library, the experiment host and its browser checks need to change in stage 1. Start Core editing work in stage 2.
+
 ## Ownership and data flow
 
 | Owner | Proposed change |
@@ -17,11 +19,31 @@ Extend the [EXP-003 order form](../../experiments/EXP-003/Components/Pages/Home.
 
 ### Component arrangement
 
-- **Screen coordinator** owns the current declaration and resolved layout. A stable field ID identifies the selection through reordering or remounting.
-- **Configurator** receives the session and current screen state. It renders a toolbar, a selection layer and a property panel. The panel reports width, position, group and reset requests to the coordinator.
-- **Section outlets** continue to render one instance of each eligible field. The selection layer uses their existing field and group boundaries. Show controls only during configuration.
+Proposed component tree inside [Home](../../experiments/EXP-003/Components/Pages/Home.razor). All new components inherit its existing Interactive Server render mode.
 
-The current [host guard](../../experiments/EXP-003/Components/Pages/Home.razor.js) makes the business region inert. Put the configurator outside that region. First try a sibling overlay aligned with [rendered fields](../../src/Sivas.Personalization.Blazor/SectionOutlet.razor). Recompute bounds on relevant renders, scrolling and resizing. Provide keyboard access to selection and commands without focusing a business input. Keep the lock in place until the screen has presented the current layout.
+```text
+Home
+├── Dataset selector and business prompts                         application
+├── SivasConfigurator                                            Layer 2
+│   ├── Mode toolbar
+│   ├── Preview region
+│   │   ├── ChildContent → fieldset → EditForm → SivasScreen      existing application markup
+│   │   └── SelectionLayer → one button per visible named field
+│   └── PropertyPanel                                            from stage 2
+└── Experiment inspector and standalone section                   application
+```
+
+Wrap the existing form once. Keep the toolbar, overlay and panel **outside** the disabled fieldset and the `EditForm`. The [host guard](../../experiments/EXP-003/Components/Pages/Home.razor.js) makes the business region inert. Keep that protection intact. Leave each field, its binding and the existing [Radzen wrapper](../../experiments/EXP-003/Components/Vendor/SivasTextBox.razor) unchanged.
+
+| Proposed unit | State and contract |
+|---|---|
+| `SivasConfigurator.razor` | Accept the existing session, host availability, form content and screen-level callbacks. Own a stable internal coordinator cascaded only into this configurator. Render the reusable controls alongside the form. |
+| `SivasScreen.razor.cs` | Attach the current screen instance to the nearest coordinator. Supply an immutable view of the current declaration and resolved layout. Detach only the matching instance on disposal. A screen without a configurator keeps its current behavior. |
+| `SelectionLayer.razor` and its collocated CSS and JS | Render keyed, focusable controls in resolved order. JS measures and positions them. The coordinator validates selection and stores the selected field ID. |
+| `PropertyPanel.razor` | Receive one selected field’s defaults, requests, effective values and permitted operations. Emit edits and reset requests. Keep transient invalid input local to the panel. |
+| `PersonalizationSession.cs` | Remain the single owner of accepted, preview and waiting preferences. A selection or pointer position never becomes a preference. |
+
+The order form and isolated example in EXP-003 currently share `_layouts`. Scope selection by the mounted screen and edit session. Never use session identity alone, a document-wide field query or a global selection service.
 
 ### One path for edits
 
@@ -37,38 +59,96 @@ The current [host guard](../../experiments/EXP-003/Components/Pages/Home.razor.j
 
 [FEAT-007](live-configurator-acceptance.md#feat-007--reusable-personalization-mode) and the selection part of [FEAT-005](live-configurator-acceptance.md#feat-005--live-configuration-panel) · WEB-033–034, WEB-045–050
 
-- First prove the locked-form interaction boundary with Quantity and Carrier. Extract reusable entry, Save, Cancel and Reset controls from [Home](../../experiments/EXP-003/Components/Pages/Home.razor.cs). Retain the application callbacks for business edits and external delivery.
-- Make the selected field and group visible with no change to field declarations. Clear unavailable selections. End any active interaction on disposal or loss of eligibility. Allow only one active operation.
-- Keep the existing dataset selector as an experiment input. Use it to test selection across remounts before implementing editing.
+#### 1A. Prove selection over the locked form
 
-**Exit check.** Select both fields by pointer and keyboard with the business area locked. Scroll, resize, switch dataset, revoke access and replace the record after exit. Verify the [existing mode checks](acceptance-criteria.md#personalization-mode-checks), independent screen state, no business callbacks and no additional field markup. Later stages repeat conflict and cancellation checks with real gestures.
+Build the smallest working path in [the Blazor library](../../src/Sivas.Personalization.Blazor/) and wire it to the existing Personalize button in EXP-003. Start with the existing mode commands. Leave Core, JSON and the page’s field declarations alone.
+
+1. Add the configurator boundary and a screen-local coordinator. Attach the main `SivasScreen` instance. On preview entry provide the latest presented field list even if entry keeps the same document. Project visible, authorized, named items in resolved order with their owning group keys. Include restricted fields for inspection. Use the stable ID as the initial accessible name if no display name is available.
+2. In [screen publication](../../src/Sivas.Personalization.Blazor/SivasScreen.razor.cs), update that projection after the section presentations are queued and before awaiting external callbacks. Notify the selection layer only when its input changes. Do not rely on `OnResolved` for this work. An editor can remount without a new resolution.
+3. Render a sibling overlay inside the same positioned region. Use native `type="button"` controls keyed by ID with pressed state and a visible focus outline. Pointer activation, Enter and Space select the same field. Highlight its wrapper and group. Let Tab traverse the controls without focusing an editor.
+4. After rendering, pass region and overlay element references to the JS module. Match the existing [outlet](../../src/Sivas.Personalization.Blazor/SectionOutlet.razor) wrappers by `data-item` inside that region. Read the actual group element for the highlight, including unnamed groups. Hide targets until positioned. Recalculate on resize, captured scroll and relevant business subtree changes. Batch reads and writes per animation frame and keep overlay mutations out of the observed subtree.
+
+**First checkpoint.** In Default, select Quantity by pointer and Carrier by keyboard. Repeat with the Radzen carrier and after scrolling and wrapping. The form remains inert. Selection must leave business values, callbacks, submissions, preferences, resolution and order-read counts unchanged. Resolve [Q-015](open-questions.md#live-configurator) here before adding edit commands.
+
+#### 1B. Coordinate entry and exit
+
+Extract the toolbar and public mode operations only after 1A works. Route both the toolbar and host actions through the same transition. Keep the host’s existing dataset shortcuts as test inputs.
+
+| Action | Transition and observable result |
+|---|---|
+| Enter or load a preset | Use the [existing guarded request](../../experiments/EXP-003/Components/Pages/Home.razor.cs) and `TryPreviewAsync`. Keep the request pending if the host offers business Save, Discard or Keep editing. Ignore competing requests while checking. Show selection controls only after entry succeeds. |
+| Select or refresh | Keep selection local. Refresh the selection layer and panel without a parent render for each click. A valid selection follows its ID across a move or same-ID editor replacement. |
+| Reset layout | Preview empty deviations through the same guarded path. Keep the entry snapshot available for Cancel. Preserve the experiment’s Default preset label. |
+| Save or Cancel | Invalidate outstanding interactions, remove overlay controls and call `FinishPreview` once. Respect the latest deferred layout. The host waits for `WaitForPresentationAsync` and checks the current screen and preferences before unlocking. Restore keyboard access outside the removed overlay. |
+| Incoming layout | Continue to use `ReceiveAsync` and the existing [safe-point policy](open-questions.md#personalization-mode). A waiting snapshot cannot initiate a gesture, settle business edits or interrupt a preview. |
+
+Keep business validation, pending-save state, record replacement and the [browser guard](../../experiments/EXP-003/Components/Pages/Home.razor.js) in the host. A toolbar command goes up once. The new session state comes back down through parameters. Avoid a change callback on every screen publication, which would trigger another registration pass.
+
+#### 1C. Reject stale actions and verify cleanup
+
+- Track the attached screen, edit session and a preview generation. Invalidate prior work on exit, replacement and disposal. Reject actions while a newer presentation is pending. Recheck the target against current permissions and the latest presented snapshot before accepting it. Use [registry revisions](../../src/Sivas.Personalization.Blazor/Registration.cs) for pending reads only. An ordinary unchanged rerender must not restart selection.
+- Clear a confirmed revoked or removed target during pruning, even when a browser order read is outstanding. If the DOM temporarily loses an editor, hide its button until remapping finishes. Retain the ID only while the current declaration still permits selection. Regranting access must not revive a cleared selection.
+- On exit or detachment cancel scheduled frames, disconnect observers and remove listeners. Release JS references on disposal and tolerate circuit loss. A delayed reply from an old screen cannot affect its replacement.
+
+**Stage 1 exit.** Pass the first checkpoint and the existing [clean-entry and exit checks](acceptance-criteria.md#personalization-mode-checks). Hold a marker read, revoke the selected field, release the read and regrant. Switch carrier implementation, replace a record and try two independent screens with the same IDs. Verify no stale highlight, duplicate buttons, callbacks or observer activity after exit. Repeat the conflict checks with real gestures in stages 4–6.
 
 ### 2. Property panel and edit operations
 
 [FEAT-005](live-configurator-acceptance.md#feat-005--live-configuration-panel) · WEB-035–039, WEB-040
 
-- Start with a read-only selection model containing defaults, requested and effective values, allowed actions and reasons. Derive these from current declarations and Core rules. Show why a requested width differs from the effective width.
-- Implement set and reset for width, then position, then group and whole-field reset. Reuse these operations in every later stage. Keep the source dataset immutable. Check how [screen equality](../../src/Sivas.Personalization.Blazor/SivasScreen.razor.cs) detects a changed request even when its original source JSON is unchanged.
-- For placement, derive the intended sequence of eligible siblings, reserving fixed positions and counting temporarily hidden slots. Translate it to one-based requests and verify the resolved result. Change only affected placement requests. On a group change, drop an obsolete source position unless the user chooses a valid destination position.
+#### 2A. Establish a shared edit operation
 
-**Exit check.** With the panel alone, reproduce a resize, a reorder, a permitted group change and both reset scopes. Exercise a veto, a stale selection, an empty group, a fixed slot and a second reorder after an earlier edit. Check that the selected field stays attached to its ID and invalid input cannot replace a valid result.
+Add an immutable edit operation in [Core](../../src/Sivas.Personalization.Core/) and a thin dispatcher on the attached Blazor screen. Reuse [LayoutRules](../../src/Sivas.Personalization.Core/LayoutRules.cs) and the resolver for eligibility, effective bounds, vetoes and reasons. Keep the existing JSON reader tolerant of invalid external input. Reject an invalid interactive request before replacing the current preview.
+
+| Proposed operation | Behavior |
+|---|---|
+| Inspect a field | Return defaults, requested and effective values, permitted actions, bounds, target groups and restriction reasons for a visible authorized ID. A restricted field can still explain why a control is disabled. |
+| Set or reset width | Change only `widthPercent`. Reset removes the request. The destination may still narrow the displayed width. Automatic sizing remains automatic until an explicit resize completes. |
+| Set position or move | Take a one-based logical position or a destination with optional position. When the destination changes, clear the old group’s slot request unless a new position was supplied. Honor the existing rule for arrivals that cannot reorder. |
+| Reset property or field | Remove the selected request, or the whole field entry. Drop an empty entry. Preserve independent settings and re-evaluate any position tied to a changed destination. |
+
+Return the candidate preferences and resolved result, or a rejection explaining the constraint. Blazor checks the current preview and declaration before accepting a candidate. Publish one final result to the screen and its sections. Trial resolutions must never reach host callbacks. Keep the UI, JS and Radzen types out of Core.
+
+#### 2B. Prove the panel path with width first
+
+1. Bind the read-only selection model to `PropertyPanel`. Show the requested width separately when the effective width is constrained.
+2. Connect width and width reset. Keep unaccepted text in the panel. Submit a complete value through the dispatcher. Refresh the screen and panel together on acceptance. Enter in a panel input cannot submit the business form.
+3. Address the cache before adding more actions. [Personalization](../../src/Sivas.Personalization.Core/Personalization.cs) currently has an internal constructor. An immutable edit can retain the original `SourceJson` while changing `Components`. Extend the equivalence used by `SivasScreen.Displays` to compare actual requests as well as source and diagnostics, with a fast path for identical instances. Check a changed request with the same source, an equivalent reapplication and the existing empty-versus-invalid-null case.
+4. Update the [host’s preset name and reapply paths](../../experiments/EXP-003/Components/Pages/Home.razor.cs). Use a safe custom-layout label when edited requests no longer match a preset. Reapply the current requests rather than reparsing the original source. Keep a preset load distinct from an edit.
+
+#### 2C. Add position, group and reset commands
+
+Plan a move against the resulting membership first. Use the existing [slot rules](mvp-design.md#fixed-residents) to reserve fixed residents and include temporarily hidden members in the sequence. Remove the selected item from the movable sequence and insert it at the intended legal slot, preserving relative order among unaffected siblings.
+
+Start with the selected field’s request. Resolve it and compare the affected groups with the intended sequence. If earlier explicit slots conflict, adjust only displaced placement requests, then remove redundant requests where replay preserves the result. Reject an unrepresentable result without changing the prior preview. Leave unrelated widths, groups and sections untouched.
+
+**Distinguishing case.** From A B C D put D second, then put C second. Expect A C D B. Setting C to 2 while leaving a competing D at 2 can produce a different order. Check the full sequence and absence of a new collision. Also retain a necessary default-slot reservation such as B at 2 when C moves first in A B C.
+
+**Stage 2 exit.** Reproduce the resize, reorder, permitted move and both reset scopes using only the panel. Exercise a veto, stale selection, empty group, fixed slot and repeated edits. Check precise order and unchanged unrelated requests. Close [Q-016](open-questions.md#live-configurator) with the export replay in stage 3.
 
 ### 3. Generate, export and reapply preferences
 
 [FEAT-006](live-configurator-acceptance.md#feat-006--configuration-generation) · WEB-040–044, WEB-022
 
-- Use the existing [v1 writer and reader](../../src/Sivas.Personalization.Core/PersonalizationJson.cs). Keep the original source available separately from the generated JSON. Expose a live experiment view and an explicit export and reapply path. A file or text exchange is sufficient for the experiment.
-- The writer iterates eligible declarations. Keep the full set of recognized requests in session memory so editing one field does not delete a temporarily unavailable field’s request. Use the authorized projection for export. Exercise [the compatibility cases](open-questions.md#live-configurator) before using this approach for storage.
-- Compare a fresh resolution of the export with the preview. Check actual IDs, groups, order and effective widths against independent expectations. Preserve a request for a default slot when removing it would change sibling order.
+1. **Separate source, working state and export.** Keep the original document unchanged for diagnostics. Keep the entry preferences separately for Cancel. Retain all recognized requests in the session, including temporarily unavailable ones. Generate the current authorized deviations with [PersonalizationJson.Write](../../src/Sivas.Personalization.Core/PersonalizationJson.cs). The exported projection must never become the backing store for the next field edit.
+2. **Wire the experiment.** Refresh a read-only generated JSON view after a completed edit or a declaration change affecting export. Keep the source view distinct. Start with a text box for copying generated v1 and a separate explicit load action. Route reapplication through the existing reader and clean-entry checks. Never load a partially typed document automatically.
+3. **Prove replay.** For the same declaration, compare a fresh resolution of the export against independently expected IDs, membership, order, effective widths and temporary visibility. Check the session separately by revoking and restoring an unrelated field. The authorized export must omit it while unavailable. Unknown source properties stay in the original document. Durable merging is outside this iteration.
 
-**Exit check.** Pass the JSON cases, including Combined, Outdated, a temporary restriction, a necessary slot reservation and whole-layout reset. Repeat an edit and its inverse. Verify Cancel leaves the entry document intact and Save keeps the working configuration for the session.
+**Stage 3 exit.** Pass the JSON cases, including Combined, Outdated, a temporary restriction, a necessary slot reservation and whole-layout reset. Repeat an edit and its inverse. Verify Cancel leaves the entry document intact and Save keeps the working configuration for the session. Record [Q-017](open-questions.md#live-configurator) evidence before introducing drag behavior.
+
+### Shared gesture handling for stages 4–6
+
+Keep gesture state local to the configurator. Extend the selection layer module for pointer handling and report completed actions through the same screen coordinator. At start capture the interaction ID, current screen and preview generation, field, starting value and applicable limits or destinations. Use the browser for pointer capture, hit testing and animation-frame feedback. Send one completed intent to the same dispatcher as the panel. Keep keyboard actions available through the same rules.
+
+Only one gesture may be active. On Escape, pointer cancellation, lost capture, invalidation or exit, clear provisional geometry and indicators and invalidate the interaction ID. Reject a late completion or a second submission of the same ID. A stale cancellation must not roll back a newer accepted edit.
 
 ### 4. Direct resizing
 
 [FEAT-002](live-configurator-acceptance.md#feat-002--interactive-resizing) · WEB-014–022
 
-- Add the right-edge handle and arrow controls. Measure the rendered wrapper against the current group. Start automatic sizing at its rendered width. Use percentage-point steps, bounded by the current permitted range.
-- Keep pointer movement and live feedback in the browser. Reuse the panel’s width operation at completion. Restore the previous preview on Escape, lost capture or invalidation. Release pointer capture and remove listeners when the interaction ends.
+1. Connect the right-edge handle and arrow keys to the panel’s width operation. Measure the wrapper and its current field container using the same boxes as the [width checks](../../checks/EXP-003/browser.cjs). Start automatic sizing at the rendered width. A click without movement leaves the width request unchanged.
+2. Convert the change in width to percentage points of the current group. Apply one-point steps and clamp to the effective range, including fractional limits. Keep untouched decimal requests exact. Show the live value and allow natural reflow. Clear the temporary width when Blazor presents the accepted result or the gesture is cancelled.
+3. Check both the 75% default in Details and the narrower Shipping group. Reset after a move and confirm a temporary 50% cap does not become an explicit override.
 
 **Exit check.** Compare drag, keyboard and panel outcomes, including the 25% and 50% boundaries, automatic reset, responsive wrapping, revocation and 100 resize cycles. Verify no per-move server call, stale handler or unrelated width change.
 
@@ -76,8 +156,9 @@ The current [host guard](../../experiments/EXP-003/Components/Pages/Home.razor.j
 
 [FEAT-003](live-configurator-acceptance.md#feat-003--interactive-reordering) · WEB-023–027
 
-- Add a drag handle, live insertion indicator and keyboard movement. Map positions on wrapped rows to logical slots using the current resolved group. Reuse the panel’s placement operation.
-- Keep indicator movement provisional. Publish the drop once. Discard invalid targets, stale replies and cancelled interactions.
+1. Connect keyboard moves to the panel’s placement operation. Derive a map from visible insertion points to permitted logical slots, carrying fixed and hidden slots through the calculation.
+2. Use that map for hit testing on wrapped rows. Show a provisional insertion line and leave the editor DOM in place until the drop resolves. Recalculate geometry after reflow. Cancel if the underlying placement options change.
+3. Exercise a drop back into the starting slot, an occupied fixed position and the repeated reorder from [stage 2C](#2c-add-position-group-and-reset-commands). A no-op cannot add a request or a callback.
 
 **Exit check.** Compare pointer, keyboard and panel results for ordinary, fixed and hidden siblings. Save, export and reload. Check visual, DOM and forward and reverse keyboard order after exit.
 
@@ -85,10 +166,23 @@ The current [host guard](../../experiments/EXP-003/Components/Pages/Home.razor.j
 
 [FEAT-004](live-configurator-acceptance.md#feat-004--movement-between-groups) · WEB-028–032
 
-- Extend the existing drag interaction to other groups in the section. Include empty targets. Derive allowed destinations, placement and effective width from the same constraints used by the panel.
-- Show a provisional destination and width. Validate the move again at drop. Preserve independent width requests and use incoming placement when reordering is prohibited.
+1. Extend the placement map to eligible groups within the section. Derive provisional membership, position and effective width with Core. Include a target area for an empty receiving group. Keep restricted destinations distinguishable and omit unauthorized ones.
+2. On drop submit the destination and optional position together. Recheck permissions and bounds against the current declaration. Preserve independent width requests. Use incoming placement when reordering is prohibited.
+3. Wait for the new outlet before restoring the selected highlight. Disable a target during a drag and exercise a delayed response after cancellation. Confirm the prior group still contains the original field exactly once.
 
 **Exit check.** Exercise valid, prohibited, incompatible, empty and removed destinations. Move a field out and back. Verify the complete field, its label, help, validation, binding and the saved layout on both editor paths.
+
+## Verification by stage
+
+Extend the existing runners. These are planned cases. Record observed results separately.
+
+| Stage | Where to check | Distinguishing evidence |
+|---|---|---|
+| 1A | New `checks/EXP-003/configurator.cjs` registered in [browser.cjs](../../checks/EXP-003/browser.cjs) | Both editor paths allow pointer and keyboard selection with the form locked. Compare the selected ID, focus, aligned target and unchanged business and resolution counters. |
+| 1B–1C | [Mode](../../checks/EXP-003/mode.cjs), [order](../../checks/EXP-003/order.cjs) and registration fixtures | Reuse the held order reply and same-ID replacement probes. Verify stale event rejection, screen isolation, guard behavior, cleanup and exactly one set of notifications per changed layout. |
+| 2 | New `EditChecks.cs` in the [Core runner](../../checks/Sivas.Personalization.Core.Checks/) plus panel checks | Assert literal sequences and requests for success, veto, reset and conflicting earlier edits. The panel and form show the same current revision. |
+| 3 | Extend [JSON checks](../../checks/Sivas.Personalization.Core.Checks/JsonChecks.cs) and the configurator cases | Load generated JSON in a fresh session. Compare expected layout and exported properties. Check temporary revocation independently of the export. |
+| 4–6 | Extend configurator cases on both editor paths | Compare each gesture with its panel equivalent. Include wrapped rows, a narrow viewport, cancellation, stale completion, source and destination vetoes and validation after exit. |
 
 ## Completion and follow-up
 
