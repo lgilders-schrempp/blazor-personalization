@@ -6,6 +6,8 @@ A user can preview and reset layouts on an open form once business edits are set
 
 **Evidence.** [Current browser results](experiments/EXP-003-personalization-mode.md) map the checks below to the clean-record workflow. [Earlier results](experiments/EXP-003-blazor.md#research-baseline) cover the previous mid-edit workflow.
 
+The [live configurator acceptance criteria](live-configurator-acceptance.md) cover FEAT-002 through FEAT-007. The checks below remain the baseline for those features.
+
 ## Functional checks
 
 | Requirement | Exercise | Observable result |

@@ -1,6 +1,8 @@
 # SIVAS Web personalization
 
-**MVP 01 · Declarative form layout** — Personalization mode lets users resize, reorder and move annotated fields after settling business edits. See the [MVP design](docs/research/mvp-design.md), [Web requirements](docs/research/sivas-web-requirements.md), [implementation plan](docs/research/implementation-plan.md) and [EXP-003 verification plan](docs/research/verification-plan.md).
+**MVP 01 · Declarative form layout** — The running EXP-003 application previews supplied JSON layouts after the user settles business edits. See the [MVP design](docs/research/mvp-design.md), [Web requirements](docs/research/sivas-web-requirements.md) and [EXP-003 verification plan](docs/research/verification-plan.md).
+
+**Next Layer 2 milestone** — The [live configurator plan](docs/research/live-configurator-plan.md) covers a reusable panel, JSON export, interactive resizing, reordering and movement between groups. The [acceptance criteria](docs/research/live-configurator-acceptance.md) describe the planned behavior.
 
 [Project state](docs/research/project-state.md) · [Open questions](docs/research/open-questions.md) · [Native SIVAS requirements](docs/reference/sivas-personalization-requirements.md)
 
@@ -38,7 +40,7 @@ The [mode checks](checks/EXP-003/mode.cjs) and [audit checks](checks/EXP-003/aud
 
 To check the [declaration order cache](docs/research/experiments/EXP-003-blazor.md#declaration-order-cache), run `node checks/EXP-003/browser.cjs DeclarationOrderCache StructuralOrderChanges PendingOrderRead`. The checks count order reads during edits and structural changes, and exercise delayed replies.
 
-See the [current evidence and limits](docs/research/experiments/EXP-003-personalization-mode.md) and [next comparison](docs/research/verification-plan.md#implementation-overhead).
+See the [current evidence and limits](docs/research/experiments/EXP-003-personalization-mode.md) and [comparison baselines](docs/research/verification-plan.md#implementation-overhead).
 
 ## Historical demo
 

@@ -1,18 +1,18 @@
 # Project state
 
-**16 December 2026 · Research · MVP 01 · Personalization mode exercised in EXP-003**
+**16 December 2026 · Research · MVP 01 · Layer 2 live configurator planned**
 
 ## Current decision
 
-Build a standalone personalization framework for SIVAS Web. A developer declares each field once. Users settle pending business edits before entering [personalization mode](sivas-web-requirements.md#personalization-mode). They preview resizing, reordering and moves with business input disabled, then save the layout or cancel. The [first 13 Web requirements](sivas-web-requirements.md) and [FEAT-001 acceptance criteria](acceptance-criteria.md) define the agreed scope.
+Extend the SIVAS Web Blazor framework so a user can edit a running form’s layout through a reusable panel and direct manipulation. Keep the [clean-record workflow](sivas-web-requirements.md#personalization-mode), existing field declarations and JSON v1. The application supplies business rules and access decisions. Layer 2 supplies the configuration UI.
 
-[EXP-003](verification-plan.md) exercises the [three layers](scope-and-architecture.md) in a purpose-built form with one composed Radzen editor. Verify functionality and reliability first, then extract a plain Blazor copy for comparison. Judge implementation overhead, maintainability and separation of responsibilities. Performance comes later.
+[WEB-014 through WEB-050](sivas-web-requirements.md#live-configurator) and [FEAT-002 through FEAT-007](live-configurator-acceptance.md) are agreed. The running [EXP-003 baseline](experiments/EXP-003-personalization-mode.md) verifies dataset-driven preview. Interactive editing is planned.
 
-## Next decision
+## Next step
 
-The [personalization mode results](experiments/EXP-003-personalization-mode.md) cover the [revised acceptance checks](acceptance-criteria.md#personalization-mode-checks). The experiment removed draft transfer and uses the stock number editor. The host detects pending browser input, asks the user to settle edits and blocks business submission during preview. Keep [Q-013 and Q-014](open-questions.md#personalization-mode) in view when assessing other editors and competing external changes.
+Start with [reusable mode and field selection](live-configurator-plan.md#1-reusable-mode-and-selection). Prove that a user can select a field while the business form remains locked. Then build the panel, generate and reapply JSON, and add direct resizing, reordering and movement between groups. Check each stage before continuing. Track [Q-015 through Q-017](open-questions.md#live-configurator) alongside the existing host and external-update questions.
 
-Next, [extract the plain Blazor page](verification-plan.md#implementation-overhead). Compare the same form and business workflow. Count the host guard, mode controls, reusable integration and framework code separately. The [earlier mid-edit implementation](experiments/EXP-003-blazor.md#research-baseline) remains a research comparison.
+The [plain and personalized comparison commits](verification-plan.md#implementation-overhead) are available. Evaluate implementation overhead after the live configurator passes its functional checks, then expand Layer 3. Continue to assess maintainability and separation of responsibilities. Performance evaluation follows functional feasibility.
 
 ## Planning cycle
 
@@ -25,6 +25,8 @@ Next, [extract the plain Blazor page](verification-plan.md#implementation-overhe
 Follow the [documentation conventions](../documentation-conventions.md) for recording decisions and linking evidence.
 
 ## Deferred work
+
+[FEAT-008 · User-controlled visibility](sivas-web-requirements.md#deferred) is deferred. Continue to enforce the application’s visibility and authorization rules.
 
 The [native inventory](../reference/sivas-personalization-requirements.md) and [Web ratings](sivas-web-requirement-ratings.md) remain references. Review relevant checks as each objective arises. The earlier 14 candidates are provisional. Keep [native evidence gaps](../reference/sivas-personalization-requirements.md#coverage-gaps) distinct from Web design decisions.
 

@@ -2,6 +2,8 @@
 
 **MVP 01 · Agreed research scope · 16 December 2026**
 
+[Live configurator](#live-configurator) · [Deferred scope](#deferred)
+
 ## Declarative component layout
 
 A screen author declares each field once. In personalization mode the user can preview a JSON layout on the open form, then accept it or return to the previous layout. The [standalone framework](scope-and-architecture.md) owns personalization. The application owns the form and its rules.
@@ -35,13 +37,88 @@ A screen author declares each field once. In personalization mode the user can p
 
 **Trade-off.** Users finish or discard edits before reorganizing a form. This removes the need to transfer partial input, parse errors and caret positions between recreated editors. The [earlier implementation](experiments/EXP-003-blazor.md#research-baseline) tested that more demanding behavior.
 
+## Live configurator
+
+**Agreed scope for the next Layer 2 iteration.** After settling business edits, a user can change the width, position and group of an existing field directly on the form or through one panel. The running [FEAT-001 experiment](experiments/EXP-003-personalization-mode.md) currently previews supplied datasets. The requirements below describe the next increment.
+
+[Acceptance criteria](live-configurator-acceptance.md) · [Implementation plan](live-configurator-plan.md) · [Personalization mode](#personalization-mode)
+
+### FEAT-002 · Interactive resizing
+
+| ID | Agreed behavior |
+|---|---|
+| WEB-014 | Show a resize handle on the right edge of each eligible field only in personalization mode. |
+| WEB-015 | Support horizontal pointer dragging and keyboard arrow keys. |
+| WEB-016 | Preview the changing width live and show its percentage during the interaction. |
+| WEB-017 | Measure against the current group’s available width. Use one percentage point per interactive step. Preserve the [v1 precision](proposals/personalization-v1.md#input-limits) of untouched requests. |
+| WEB-018 | Enforce effective minimum, maximum and inherited resize permissions throughout the interaction, including restrictions at the current destination. |
+| WEB-019 | Let fields wrap naturally. Resizing one field leaves its neighbors’ configured widths and logical order unchanged. |
+| WEB-020 | Reset an individual field to its application width, including automatic sizing, subject to the current group’s limits. |
+| WEB-021 | Include width changes in live preview, layout Save, Cancel and whole-layout Reset. |
+| WEB-022 | Express a changed width as a v1 deviation. Keep independent placement and other preferences intact. |
+
+### FEAT-003 · Interactive reordering
+
+| ID | Agreed behavior |
+|---|---|
+| WEB-023 | Show a drag handle for eligible fields in personalization mode. |
+| WEB-024 | Support pointer and keyboard reordering within the current group. |
+| WEB-025 | Show a live insertion indicator at the intended position. |
+| WEB-026 | Honor inherited constraints, [fixed residents](mvp-design.md#fixed-residents) and the slots of temporarily hidden fields. |
+| WEB-027 | Keep visual order, DOM order and keyboard traversal consistent after the change. |
+
+### FEAT-004 · Movement between groups
+
+| ID | Agreed behavior |
+|---|---|
+| WEB-028 | Allow a field to be dragged to a permitted group in the same section, including an empty group. |
+| WEB-029 | Visually distinguish eligible and prohibited destinations without revealing unauthorized content. |
+| WEB-030 | Preview the resulting placement and effective width before the drop. |
+| WEB-031 | Respect movement permissions, allowed destinations, receiving rules, independent reorder restrictions and [width compatibility](mvp-design.md#width-precedence). |
+| WEB-032 | Move the field as a unit with its label, editor, help and validation display. |
+
+### FEAT-005 · Live configuration panel
+
+| ID | Agreed behavior |
+|---|---|
+| WEB-033 | Select an eligible field directly on the form while configuring. |
+| WEB-034 | Highlight the selected field and its current group. |
+| WEB-035 | Show the application defaults and the current effective configuration of the selection. |
+| WEB-036 | Offer precise controls for percentage width, one-based position and destination group. |
+| WEB-037 | Disable prohibited settings and explain the applicable restrictions. |
+| WEB-038 | Keep direct interactions and panel edits synchronized in both directions. Retain prior changes when selection changes. |
+| WEB-039 | Reset one property or all preferences for the selected field independently of the rest of the form. |
+
+### FEAT-006 · Configuration generation
+
+| ID | Agreed behavior |
+|---|---|
+| WEB-040 | Maintain editable layout preferences for the duration of a personalization session. |
+| WEB-041 | Generate [JSON v1](proposals/personalization-v1.md) containing only deviations needed to reproduce the layout against current application defaults. |
+| WEB-042 | Show the generated JSON live in the experiment application as edits complete. |
+| WEB-043 | Preserve unrelated preferences when editing a property. Keep the original input available under the [compatibility rules](scope-and-architecture.md#preference-compatibility). |
+| WEB-044 | Allow users to export the generated configuration and reapply it to the same screen. |
+
+### FEAT-007 · Reusable personalization mode
+
+| ID | Agreed behavior |
+|---|---|
+| WEB-045 | Layer 2 supplies a reusable configurator that manages selection, interaction state and preview per screen. |
+| WEB-046 | Expose entry, layout Save, Cancel and Reset to the application. Accept or discard the session’s changes together. |
+| WEB-047 | Enforce the [clean-record workflow](#personalization-mode) for every entry path. Keep business input, submission and callbacks isolated from configuration. |
+| WEB-048 | Prevent conflicting interactions from running at the same time. |
+| WEB-049 | Handle changes to declarations, permissions and restrictions safely during configuration, including during an active gesture. |
+| WEB-050 | Existing field declarations support the configurator without extra per-field markup or application interaction handlers. Native and composed Radzen editors use the same mechanism. |
+
 ## Integration requirements
 
 Each field has a single declaration. The page needs neither a second layout definition nor a component-specific rendering switch. Reusable framework code resolves and renders the layout. Measure recurring screen work separately from the framework and component integration.
 
 ## Deferred
 
-Free-form layout authoring, drag-and-drop, durable preference storage, user management, shared or named layouts, dynamic creation of components or containers, grid-specific personalization and performance optimization are outside this iteration.
+**FEAT-008 · User-controlled visibility is deferred.** Application-controlled hiding, authorization, read-only rules and reserved slots remain in force. Revisit user hide and restore when the preference format and eligibility rules for required and restricted fields are in scope. This iteration adds no visibility preference or visibility control.
+
+Vertical resizing, resizing multiple fields together, additional snapping, undo/redo history, touch-specific refinements, persistent storage, user management, shared or named layouts, dynamic creation of components or containers, grid-specific personalization and performance optimization are outside this iteration.
 
 ## Relationship to SIVAS Standard
 
@@ -50,6 +127,8 @@ The [native inventory](../reference/sivas-personalization-requirements.md) and [
 | Native check | Web scope |
 |---|---|
 | FM-03 and FC-09 | Respect conditional availability and existing access rules when fields move. The application retains authority under WEB-010. |
-| FM-05 and DX-01 | Exercise sizing and movement within the declared hierarchy under WEB-003 through WEB-006. The earlier assessment deferred moves across groups. The experiment exercises them during preview and checks that the moved field works after exit. |
+| FM-02 | FEAT-007 keeps preview and acceptance local to the session. The host owns business edits. |
+| FM-05, DX-01 and DX-03 | FEAT-002 through FEAT-005 extend the earlier dataset checks with interactive sizing and placement inside the existing hierarchy. The panel provides an alternative to dragging. |
+| DX-02 | The earlier available-fields candidate is deferred as FEAT-008. |
 
-The MVP tests these behaviors through datasets. Native customization controls and full desktop parity remain outside this experiment.
+The [earlier ratings](sivas-web-requirement-ratings.md#ranked-checks) assessed narrower movement and sizing options. Their estimates do not cover the full live configurator. Native customization controls and full desktop parity remain outside this experiment.

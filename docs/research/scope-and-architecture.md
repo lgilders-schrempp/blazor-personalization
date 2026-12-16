@@ -4,7 +4,7 @@
 
 SIVAS Web is the application target. Test a standalone framework for [declarative form layout](sivas-web-requirements.md) in a purpose-built application. The aim is to let developers declare each field once while minimizing recurring screen code.
 
-The [MVP design specification](mvp-design.md) defines the developer API, resolution rules and rendering lifecycle.
+The [MVP design specification](mvp-design.md) defines the developer API, resolution rules and rendering lifecycle. The next [live configurator](live-configurator-plan.md) extends Layer 2 with field selection, a property panel and direct editing of the three v1 properties.
 
 ## Three layers
 
@@ -13,7 +13,7 @@ The experiment integrates all three framework layers into a purpose-built Blazor
 | Build order | Responsibility | Boundary |
 |---|---|---|
 | 1. Framework-independent core | Define the JSON preference format. Resolve requests against the current declarations, defaults and constraints. | Keep UI framework types, editor instances and vendor parameters out of the format and resolver. |
-| 2. Blazor framework | Coordinate [screen-wide resolution](mvp-design.md#screen-ownership), registration, preview and exit. Render each section’s part of the layout. | Keep personalization state per screen and isolate preview from business input. Native Blazor components must work without Radzen. |
+| 2. Blazor framework | Coordinate [screen-wide resolution](mvp-design.md#screen-ownership), registration, preview and exit. Render each section’s part of the layout. Supply the reusable configurator for the next iteration. | Keep personalization state per screen and isolate preview from business input. Native Blazor components must work without Radzen. |
 | 3. Radzen integration | Connect Radzen editors to the same declarations, constraints and rendering mechanism. Translate component-specific parameters where necessary. | Keep Radzen details in reusable integration code. The framework owns layout personalization. |
 | 4. Application integration | Declare the form and eligible components, bindings, business rules, validation and access restrictions. Confirm safe entry, handle business Save or Discard, enforce action restrictions and supply experiment datasets. | The screen retains authority over application state. It has no second layout definition or per-component rendering switch. |
 
@@ -57,7 +57,7 @@ The [earlier proposal](proposals/functional-specification.md#104-application-upd
 
 ## Scope boundaries
 
-- [Q-008](open-questions.md#core-contract) is settled for the MVP. Verify the [two-phase rendering design](mvp-design.md#registration-and-rendering) and the [paired-page comparison](verification-plan.md#implementation-overhead) in EXP-003.
+- [Q-008](open-questions.md#core-contract) is settled for the MVP. Use the [existing rendering design](mvp-design.md#registration-and-rendering) and the [paired-page baseline](verification-plan.md#implementation-overhead) to assess the next iteration.
 - The [original EXP-003 proposal](proposals/EXP-003-sivas-field-layout.md) describes possible ways to supply field content. The [current plan](verification-plan.md) defines the experiment. Reparenting during preview may recreate disabled editors. Verify normal form behavior after exit.
 - The framework targets SIVAS Web. Portability to other UI frameworks, arbitrary vendor support and retrofitting existing forms are outside this experiment. Production architecture remains undecided.
 

@@ -4,6 +4,8 @@
 
 Test [FEAT-001](acceptance-criteria.md) through the [complete stack](scope-and-architecture.md) on the existing order form. The [original proposal](proposals/EXP-003-sivas-field-layout.md) and [earlier implementation](experiments/EXP-003-blazor.md#research-baseline) document the mid-edit relocation experiment.
 
+The [live configurator plan](live-configurator-plan.md) reuses the order form and datasets. Its [acceptance criteria](live-configurator-acceptance.md) extend the baseline below.
+
 ## Implementation sequence
 
 Follow the [Layer 2 simplification plan](implementation-plan.md#layer-2-simplification-plan). The Core results still cover layout resolution. The browser results at `b2c3c65` establish the previous behavior. Keep the results for each workflow separate.
@@ -32,9 +34,9 @@ Repeat the same dataset, switch between layouts and back, and recover from inval
 
 ## Implementation overhead
 
-Preserve the verified personalized page. Copy it and remove personalization, including annotations, layout infrastructure, mode controls and dataset selection. Keep the same underlying editors, default layout, data, bindings, business rules and submit behavior. Exercise both pages with the same inputs. Resolve or explain differences before measuring the diff.
+**Baseline available.** Commit `550eb66` contains the plain order form. Commit `8c30d16` restores the verified dataset-driven form. Inspect the page changes with `git diff 550eb66 8c30d16 -- experiments/EXP-003/Components/Pages`. Both versions retained the seven fields, business save and record-change guards and native and Radzen carrier options. The comparison checked the default layout at 1440 and 390 px, validation, failed and paused saves and record changes on both editor paths.
 
-Use this plain page as the baseline for the final comparison. Keep the [earlier draft-preserving variant](experiments/EXP-003-blazor.md#research-baseline) separate. Account for work by where it is incurred.
+The initial diff includes experiment controls and diagnostics. After the [live configurator](live-configurator-plan.md) passes its functional checks, compare the new page with `550eb66` for total screen overhead and with `8c30d16` for the incremental cost of interactive editing. Repeat the same business scenarios and account for any differences in behavior. Keep the [earlier draft-preserving variant](experiments/EXP-003-blazor.md#research-baseline) separate. Account for work by where it is incurred.
 
 | Cost | Include |
 |---|---|
