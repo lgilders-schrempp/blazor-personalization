@@ -1,6 +1,6 @@
 # SIVAS Web personalization
 
-**MVP 01 · Declarative form layout** — Build a standalone framework for resizing, reordering and moving annotated fields while preserving edits. See the [MVP design](docs/research/mvp-design.md), [Web requirements](docs/research/sivas-web-requirements.md), [implementation plan](docs/research/implementation-plan.md) and [EXP-003 verification plan](docs/research/verification-plan.md).
+**MVP 01 · Declarative form layout** — Personalization mode lets users resize, reorder and move annotated fields after settling business edits. See the [MVP design](docs/research/mvp-design.md), [Web requirements](docs/research/sivas-web-requirements.md), [implementation plan](docs/research/implementation-plan.md) and [EXP-003 verification plan](docs/research/verification-plan.md).
 
 [Project state](docs/research/project-state.md) · [Open questions](docs/research/open-questions.md) · [Native SIVAS requirements](docs/reference/sivas-personalization-requirements.md)
 
@@ -17,6 +17,8 @@ The runner loads the [seven datasets](experiments/EXP-003/Datasets/) from its ou
 
 ## Run EXP-003
 
+**No dirty state during personalization.** The [current experiment](docs/research/experiments/EXP-003-personalization-mode.md) uses stock Blazor numeric input. The [mid-edit implementation](docs/research/experiments/EXP-003-blazor.md#research-baseline) and its original checks remain available at `b2c3c65`.
+
 The [experiment host](experiments/EXP-003/) uses Interactive Server with prerendering disabled. It references Radzen.Blazor 13.6.1. The [Blazor library](src/Sivas.Personalization.Blazor/) has no vendor dependency. With the .NET 10 SDK and the experiment dependencies already in the local NuGet cache, run from the repository root. The first command prepares a fresh checkout from that cache.
 
 ```powershell
@@ -24,15 +26,19 @@ dotnet restore experiments/EXP-003 --source "$env:USERPROFILE\.nuget\packages" -
 dotnet run --project experiments/EXP-003 --configuration Release --no-restore -- --environment Development --urls http://127.0.0.1:5187
 ```
 
-Open [the layout playground](http://127.0.0.1:5187). Use Alt+1 through Alt+7 to change the dataset without clicking away from the editor. Select **Use Radzen for carrier** to compare the composed control. **Experiment controls** includes the stock integer editor and permission changes.
+Open [the layout playground](http://127.0.0.1:5187). Select **Use Radzen for carrier** to compare the composed control.
 
-The [browser checks](checks/EXP-003/browser.cjs) use Node.js and an existing Playwright installation. In a second terminal, run `node checks/EXP-003/browser.cjs`. Set `PLAYWRIGHT_MODULE` to an existing Playwright module directory if it is outside Node's search path. Set `CHROME_PATH` to an existing Chrome executable to use it instead of Playwright's browser. The runner defaults to the loopback address above. Pass a scenario name such as `PendingText` to run a single editor case on both paths.
+1. Edit a value and request **Personalize**, a dataset, **Reset layout** or Alt+1 through Alt+7. Pending edits require **Save order**, **Discard changes** or **Keep editing**. Invalid or failed saves leave the form editable.
+2. In preview, try different datasets or reset to application defaults. Business inputs and submission are disabled. **Save layout** accepts the preview in memory. **Cancel** restores the entry preferences under current rules.
+3. Use **Experiment controls** to simulate a failed or paused order save, permission changes and external layouts. A waiting layout applies after the order is settled and preview ends. Reloading starts a fresh experiment.
 
-The [audit checks](checks/EXP-003/audit.cjs) run with the same command. For example, `node checks/EXP-003/browser.cjs RestoredSubmit OrderedCallbacks` exercises both editor paths and the separate [registration page](http://127.0.0.1:5187/registration-checks). The `NestedDeclarations` case deliberately triggers two invalid nesting errors. The test page catches them and the server logs them.
+The [browser checks](checks/EXP-003/browser.cjs) use Node.js and an existing Playwright installation. In a second terminal, run `node checks/EXP-003/browser.cjs`. Set `PLAYWRIGHT_MODULE` to an existing Playwright module directory if it is outside Node's search path. Set `CHROME_PATH` to an existing Chrome executable to use it instead of Playwright's browser. The runner defaults to the loopback address above. Pass a scenario name such as `GuardedEntry` to run a single editor case on both paths.
+
+The [mode checks](checks/EXP-003/mode.cjs) and [audit checks](checks/EXP-003/audit.cjs) use the same runner. Try `node checks/EXP-003/browser.cjs InvalidEntry PreviewBarrier ResetPreview DeferredLayout EditableHostGuard`. The [registration page](http://127.0.0.1:5187/registration-checks) deliberately catches and logs developer errors for `NestedDeclarations` and `EditableHostGuard`.
 
 To check the [declaration order cache](docs/research/experiments/EXP-003-blazor.md#declaration-order-cache), run `node checks/EXP-003/browser.cjs DeclarationOrderCache StructuralOrderChanges PendingOrderRead`. The checks count order reads during edits and structural changes, and exercise delayed replies.
 
-See the [Blazor results and limitations](docs/research/experiments/EXP-003-blazor.md) for the observed stock input failure and the tested adapter.
+See the [current evidence and limits](docs/research/experiments/EXP-003-personalization-mode.md) and [next comparison](docs/research/verification-plan.md#implementation-overhead).
 
 ## Historical demo
 

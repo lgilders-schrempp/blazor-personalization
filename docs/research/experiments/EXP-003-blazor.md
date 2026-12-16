@@ -1,10 +1,22 @@
-# EXP-003 · Blazor layout and editing results
+# EXP-003 · Historical mid-edit layout results
+
+For current behavior, see [personalization mode results](EXP-003-personalization-mode.md). All source paths and test names below refer to the preserved revision.
 
 **16 December 2026 · [Steps 5–7](../implementation-plan.md#layer-2--blazor-framework) · Interactive Server without prerendering**
 
-**Finding.** One registration can move a field between real group elements. A sibling reorder reused the editor node. Crossing groups recreated it. The stock integer editor lost its rejected input and parse error on the first move. The [number adapter](../../../src/Sivas.Personalization.Blazor/SivasInputNumber.cs) and [browser draft handling](../../../src/Sivas.Personalization.Blazor/SectionOutlet.razor.js) preserved the tested edits. Wrapping arbitrary editors alone remains unproven.
+## Research baseline
 
-The full Release solution built with zero warnings or errors. [Browser checks](../../../checks/EXP-003/browser.cjs) passed all 42 runs. The runner exercised 18 scenarios with native text, the same 18 with a composed Radzen carrier and six registration scenarios once each. Chrome 158.0.8127.91 ran headlessly on Windows. The host used .NET 10 and Radzen.Blazor 13.6.1. [Reproduction instructions](../../../README.md#run-exp-003) cover the form, dependencies and browser runner.
+**Historical implementation · `b2c3c650c92ca48cbf9106c8aff9f4439ad0d542`**. This report, its WEB IDs and the 42 browser runs below refer to the original draft-preserving workflow. That revision contains the full source, datasets, checks, requirements and run instructions together. To reproduce it independently of later changes, export that snapshot to a new ZIP file from the repository root, extract it and follow its README.
+
+```powershell
+git archive --format=zip --output=EXP-003-b2c3c65.zip b2c3c650c92ca48cbf9106c8aff9f4439ad0d542
+```
+
+[WEB-009 and WEB-012](../sivas-web-requirements.md#personalization-mode) now separate personalization from business editing. The [revised acceptance checks](../acceptance-criteria.md#personalization-mode-checks) have [separate evidence](EXP-003-personalization-mode.md).
+
+**Finding.** One registration can move a field between real group elements. A sibling reorder reused the editor node. Crossing groups recreated it. The stock integer editor lost its rejected input and parse error on the first move. The historical number adapter (`SivasInputNumber.cs`) and browser draft handling (`SectionOutlet.razor.js`) preserved the tested edits. Wrapping arbitrary editors alone remains unproven.
+
+The full Release solution built with zero warnings or errors. [Browser checks](../../../checks/EXP-003/browser.cjs) passed all 42 runs. The runner exercised 18 scenarios with native text, the same 18 with a composed Radzen carrier and six registration scenarios once each. Chrome 158.0.8127.91 ran headlessly on Windows. The host used .NET 10 and Radzen.Blazor 13.6.1. Use the README in the exported revision for the corresponding form, dependencies and browser runner.
 
 ## Step 5 · Registration
 

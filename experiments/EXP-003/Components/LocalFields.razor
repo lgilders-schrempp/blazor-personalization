@@ -6,10 +6,9 @@
 </SivasLayoutItem>
 <SivasLayoutItem Id="local-note" IsAuthorized="_allowed">
     <label for="local-note">Local note</label>
-    <input id="local-note" @bind="_note" />
+    <input id="local-note" readonly value="Registration example" />
 </SivasLayoutItem>
 
 @code {
     private bool _allowed = true;
-    private string _note = "";
 }

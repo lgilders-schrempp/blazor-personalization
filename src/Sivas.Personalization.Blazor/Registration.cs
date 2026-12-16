@@ -17,7 +17,7 @@ internal sealed class ScreenRegistry(Action refresh)
     {
         // Server renders can overlap before the browser acknowledges the previous batch.
         if (Collecting)
-            PruneDrafts();
+            PruneUnavailable();
         Revision++;
         Collecting = true;
     }
@@ -45,16 +45,16 @@ internal sealed class ScreenRegistry(Action refresh)
         refresh();
     }
 
-    private void PruneDrafts()
+    private void PruneUnavailable()
     {
         foreach (var section in Sections)
-            section.PruneDrafts();
+            section.PruneUnavailable();
     }
 
     internal (ElementReference Marker, LayoutNode Node)[] Close()
     {
         Collecting = false;
-        PruneDrafts();
+        PruneUnavailable();
         var entries = new List<(ElementReference, LayoutNode)>();
         foreach (var section in Sections)
         {

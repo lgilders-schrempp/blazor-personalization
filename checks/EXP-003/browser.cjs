@@ -6,6 +6,7 @@ if (!['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))
     throw new Error('Use a loopback EXP-003 host.');
 
 const audit = require('./audit.cjs');
+const modeChecks = require('./mode.cjs');
 const ordering = require('./order.cjs');
 const registrationChecks = [...audit.registrationChecks, ...ordering.registrationChecks];
 
@@ -46,6 +47,7 @@ async function exercise(browser, vendor, scenario) {
         if (keyboard) await page.keyboard.press('Alt+' + (layouts.indexOf(name) + 1));
         else await page.locator('[data-dataset="' + name + '"]').click();
         await wait('active', name);
+        await wait('mode', 'Preview');
         const count = before + Number(previous !== name);
         await wait('resolutions', count);
         await wait('notifications', count + ' / ' + count);
@@ -120,6 +122,8 @@ async function Registration({ page, click, wait, read, order, controls, apply, q
     assert.equal(await read('declarations'), '5');
     assert.equal(await read('resolutions'), '6');
     assert.equal(await read('notifications'), '6 / 6');
+    await click('save-layout');
+    await wait('mode', 'Editing');
     await page.getByText('Isolated section', { exact: true }).click();
     const button = await page.locator('#local-toggle').elementHandle();
     await click('local-toggle');
@@ -166,7 +170,9 @@ async function KeyboardOrder({ page, apply, order, focus, controls, click }) {
     await page.focus('#reference');
     await apply('Reordered', true);
     assert.ok(await ref.evaluate(el => el.isConnected));
-    assert.equal(await focus(), 'reference');
+    assert.ok(await page.locator('#reference').isDisabled());
+    await click('save-layout');
+    await page.waitForFunction(() => !document.querySelector('.business').inert);
     await page.focus('#customerName');
     await page.keyboard.press('Tab');
     assert.equal(await focus(), 'reference');
@@ -227,90 +233,6 @@ async function invalidQuantity({ page, quantity, messages, read }) {
     return error;
 }
 
-async function ParseContinuity(ctx) {
-    const { page, read, click, wait, quantity, messages, group, apply, focus, width } = ctx;
-    const original = await quantity.elementHandle();
-    const error = await invalidQuantity(ctx);
-    for (const [name, target, percent] of [['Relocated', 'shipping', 50], ['Default', 'details', 75],
-        ['Combined', 'shipping', 40], ['Default', 'details', 75]]) {
-        await apply(name, true);
-        await group('quantity', target);
-        assert.equal(await focus(), 'quantity');
-        assert.equal(await quantity.inputValue(), '1.5');
-        assert.equal(await read('model-quantity'), '7');
-        assert.equal(await read('changes'), '0 / 0');
-        assert.deepEqual(await messages.allInnerTexts(), [error]);
-        assert.equal(await page.locator('[data-item=quantity] #unit').count(), 1);
-        assert.equal(await page.locator('[data-item=quantity] .validation-message').count(), 1);
-        await width('quantity', percent);
-    }
-    assert.ok(!await original.evaluate(e => e.isConnected));
-    await wait('mounts', 5);
-    await click('submit');
-    await wait('submits', '0 / 1');
-    assert.deepEqual(await messages.allInnerTexts(), [error]);
-    await quantity.fill('12');
-    await page.keyboard.press('Tab');
-    await wait('model-quantity', 12);
-    await click('submit');
-    await wait('submits', '1 / 1');
-    assert.equal(await messages.count(), 0);
-    assert.equal(await read('changes'), '1 / 0');
-    assert.match(await read('status'), /12 units/);
-    assert.equal(await read('resolutions'), '5');
-}
-
-async function HiddenDraft(ctx) {
-    const { page, click, wait, quantity, focus, messages, apply, controls, read } = ctx;
-    await controls();
-    const error = await invalidQuantity(ctx);
-    await click('hide');
-    await quantity.waitFor({ state: 'detached' });
-    await page.focus('#carrier');
-    await apply('Relocated', true);
-    // Use the checkbox without moving focus from the unrelated active input.
-    await page.locator('#hide').evaluate(el => el.click());
-    await quantity.waitFor();
-    assert.equal(await focus(), 'carrier');
-    assert.equal(await quantity.inputValue(), '1.5');
-    assert.deepEqual(await messages.allInnerTexts(), [error]);
-    assert.equal(await read('changes'), '0 / 0');
-    await click('submit');
-    await wait('submits', '0 / 1');
-    await quantity.fill('7');
-    await page.keyboard.press('Tab');
-    await messages.waitFor({ state: 'detached' });
-    await click('submit');
-    await wait('submits', '1 / 1');
-    assert.equal(await read('changes'), '0 / 0');
-}
-
-async function BindingLifetime(ctx) {
-    const { page, quantity, messages, controls, click, wait, read, apply } = ctx;
-    await controls();
-    await apply('Relocated');
-    for (const reason of ['revoke', 'remove-quantity', 'next-record']) {
-        await invalidQuantity(ctx);
-        await click('hide');
-        await quantity.waitFor({ state: 'detached' });
-        await click(reason);
-        if (reason === 'next-record') {
-            await wait('model-quantity', 9);
-        } else {
-            await page.locator('[data-code=UnknownComponent]').waitFor();
-            await click(reason);
-            await page.locator('[data-code=UnknownComponent]').waitFor({ state: 'detached' });
-        }
-        await click('hide');
-        await quantity.waitFor();
-        assert.equal(await quantity.inputValue(), reason === 'next-record' ? '9' : '7');
-        assert.equal(await messages.count(), 0);
-        const before = Number((await read('submits')).split(' / ')[0]);
-        await click('submit');
-        await wait('submits', (before + 1) + ' / 0');
-    }
-}
-
 async function WidthAndSlotAudit({ page, controls, click, wait, read, apply, group, width, codes, order }) {
     await controls();
     const rule = async name => {
@@ -350,108 +272,31 @@ async function WidthAndSlotAudit({ page, controls, click, wait, read, apply, gro
     assert.equal(await codes(), 'ReorderDenied');
 }
 
-async function HiddenText({ page, carrier, click, controls, wait, apply, read, focus, group }) {
-    await controls();
-    const toggle = id => page.locator('#' + id).evaluate(el => el.click());
-    await carrier.fill('Stored draft');
-    await toggle('hide-carrier');
-    await carrier.waitFor({ state: 'detached' });
-    await page.focus('#costCenter');
-    await apply('Combined', true);
-    await toggle('hide-carrier');
-    await group('carrier', 'details');
-    assert.equal(await focus(), 'costCenter');
-    assert.equal(await carrier.inputValue(), 'Stored draft');
-    assert.equal(await read('model-carrier'), 'Nord Cargo');
-    assert.equal(await read('changes'), '0 / 0');
-    await toggle('deny-carrier');
-    await carrier.waitFor({ state: 'detached' });
-    await click('deny-carrier');
-    await carrier.waitFor();
-    assert.equal(await carrier.inputValue(), 'Nord Cargo');
-    await wait('changes', '0 / 0');
-}
-
-async function PendingEdits({ page, quantity, wait, focus, group, read, apply }) {
-    const reference = page.locator('#reference');
-    const model = () => page.locator('.inspector').getAttribute('data-reference');
-    await reference.fill('Pending');
-    for (const name of ['Reordered', 'Default']) {
-        await apply(name, true);
-        assert.equal(await focus(), 'reference');
-        assert.equal(await reference.inputValue(), 'Pending');
-        assert.equal(await model(), 'PO-7812');
-    }
+async function SessionReplacement({ page, wait, read, quantity, carrier, click, messages }) {
+    await quantity.fill('1.5');
     await page.keyboard.press('Tab');
-    await page.waitForFunction(() => document.querySelector('.inspector').dataset.reference === 'Pending');
-
-    await quantity.fill('13');
-    await apply('Relocated', true);
-    await group('quantity', 'shipping');
-    assert.equal(await focus(), 'quantity');
-    assert.equal(await quantity.inputValue(), '13');
-    assert.equal(await read('model-quantity'), '7');
-    assert.equal(await read('changes'), '0 / 0');
-    await page.keyboard.press('Tab');
-    await wait('model-quantity', 13);
-    assert.equal(await read('changes'), '1 / 0');
-}
-
-async function SessionReplacement({ page, wait, read, quantity, carrier, apply, group }) {
-    // Replace the form while the previous section's JS import or attachment may still be pending.
+    await messages.waitFor();
+    await click('next-record');
+    await wait('mode', 'Unsaved changes');
+    await click('discard');
+    await wait('model-quantity', 9);
+    await wait('mounts', 1);
+    assert.equal(await quantity.inputValue(), '9');
+    assert.equal(await messages.count(), 0);
+    assert.equal(await carrier.inputValue(), 'Carrier 2');
+    // Rapid repeat requests cannot bypass a clean check or revive the previous binding.
     await page.locator('#next-record').evaluate(button => {
         for (let i = 0; i < 5; i++) button.click();
     });
-    await wait('model-quantity', 13);
-    await wait('mounts', 1);
-    assert.equal(await quantity.inputValue(), '13');
-    assert.equal(await carrier.inputValue(), 'Carrier 6');
+    await page.waitForFunction(() => Number(document.getElementById('model-quantity').innerText) > 9);
+    await page.waitForFunction(() => !document.querySelector('.business').inert && !!document.querySelector('#carrier'));
+    const record = await page.locator('.inspector').getAttribute('data-record');
+    assert.equal(await quantity.inputValue(), String(7 + Number(record)));
+    assert.equal(await carrier.inputValue(), 'Carrier ' + record);
     await carrier.fill('Final carrier');
-    await apply('Combined', true);
-    await group('carrier', 'details');
-    assert.equal(await carrier.inputValue(), 'Final carrier');
-    assert.equal(await read('model-carrier'), 'Carrier 6');
     await page.keyboard.press('Tab');
     await wait('model-carrier', 'Final carrier');
     assert.equal(await read('changes'), '0 / 1');
-}
-
-async function PendingText({ page, vendor, carrier, apply, read, focus, group, wait, messages, click }) {
-    await carrier.fill('Draft freight');
-    await carrier.evaluate(element => element.setSelectionRange(2, 6));
-    for (const [name, parent] of [['Combined', 'details'], ['Default', 'shipping']]) {
-        await apply(name, true);
-        await group('carrier', parent);
-        assert.equal(await carrier.inputValue(), 'Draft freight');
-        assert.deepEqual(await carrier.evaluate(e => [e.selectionStart, e.selectionEnd]), [2, 6]);
-        assert.equal(await focus(), 'carrier');
-        assert.equal(await read('model-carrier'), 'Nord Cargo');
-        assert.equal(await read('changes'), '0 / 0');
-        if (vendor) assert.equal(await read('vendor-changes'), '0');
-    }
-    await page.keyboard.press('Tab');
-    await wait('model-carrier', 'Draft freight');
-    assert.equal(await read('changes'), '0 / 1');
-    if (vendor) await wait('vendor-changes', 1);
-    await carrier.fill('');
-    await page.keyboard.press('Tab');
-    await messages.waitFor();
-    const error = await messages.innerText();
-    await carrier.focus();
-    await apply('Combined', true);
-    await group('carrier', 'details');
-    assert.equal(await focus(), 'carrier');
-    assert.deepEqual(await messages.allInnerTexts(), [error]);
-    await click('submit');
-    await wait('submits', '0 / 1');
-    await carrier.fill('Sea Freight');
-    await page.keyboard.press('Tab');
-    await wait('model-carrier', 'Sea Freight');
-    await click('submit');
-    await wait('submits', '1 / 1');
-    assert.equal(await read('changes'), '0 / 3');
-    if (vendor) assert.equal(await read('vendor-changes'), '3');
-    assert.equal(await messages.count(), 0);
 }
 
 async function NoLayoutChange(ctx) {
@@ -477,8 +322,7 @@ async function NoLayoutChange(ctx) {
 // A named scenario can be run on its own while investigating a regression.
 async function main() {
     const scenarios = [Registration, DatasetSequence, KeyboardOrder, Restrictions,
-        NoLayoutChange, ParseContinuity, HiddenDraft, BindingLifetime, PendingText, PendingEdits, SessionReplacement,
-        WidthAndSlotAudit, HiddenText, ...audit.editorChecks, ...ordering.editorChecks, ...registrationChecks];
+        NoLayoutChange, SessionReplacement, WidthAndSlotAudit, ...modeChecks, ...audit.editorChecks, ...ordering.editorChecks, ...registrationChecks];
     const names = process.argv.slice(2);
     const selected = scenarios.filter(test => !names.length || names.includes(test.name));
     assert.ok(selected.length && (!names.length || selected.length === names.length), 'Unknown browser check');
@@ -494,7 +338,7 @@ async function main() {
                     passed++;
                 } catch (error) {
                     failed++;
-                    console.error(error.message);
+                    console.error(error.stack?.split('\n').slice(0, 9).join('\n') || error.message);
                 }
             }
         }

@@ -2,7 +2,7 @@
 
 @if (Registry is null)
 {
-    <SivasScreen Preferences="Preferences" EditSession="EditSession" OnResolved="NotifyStandalone">
+    <SivasScreen Preferences="Preferences" LayoutSession="LayoutSession" EditSession="EditSession" OnResolved="NotifyStandalone">
         <SivasSection Id="@Id" Layout="Layout" IsAuthorized="IsAuthorized" IsVisible="IsVisible">
             @ChildContent
         </SivasSection>
@@ -20,8 +20,9 @@ else
 @code {
     [CascadingParameter] internal ScreenRegistry? Registry { get; set; }
     [CascadingParameter] internal SivasSection? AncestorSection { get; set; }
-    [CascadingParameter] internal EditorDraft? AncestorItem { get; set; }
+    [CascadingParameter] internal SectionOutlet? AncestorItem { get; set; }
     [Parameter] public PreferencesDocument? Preferences { get; set; }
+    [Parameter] public PersonalizationSession? LayoutSession { get; set; }
     [Parameter] public object? EditSession { get; set; }
     [Parameter] public EventCallback<ResolutionResult> OnResolved { get; set; }
     [Parameter, EditorRequired] public RenderFragment ChildContent { get; set; } = default!;
@@ -35,14 +36,14 @@ else
             throw new InvalidOperationException("A SivasSection cannot be nested inside another SivasSection.");
         if (Registry is null)
             return;
-        if (Preferences != null || EditSession != null)
+        if (Preferences != null || LayoutSession != null || EditSession != null)
             throw new InvalidOperationException("Supply preferences and edit session on the shared SivasScreen.");
         Register(Registry, Registry.Sections, this);
     }
 
     private Task NotifyStandalone(ResolutionResult result) => OnResolved.InvokeAsync(result);
 
-    internal void PruneDrafts() => _outlet?.PruneDrafts(this);
+    internal void PruneUnavailable() => _outlet?.PruneUnavailable(this);
 
     internal void Present(ResolvedSection? layout, object? session) => _outlet.Show(this, layout, session);
 }

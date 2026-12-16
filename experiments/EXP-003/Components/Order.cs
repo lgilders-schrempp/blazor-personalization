@@ -2,7 +2,7 @@ using System.ComponentModel.DataAnnotations;
 
 namespace Experiment.Components;
 
-public sealed class Order
+public sealed record Order
 {
     [Required] public string CustomerName { get; set; } = "Alpine Works";
     [Range(1, 999)] public int Quantity { get; set; } = 7;

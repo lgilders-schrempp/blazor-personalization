@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.JSInterop;
 using Sivas.Personalization.Core;
 using PreferencesDocument = Sivas.Personalization.Core.Personalization;
@@ -9,9 +10,13 @@ namespace Sivas.Personalization.Blazor;
 public partial class SivasScreen : IAsyncDisposable
 {
     [Parameter] public PreferencesDocument? Preferences { get; set; }
+    [Parameter] public PersonalizationSession? LayoutSession { get; set; }
+    [CascadingParameter] private EditContext? Form { get; set; }
     [Parameter] public object? EditSession { get; set; }
     [Parameter] public EventCallback<ResolutionResult> OnResolved { get; set; }
     [Parameter, EditorRequired] public RenderFragment ChildContent { get; set; } = default!;
+
+    public bool Displays(PreferencesDocument preferences) => _applied?.SourceJson == preferences.SourceJson;
 
     public int DeclarationCount { get; private set; }
     public int ResolutionCount { get; private set; }
@@ -29,6 +34,8 @@ public partial class SivasScreen : IAsyncDisposable
     private LayoutDeclaration? _declaration;
     private PreferencesDocument? _applied;
     private ResolutionResult? _result;
+    private EditContext? _boundForm;
+    private PersonalizationSession? _boundSession;
     private bool _disposed;
 
     protected override void OnInitialized()
@@ -37,7 +44,23 @@ public partial class SivasScreen : IAsyncDisposable
         _reference = DotNetObjectReference.Create(_registry);
     }
 
-    protected override void OnParametersSet() => _registry.Begin();
+    protected override void OnParametersSet()
+    {
+        if (LayoutSession != null && Preferences != null)
+            throw new InvalidOperationException("Supply either LayoutSession or Preferences on a screen.");
+        // A replacement session would let an editable host bypass the clean-entry guard.
+        if (Form != null && Form == _boundForm)
+        {
+            if (LayoutSession != _boundSession)
+                throw new InvalidOperationException("Keep the same LayoutSession for the lifetime of an EditContext.");
+            if (LayoutSession == null && _applied != null &&
+                (Preferences ?? PreferencesDocument.Empty).SourceJson != _applied.SourceJson)
+                throw new InvalidOperationException("Use a guarded LayoutSession to change preferences in an EditForm.");
+        }
+        _boundForm = Form;
+        _boundSession = LayoutSession;
+        _registry.Begin();
+    }
 
     private void Refresh()
     {
@@ -135,7 +158,7 @@ public partial class SivasScreen : IAsyncDisposable
             DeclarationCount++;
         }
 
-        var preferences = Preferences ?? PreferencesDocument.Empty;
+        var preferences = LayoutSession?.Current ?? Preferences ?? PreferencesDocument.Empty;
         bool resolve = changed || _result == null || preferences.SourceJson != _applied?.SourceJson;
         if (resolve)
         {

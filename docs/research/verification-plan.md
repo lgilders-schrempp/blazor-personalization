@@ -1,50 +1,46 @@
 # EXP-003 · Declarative form layout
 
-**Research plan · Scope agreed 16 December 2026 · [Core results](experiments/EXP-003-core.md) · [Blazor results](experiments/EXP-003-blazor.md)**
+**Research plan · [Personalization mode results](experiments/EXP-003-personalization-mode.md) · [Core results](experiments/EXP-003-core.md) · [Earlier browser results](experiments/EXP-003-blazor.md#research-baseline)**
 
-Test [FEAT-001](acceptance-criteria.md) through the [complete stack](scope-and-architecture.md). The [original EXP-003 proposal](proposals/EXP-003-sivas-field-layout.md) explains why moving an edited field between parents matters. Its quantity form is a candidate for the experiment.
+Test [FEAT-001](acceptance-criteria.md) through the [complete stack](scope-and-architecture.md) on the existing order form. The [original proposal](proposals/EXP-003-sivas-field-layout.md) and [earlier implementation](experiments/EXP-003-blazor.md#research-baseline) document the mid-edit relocation experiment.
 
 ## Implementation sequence
 
-The [implementation plan](implementation-plan.md) defines the development checkpoints. Steps 1–4 passed at the data level. Steps 5–7 exercised native Blazor and the composed carrier. The plain-page comparison remains open.
+Follow the [Layer 2 simplification plan](implementation-plan.md#layer-2-simplification-plan). The Core results still cover layout resolution. The browser results at `b2c3c65` establish the previous behavior. Keep the results for each workflow separate.
 
-1. Exercise the [resolver contract](mvp-design.md#framework-independent-contract) with in-memory declarations and shared JSON datasets.
-2. Prove the [native Blazor move and return](implementation-plan.md#6-prove-a-native-move-and-return). Introduce one [Radzen editor](implementation-plan.md#radzen-boundary) immediately after that first successful move and return.
-3. Exercise the [editing and coordination checks](implementation-plan.md#7-stress-editing-continuity-and-coordination) and [audit cases](acceptance-criteria.md#audit-cases) on the relevant paths. Include a real native parse failure, a temporary hide and restore, mixed registration order and two-section isolation.
-4. Complete all seven datasets and report evidence against every [acceptance criterion](acceptance-criteria.md). Then extract the plain page for comparison.
-
-## Sequence
-
-1. Build the personalized page first in a dedicated experiment project. Design it for personalization from the outset. Include multiple declared containers, native Blazor and Radzen editors, validation, conditional availability and restricted operations.
-2. Establish expected behavior on that page with no preferences. Record the layout, edits, validation, focus, callbacks and submitted values. Run the datasets and assess functionality and reliability before extracting a comparison page.
-3. Preserve the personalized implementation. Copy it and remove personalization, including annotations, layout infrastructure, configuration and the dataset selector. Simplify the copy into idiomatic Blazor. Keep the same underlying editors, including Radzen, default layout, data, bindings, business rules and submit behavior.
-4. Exercise both pages with the same inputs in their default layouts. Resolve or report behavioral differences before attributing the diff to personalization. Keep both versions available side by side.
+1. Establish normal editing on the default layout using native Blazor and the composed Radzen carrier. Record validation, model changes, callbacks and submitted values.
+2. Run the [personalization mode checks](acceptance-criteria.md#personalization-mode-checks). Try entering before blur, after validation fails and during a save. Test a keyboard shortcut as well as a button. Confirm that rejection leaves input available. Test successful save and explicit discard separately.
+3. Preview each dataset with business interaction disabled. Try keyboard and pointer edits and submission. Check layout, labels, diagnostics and the [audit cases](acceptance-criteria.md#audit-cases). Reapply the same dataset and verify that preview controls remain operable.
+4. Save or cancel, then resume editing the same record. Check validation, submit behavior, callback counts and keyboard order. Repeat reset from a nondefault starting layout with each exit. Deliver one external update in each unsafe state and verify its eventual application at a safe point. Exercise revocation immediately, even during preview.
+5. Repeat after each removal in step 10. Run the complete Core and browser checks at the end, including declaration order caching, mixed registration, delayed replies and isolation of sections. Record any changes to coverage before comparing overhead.
 
 ## Datasets
 
 | Dataset | Exercise |
 |---|---|
-| Default | Open with no preferences and restore defaults after changes. |
+| Default | Open with no preferences. From a nondefault layout, preview reset twice. Check Cancel and Save separately. |
 | Resized | Request valid percentages, boundary values and changes to a field with fixed width. Check 50% after a move to a narrower container. Record spacing, wrapping and overflow. |
 | Reordered | Check [one-based placement](proposals/personalization-v1.md#worked-cases), locks, collisions and temporarily hidden fields. Reverse the order of JSON keys and check for the same result. |
 | Relocated | Move a field between permitted containers and back. Attempt a prohibited destination. |
-| Combined | Change widths, order and parents together with an active draft and validation error. Trigger a switch while the editor retains focus. |
+| Combined | Change widths, order and parents together during preview. Confirm that business values stay fixed. After exit, exercise validation and submit from the resulting layout. |
 | Invalid | Exercise conflicting positions, invalid dimensions and missing references. Check unreadable JSON and an unsupported format version separately. |
 | Outdated | Reuse a dataset after removing a field or container, adding a field or tightening a constraint. Include a still-valid change on the affected field. Temporarily hide and restore a field. Check the [compatibility rules](scope-and-architecture.md#preference-compatibility) and diagnostics. |
 
-For each case, record the starting layout, dataset, actions, expected and actual outcomes, relevant WEB IDs and gaps. Capture the model values alongside browser evidence for DOM order, focus, tab order and validation.
+For each case, record the starting layout, dataset, actions, expected and actual outcomes, relevant WEB IDs and gaps. Distinguish active preferences from the preview. Capture model values alongside browser evidence for DOM order, disabled controls, keyboard access and validation after exit.
 
 Repeat the same dataset, switch between layouts and back, and recover from invalid input with a valid dataset. Compare reaching the same layout by different routes from equivalent form state. Check for duplicate registrations, stale validators and repeated callbacks. Record editor recreation separately from observable loss of state.
 
 ## Implementation overhead
 
-Use the plain page as the baseline for the final diff. Account for work by where it is incurred.
+Preserve the verified personalized page. Copy it and remove personalization, including annotations, layout infrastructure, mode controls and dataset selection. Keep the same underlying editors, default layout, data, bindings, business rules and submit behavior. Exercise both pages with the same inputs. Resolve or explain differences before measuring the diff.
+
+Use this plain page as the baseline for the final comparison. Keep the [earlier draft-preserving variant](experiments/EXP-003-blazor.md#research-baseline) separate. Account for work by where it is incurred.
 
 | Cost | Include |
 |---|---|
 | Framework, once | Independent format and layout resolution, Blazor annotations, rendering and lifecycle handling. |
 | Component integration, reusable | Radzen-specific components, mappings and supporting code. |
-| Application integration, recurring | Screen markup and code, field annotations, layout-specific configuration and remaining application glue. Separate project setup from per-screen and per-field work. |
+| Application integration, recurring | Screen markup and code, field annotations, layout-specific configuration, clean-record checks and remaining application glue. Separate project setup from per-screen and per-field work. |
 
 Report added and removed lines by category alongside the actual diff. Count field declarations, repeated metadata and screen-specific layout logic. Identify experiment-only controls, datasets and measurement code separately so they do not inflate recurring application cost. Keep formatting-only changes out of the comparison.
 

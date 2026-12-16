@@ -1,9 +1,6 @@
-@implements IAsyncDisposable
-@inject Microsoft.JSInterop.IJSRuntime JS
-
 @if (_layout is { } section)
 {
-    <div @ref="_root" @key="_session" class="sivas-section" data-section="@section.Id" data-layout="@_revision">
+    <div @key="_session" class="sivas-section" data-section="@section.Id">
         @foreach (var group in section.Groups)
         {
             var declaration = _groups[group.Key];
@@ -15,15 +12,15 @@
                 <div class="sivas-fields">
                     @foreach (var item in group.Items)
                     {
-                        if (!_drafts.TryGetValue(item.Key, out var draft))
+                        if (!_content.TryGetValue(item.Key, out var content))
                             continue;
-                        <div @key="draft.BrowserKey" data-sivas="@draft.BrowserKey" hidden="@(!item.IsVisible)"
+                        <div @key="item.Key" hidden="@(!item.IsVisible)"
                              class="sivas-item" data-item="@(item.IsVisible ? item.Id : null)"
                              data-order="@item.Order" data-width="@item.WidthPercent?.ToString(CultureInfo.InvariantCulture)">
                             @if (item.IsVisible)
                             {
-                                <CascadingValue Value="draft" IsFixed="true">
-                                    @_content[item.Key]
+                                <CascadingValue Value="this" IsFixed="true">
+                                    @content
                                 </CascadingValue>
                             }
                         </div>
@@ -35,73 +32,38 @@
 }
 
 @code {
-    private ElementReference _root;
-    private DraftObserver? _observer;
-    private readonly Dictionary<string, EditorDraft> _drafts = [];
-    private long _revision;
     private ResolvedSection? _layout;
     private object? _session;
     private Dictionary<string, SivasGroup> _groups = [];
     private Dictionary<string, RenderFragment> _content = [];
 
-    // Retire a lost binding before a browser round trip can be superseded by a regrant.
-    // Temporary visibility and changes of destination keep their authorized source binding.
-    internal void PruneDrafts(SivasSection section)
+    // A structural browser read can be superseded. Stop rendering revoked or removed
+    // bindings immediately, even when the previous resolved layout is still displayed.
+    internal void PruneUnavailable(SivasSection section)
     {
-        if (_drafts.Count == 0)
+        if (_content.Count == 0)
             return;
         var eligible = section.Groups.Where(group => section.IsAuthorized && group.IsAuthorized)
             .SelectMany(group => group.Items).Where(item => item.Owner.IsAuthorized)
             .Select(item => item.Owner.Key).ToHashSet();
-        if (!RemoveDraftsExcept(eligible))
+        var removed = _content.Keys.Except(eligible).ToArray();
+        if (removed.Length == 0)
             return;
-        _revision++;
+        foreach (var key in removed)
+            _content.Remove(key);
         StateHasChanged();
     }
 
-    private bool RemoveDraftsExcept(HashSet<string> retained)
-    {
-        bool removed = false;
-        foreach (var key in _drafts.Keys.Except(retained).ToArray())
-        {
-            _drafts[key].Clear();
-            _drafts.Remove(key);
-            removed = true;
-        }
-        return removed;
-    }
-
-    // Keep fragment refreshes separate from declaration collection and layout resolution.
+    // Refresh live fragments independently of layout resolution. An edit session change
+    // remounts the whole section, while a sibling reorder retains the existing controls.
     internal void Show(SivasSection registration, ResolvedSection? layout, object? session)
     {
         var eligible = layout?.Groups.SelectMany(g => g.Items).Select(i => i.Key).ToHashSet() ?? [];
-        RemoveDraftsExcept(Equals(_session, session) ? eligible : []);
-        foreach (var key in eligible)
-            if (!_drafts.ContainsKey(key))
-                _drafts.Add(key, new EditorDraft());
-
         _session = session;
-        // The marker reaches the browser before the keyed children are reordered.
-        if (!ReferenceEquals(_layout, layout))
-            _revision++;
         _layout = layout;
         _groups = registration.Groups.ToDictionary(group => group.Key);
         _content = registration.Groups.SelectMany(group => group.Items)
             .Where(item => eligible.Contains(item.Owner.Key)).ToDictionary(item => item.Owner.Key, item => item.ChildContent);
         StateHasChanged();
-    }
-
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        _observer ??= new DraftObserver(JS);
-        await _observer.WatchAsync(_layout == null ? default : _root);
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        foreach (var draft in _drafts.Values)
-            draft.Clear();
-        if (_observer != null)
-            await _observer.DisposeAsync();
     }
 }

@@ -1,19 +1,34 @@
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.JSInterop;
 using Sivas.Personalization.Blazor;
 using Sivas.Personalization.Core;
 
 namespace Experiment.Components.Pages;
 
-public partial class Home
+public partial class Home : IAsyncDisposable
 {
     [Inject] private Datasets Library { get; set; } = default!;
     private Order _order = new();
     private EditContext _context = default!;
     private SivasScreen? _screen;
-    private Personalization _preferences = Personalization.Empty;
-    private string _dataset = "Default", _status = "Ready to edit";
+    [Inject] private IJSRuntime JS { get; set; } = default!;
+    private ElementReference _fields, _layoutControls;
+    private bool _ready, _focusPreview;
+    private IJSObjectReference? _guard;
+    private PersonalizationSession _layouts = default!;
+    private readonly Dictionary<string, string> _names = [];
+    private Order _saved = new();
+    private Personalization? _requested;
+    private bool _saving, _checking, _busy, _failSave, _pauseSave, _unlock, _nextRecord, _disposed;
+    private TaskCompletionSource? _pendingSave;
+    private string _status = "Ready to edit";
+    private bool Locked => _layouts.IsPreviewing || _saving;
+    private bool Busy => !_ready || _checking || _busy || _layouts.IsChecking || _saving;
+    private string Mode => _saving ? "Saving" : _layouts.IsPreviewing ? "Preview" :
+        _requested != null || _nextRecord ? "Unsaved changes" : "Editing";
+    private string Name(Personalization layout) => _names[layout.SourceJson ?? ""];
     private IReadOnlyList<LayoutDiagnostic> _issues = [];
     private int _published, _orderCalls, _accountCalls, _quantityChanges, _carrierChanges;
     private int _vendorChanges, _numberMounts;
@@ -28,7 +43,7 @@ public partial class Home
         }
     }
     private int _submitted, _blocked, _record = 1;
-    private bool _stock, _vendor, _removed, _hideCarrier, _denyCarrier;
+    private bool _vendor, _removed, _hideCarrier, _denyCarrier;
     private string _rule = "";
     private bool _reverse, _compact, _hidden, _hideCustomer, _revoked, _readOnly, _deny, _defaultShipping;
     private string RecordName => $"SO-{2047 + _record}";
@@ -50,45 +65,273 @@ public partial class Home
     protected override void OnInitialized()
     {
         _context = new EditContext(_order);
-        Reset();
+        _saved = _order with { };
+        foreach (var name in Library.Names)
+            _names[Library[name].SourceJson ?? ""] = name;
+        _layouts = new PersonalizationSession(Library["Default"], TryLockCleanAsync);
     }
 
-    private void Select(string name) => (_dataset, _preferences) = (name, Library[name]);
-    private void Reset() => Select("Default");
-    private void Reapply() => _preferences = PersonalizationJson.Read(_preferences.SourceJson);
-    private void Unreadable() => (_dataset, _preferences) = ("Malformed", PersonalizationJson.Read("{"));
-    private void WidthOnly() => (_dataset, _preferences) = ("Width only", PersonalizationJson.Read("""
-        {"version":1,"components":{"quantity":{"widthPercent":40}}}
-        """));
-    private void ReferenceFirst() => (_dataset, _preferences) = ("Reference first", PersonalizationJson.Read("""
-        {"version":1,"components":{"reference":{"order":1}}}
-        """));
-    private void MoveFirst() => (_dataset, _preferences) = ("Move first", PersonalizationJson.Read("""
-        {"version":1,"components":{"quantity":{"container":"shipping","order":1}}}
-        """));
-    private void Unsupported() => (_dataset, _preferences) = ("Unsupported", PersonalizationJson.Read("""{"version":2,"components":{}}"""));
-
-    private void Shortcut(KeyboardEventArgs args)
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (args.AltKey && !args.Repeat && args.Key.Length == 1 && args.Key[0] is >= '1' and <= '7')
-            Select(Library.Names[args.Key[0] - '1']);
+        if (firstRender)
+        {
+            _guard = await JS.InvokeAsync<IJSObjectReference>("import", "./Components/Pages/Home.razor.js");
+            if (_disposed)
+            {
+                await _guard.DisposeAsync();
+                return;
+            }
+            await _guard.InvokeVoidAsync("watch", _fields);
+            _ready = true;
+            StateHasChanged();
+        }
+        if (_focusPreview && _layouts.IsPreviewing)
+        {
+            _focusPreview = false;
+            await _layoutControls.FocusAsync(preventScroll: true);
+        }
+        if (_resumeAfterRender)
+        {
+            _resumeAfterRender = false;
+            var requested = _resume;
+            _resume = null;
+            await _guard!.InvokeVoidAsync("release", _fields, true);
+            _busy = false;
+            if (requested != null)
+                await RequestLayoutAsync(requested);
+            if (!_layouts.IsPreviewing)
+                await _layouts.RetryDeferredAsync();
+            StateHasChanged();
+            return;
+        }
+        // Keep the browser lock until the accepted layout has reached the outlet.
+        if (_unlock && !Busy && !Locked && _screen?.Displays(_layouts.Current) == true)
+        {
+            _unlock = false;
+            await _guard!.InvokeVoidAsync("release", _fields, false);
+        }
     }
 
-    private void NextRecord()
+    private bool Clean => _ready && !_disposed && !_saving && _order == _saved &&
+        !_context.IsModified() && !_context.GetValidationMessages().Any();
+
+    private async Task<bool> TryLockCleanAsync()
+    {
+        if (!Clean || _guard == null || _busy || _checking)
+            return false;
+        var context = _context;
+        _checking = true;
+        try
+        {
+            if (!await _guard.InvokeAsync<bool>("tryLock", _fields, false))
+                return false;
+            _unlock = true;
+            return Clean && context == _context;
+        }
+        finally
+        {
+            _checking = false;
+        }
+    }
+
+    private Task Select(string name) => RequestLayoutAsync(Library[name]);
+    private Task Reset() => Select("Default");
+    private Task Reapply() => RequestLayoutAsync(PersonalizationJson.Read(_layouts.Current.SourceJson));
+
+    private Task Example(string name, string json)
+    {
+        var layout = PersonalizationJson.Read(json);
+        _names[layout.SourceJson ?? ""] = name;
+        return RequestLayoutAsync(layout);
+    }
+
+    private Task Unreadable() => Example("Malformed", "{");
+    private Task Unsupported() => Example("Unsupported", """{"version":2,"components":{}}""");
+    private Task WidthOnly() => Example("Width only", """
+        {"version":1,"components":{"quantity":{"widthPercent":40}}}
+        """);
+    private Task ReferenceFirst() => Example("Reference first", """
+        {"version":1,"components":{"reference":{"order":1}}}
+        """);
+    private Task MoveFirst() => Example("Move first", """
+        {"version":1,"components":{"quantity":{"container":"shipping","order":1}}}
+        """);
+
+    private Task Shortcut(KeyboardEventArgs args) =>
+        args.AltKey && !args.Repeat && args.Key.Length == 1 && args.Key[0] is >= '1' and <= '7'
+            ? Select(Library.Names[args.Key[0] - '1']) : Task.CompletedTask;
+
+    private async Task RequestLayoutAsync(Personalization layout)
+    {
+        if (Busy || _nextRecord || _requested != null)
+            return;
+        bool entering = !_layouts.IsPreviewing;
+        if (!await _layouts.TryPreviewAsync(layout))
+            _requested = layout;
+        else if (entering)
+            _focusPreview = true;
+    }
+
+    private void Finish(bool save)
+    {
+        if (!_layouts.IsPreviewing || Busy)
+            return;
+        bool deferred = _layouts.HasDeferredUpdate;
+        _layouts.FinishPreview(save);
+        _status = deferred ? "External layout applied" : save ? "Layout saved" : "Layout unchanged";
+        _unlock = true;
+    }
+
+    private async Task ReceiveExternalAsync(string name)
+    {
+        await _layouts.ReceiveAsync(Library[name]);
+        if (!_layouts.HasDeferredUpdate)
+            _status = "External layout applied";
+    }
+
+    private void Stay()
+    {
+        _requested = null;
+        _nextRecord = false;
+    }
+
+    private async Task NextRecord()
+    {
+        if (Locked || Busy || _requested != null || _nextRecord)
+            return;
+        if (await TryLockCleanAsync())
+            LoadNextRecord();
+        else
+            _nextRecord = true;
+    }
+
+    // Even experiment-only switches can replace an editor or move it across parents.
+    // Authorization and read-only changes stay independent and always apply immediately.
+    private async Task ChangeFixtureAsync(Action change)
+    {
+        if (Busy || _requested != null || _nextRecord)
+            return;
+        if (_layouts.IsPreviewing || await TryLockCleanAsync())
+            change();
+        else
+            _status = "Finish editing the order before changing the example.";
+    }
+
+    private void LoadNextRecord()
     {
         _record++;
-        _order = new Order { Quantity = 7 + _record, Carrier = $"Carrier {_record}" };
+        _saved = new Order { Quantity = 7 + _record, Carrier = $"Carrier {_record}" };
         RestartEditing();
         _status = "New order";
     }
 
     private void RestartEditing()
     {
+        _order = _saved with { };
         _context = new EditContext(_order);
-        _status = "Ready to edit";
         _numberMounts = 0;
-        _published = _orderCalls = _accountCalls = _quantityChanges = _carrierChanges = _submitted = _blocked = _vendorChanges = 0;
+        _published = _orderCalls = _accountCalls = _quantityChanges = _carrierChanges = _vendorChanges = 0;
     }
+
+    private void Discard()
+    {
+        if (Locked || Busy || (_requested == null && !_nextRecord))
+            return;
+        _busy = true;
+        if (!_nextRecord)
+            RestartEditing();
+        _status = "Changes discarded";
+        ContinueAfterSaveOrDiscard();
+    }
+
+    // Only the explicit business Save path validates and commits an order.
+    private async Task SaveAsync()
+    {
+        if (Locked || Busy || _guard == null)
+            return;
+        if (!_context.Validate())
+        {
+            Reject();
+            return;
+        }
+        _busy = true;
+        var context = _context;
+        var candidate = _order with { };
+        if (!await _guard.InvokeAsync<bool>("tryLock", _fields, true))
+        {
+            _busy = false;
+            Reject();
+            return;
+        }
+        // Input can change while the browser is acquiring the lock. A failed parse
+        // leaves the model unchanged, so checking the model alone would admit it.
+        if (_disposed || context != _context || candidate != _order || context.GetValidationMessages().Any())
+        {
+            _busy = false;
+            _unlock = true;
+            Reject();
+            return;
+        }
+        _saving = true;
+        if (_pauseSave)
+        {
+            _pendingSave = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            StateHasChanged();
+            await _pendingSave.Task;
+            _pendingSave = null;
+        }
+        _saving = false;
+        if (_disposed || context != _context)
+            return;
+        if (_failSave || candidate != _order || context.GetValidationMessages().Any())
+        {
+            _status = "Save failed. Your changes are still here.";
+            _busy = false;
+            _unlock = true;
+            Stay();
+            return;
+        }
+        _saved = candidate;
+        _context.MarkAsUnmodified();
+        _submitted++;
+        _status = $"Submitted {RecordName} · {_order.Quantity} units · {_order.Carrier}";
+        ContinueAfterSaveOrDiscard();
+    }
+
+    private void Reject()
+    {
+        _blocked++;
+        _status = "Correct the highlighted fields";
+        Stay();
+    }
+
+    private void ContinueAfterSaveOrDiscard()
+    {
+        var requested = _requested;
+        if (_nextRecord)
+            LoadNextRecord();
+        Stay();
+        // A discard or record replacement must remount the form before checking its inputs.
+        _resume = requested;
+        _resumeAfterRender = true;
+    }
+
+    private Personalization? _resume;
+    private bool _resumeAfterRender;
+
+    public async ValueTask DisposeAsync()
+    {
+        _disposed = true;
+        _pendingSave?.TrySetResult();
+        if (_guard != null)
+        {
+            try { await _guard.DisposeAsync(); }
+            catch (JSDisconnectedException) { }
+        }
+    }
+
+    private Task ExternalMove() => ReceiveExternalAsync("Relocated");
+    private Task ExternalResize() => ReceiveExternalAsync("Resized");
 
     private void Published(ResolutionResult result)
     {
@@ -118,15 +361,4 @@ public partial class Home
     private void QuantityChanged() => _quantityChanges++;
     private void VendorChanged(string _) => _vendorChanges++;
     private void CarrierChanged() => _carrierChanges++;
-    private void Submit()
-    {
-        _submitted++;
-        _status = $"Submitted {RecordName} · {_order.Quantity} units · {_order.Carrier}";
-    }
-
-    private void Reject()
-    {
-        _blocked++;
-        _status = "Correct the highlighted fields";
-    }
 }

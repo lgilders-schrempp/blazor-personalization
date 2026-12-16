@@ -1,8 +1,8 @@
 # MVP 01 · Declarative form layout
 
-**MVP design · 16 December 2026 · [Audit decisions incorporated](open-questions.md#design-audit) · [Core verified](experiments/EXP-003-core.md) · [Browser results](experiments/EXP-003-blazor.md)**
+**MVP design · 16 December 2026 · [Core verified](experiments/EXP-003-core.md) · [Personalization mode results](experiments/EXP-003-personalization-mode.md)**
 
-A screen declares an editor once. A JSON dataset can resize it, reorder it or move it to another group in the same section. The user keeps the current draft, validation and focus. A standalone resolver calculates the layout. Blazor renders it. A SIVAS editor built on Radzen uses the same rules as a wrapped native editor.
+A screen declares an editor once. A JSON dataset can resize it, reorder it or move it to another group in the same section. The user finishes business edits before previewing layout changes. A standalone resolver calculates the layout. Blazor renders it. A SIVAS editor built on Radzen uses the same rules as a wrapped native editor.
 
 [Requirements](sivas-web-requirements.md) · [Acceptance criteria](acceptance-criteria.md) · [JSON v1](proposals/personalization-v1.md) · [EXP-003 plan](verification-plan.md)
 
@@ -21,10 +21,10 @@ Composition keeps registration and layout behavior in one place. A separate `IPe
 
 ### Example
 
-Illustrative markup inside a form. The parent and sibling order in the markup supply the defaults.
+Illustrative field declarations inside a form. The parent and sibling order in the markup supply the defaults. The example omits the host’s mode controls. An editable form supplies one stable [PersonalizationSession](../../src/Sivas.Personalization.Blazor/PersonalizationSession.cs) initialized with the accepted dataset and the host’s clean-record check.
 
 ```razor
-<SivasSection Id="order" Preferences="@preferences" OnResolved="@HandleResolution">
+<SivasSection Id="order" LayoutSession="@session" OnResolved="@HandleResolution">
     <SivasGroup Id="details">
         <SivasLayoutItem Id="deliveryDate" Layout="@dateLayout">
             <label for="delivery">Delivery date</label>
@@ -52,7 +52,7 @@ Illustrative markup inside a form. The parent and sibling order in the markup su
 }
 ```
 
-With the above declarations, Delivery date follows Carrier at 50% width. Reset returns it to Details at 75%. Neither the declaration nor the dataset is rewritten.
+With the above declarations, Delivery date follows Carrier at 50% width. Reset previews it in Details at 75%. Cancel returns to the layout from entry. The declaration and source dataset remain intact.
 
 ### Identity and options
 
@@ -73,7 +73,7 @@ A permission can be unset, true or false. Any explicit false in its inheritance 
 
 ## Screen ownership
 
-The existing Blazor host owns a single coordinator for each screen instance. The layout hierarchy stays section → group → item. A standalone section supplies `Preferences` to its implicit screen scope as in the example. With multiple sections the host supplies a single dataset and shares one scope across all sections.
+The existing Blazor host owns a single coordinator for each screen instance. The layout hierarchy stays section → group → item. A standalone section passes its `LayoutSession` to an implicit screen. Multiple sections share one session on the outer `SivasScreen`. Keep that session stable for the lifetime of the editable form. Raw `Preferences` can supply a static initial layout or drive a screen outside an `EditForm`. An editable form must use the guarded session for subsequent layout changes.
 
 - **Collect.** Each section contributes its current declarations and keeps its rendering content local. The coordinator combines changed declarations with the current snapshots of unchanged sections and validates one screen-wide index of explicit IDs. Duplicate IDs in different sections are the same developer error as duplicates in one section. Reject the ambiguous batch before publishing a layout.
 - **Resolve.** Pass the combined declaration and dataset to the pure resolver once. Match each preference against the full index. An unknown or unauthorized ID produces one generic screen diagnostic without revealing whether the field exists. A move to a known group in a different section produces one rejected-move diagnostic for the source item.
@@ -132,24 +132,31 @@ An independently permitted move releases the resident’s old slot. An incoming 
 | Trigger | Rebuild declarations | Resolve layout |
 |---|---|---|
 | Initial registration or a change to membership, constraints or eligibility | Yes, once per batch | Yes |
-| Dataset switch or reset | No | Yes |
+| Different preview, reset, Cancel or safe external update | No | Only if the effective preference input changes |
+| Enter mode, accept an already displayed preview or defer an external update | No | No |
 | Ordinary input edit with unchanged layout rules | No | No |
 
-Ordinary value and validation updates still render normally. Reapplying the same preferences preserves layout and editing state.
+Ordinary value and validation updates still render normally. Preserve the [declaration order cache](experiments/EXP-003-blazor.md#declaration-order-cache) when only preferences or values change. Rebuild the declaration when application rules change, including during preview.
 
 ### Editing guarantees
 
-Preserve committed values, uncommitted input including invalid text, bindings, validation messages and callback behavior. Retain focus when the focused editor remains available and focusable. Preserve caret and selection where supported. Open popups, hover and animations are outside the guarantee.
+[WEB-009 and WEB-012](sivas-web-requirements.md#personalization-mode) separate business edits from layout preview. The application owns the current record, the decision that it is clean, and all business validation, save and discard behavior. An unanswered entry request leaves the form in business editing. The framework cannot infer a clean record from the last bound value.
 
-Observable state loss fails the experiment, even if the form model still has the last valid value. Record editor recreation separately. [EXP-003](verification-plan.md) must demonstrate these guarantees during a move and a return move. The design review alone cannot establish them.
+**Layer 2 behavior.** One coordinator per screen holds the accepted preferences and the current preview. At entry, retain the accepted preferences. In preview, disable business interaction and display each selected dataset through the existing resolver. Reset selects empty deviations. Save accepts the preview. Cancel resolves the entry preferences under current restrictions. Exit restores normal interaction according to current application rules. Keep this state out of the v1 document.
+
+The host and coordinator must distinguish preview actions from incoming external updates. Defer the latter until the host confirms a safe point. The [simplification plan](implementation-plan.md#layer-2-simplification-plan) describes the handoff and [Q-014](open-questions.md#personalization-mode) records the provisional external-update policy.
+
+A layout move may recreate a disabled editor. No active business input, parsing error, selection or caret needs to be transferred across that move. After exit, bindings, validation, focus traversal and business callbacks must work on the current record. The [prior experiment](experiments/EXP-003-blazor.md#research-baseline) tested stronger guarantees during editing.
 
 ### Temporary hiding
 
-Preserve the editing state of an authorized, still-declared field for the same record while it is hidden. Layout changes may move its slot. When shown, render it once in the current resolved position with its raw draft, last committed model value and applicable validation error intact. Do not commit the draft, replay edit callbacks or take focus from another control. Application validation rules still apply while the field is hidden.
+An authorized, still-declared field retains its layout slot while hidden. If shown during preview it appears once in its resolved position and remains disabled. Its value and any applicable messages come from the current application binding. Application validation continues to govern business editing.
 
-The host identifies the active record or edit session. A change of record or session, removal of the declaration or loss of authorization ends that restoration guarantee. Drop any framework-held draft for the previous binding. The application determines which values and errors are available on a later return. Layout preferences cannot restore an obsolete draft or reveal an unauthorized field.
+Removal, changed bindings and revocation take effect independently of preference changes. A preview, reset or cancellation cannot reintroduce unauthorized content or carry values and errors into a different record. The application owns any business input affected by its own visibility changes outside personalization.
 
 ## Design review coverage
+
+The table records the original design rounds. The updated [editing guarantees](#editing-guarantees) supersede earlier decisions on carrying drafts and focus through layout changes.
 
 | Review round | Decisions captured |
 |---|---|

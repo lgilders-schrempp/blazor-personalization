@@ -1,8 +1,8 @@
 # EXP-003 · Implementation plan for layers 1 and 2
 
-**16 December 2026 · [Core steps 1–4 verified](experiments/EXP-003-core.md) · [Blazor steps 5–7 exercised](experiments/EXP-003-blazor.md)**
+**16 December 2026 · [Core verified](experiments/EXP-003-core.md) · [Earlier Blazor implementation preserved](experiments/EXP-003-blazor.md#research-baseline) · [Personalization mode results](experiments/EXP-003-personalization-mode.md)**
 
-Build the independent resolver first. Then use it in one small native Blazor form. **Introduce the first Radzen editor as soon as the native form can move a live field to another group and back.** Run the remaining lifecycle checks on both paths before expanding the form. This tests vendor integration early while keeping both framework layers independent of Radzen.
+**Current checkpoint.** The [Layer 2 simplification plan](#layer-2-simplification-plan) has been exercised in EXP-003. The [plain-page comparison](verification-plan.md#implementation-overhead) is next.
 
 [Design specification](mvp-design.md) · [Requirements](sivas-web-requirements.md) · [Acceptance criteria](acceptance-criteria.md) · [Verification and comparison](verification-plan.md)
 
@@ -14,7 +14,7 @@ The root solution is `Sivas.Personalization.slnx`. Keep the [archived demo](../.
 |---|---|---|
 | `src/Sivas.Personalization.Core` | .NET 10 library for declarations, JSON, rules, resolved layout and diagnostics | .NET base libraries only |
 | `checks/Sivas.Personalization.Core.Checks` | Executable checks with named cases, explicit expected results and a nonzero exit on failure | Core |
-| `src/Sivas.Personalization.Blazor` | Razor class library for registration, coordination, rendering and editor continuity | Core and the ASP.NET Core shared framework |
+| `src/Sivas.Personalization.Blazor` | Razor class library for registration, coordination and rendering | Core and the ASP.NET Core shared framework |
 | `experiments/EXP-003` | Blazor Web App with the input model, seven datasets, result viewer and instrumentation | Both libraries and Radzen.Blazor 13.6.1 |
 | `checks/EXP-003` | Browser verification on both editor paths | Node.js and Playwright |
 
@@ -54,67 +54,45 @@ For each group, reserve [fixed residents](mvp-design.md#fixed-residents). Walk t
 
 ### 5. Register content and coordinate a screen
 
-Add the Razor class library and the experiment host. Define the registration context and immutable projection before wiring the item, group, section and host. Use the [agreed component API](mvp-design.md#developer-contract). All components inherit the host’s interaction mode.
-
-```text
-Experiment form   model, EditContext, edit-session identity, preferences
-  Screen coordinator   combined snapshot, resolver call, diagnostic routing
-    SivasSection   section context, content registry, local OnResolved callback
-      SivasGroup   declared destination and child constraints
-        SivasLayoutItem   item metadata and deferred editor content
-```
-
-- Create one coordinator per screen instance. Cascade the section and group contexts. The coordinator adds no layout level.
-- Register the editor fragment without invoking it. Try reserving sibling positions in a shared group context at the outer declaration. A composed editor passes its reservation to the inner item so nesting depth cannot change its order. Validate this against markup order after insertion and removal.
-- Send only the combined data snapshot to Core. Match the result to the current fragments using stable identities. Route each local result through the optional `OnResolved` callback. Handle screen diagnostics once.
-
-**Batching experiment.** Stage additions, replacements and removals under a batch identity. Ignore late updates from a disposed registration. Try closing a synchronous registration batch in the host’s [interactive after-render callback](https://learn.microsoft.com/en-us/aspnet/core/blazor/components/lifecycle?view=aspnetcore-10.0#after-component-render-onafterrenderasync). Verify completion with mixed nesting and removals. Keep metadata equality separate from refreshed fragment delegates. Combine changed and retained section snapshots and reject stale registrations before resolving. Publish only a complete result. If collection order is wrong or incomplete, isolate the direct and composed declarations in a two-item reproduction. Test explicit completion signals from the participating groups before changing the public API.
-
-| Change | Work |
-|---|---|
-| Initial registration or changed membership, eligibility or constraints | Rebuild one snapshot for the batch, resolve once and publish |
-| New dataset or reset | Reuse the snapshot and resolve once |
-| Ordinary edit or unchanged callback-induced rerender | Refresh live bindings without another resolution |
-| Record change, removal or loss of access | Invalidate old editing state before rendering the new binding |
+The [registration experiment](experiments/EXP-003-blazor.md#step-5--registration) established the screen coordinator, shared and standalone sections, deferred fragments, declared order and local callbacks. Keep the [order cache](experiments/EXP-003-blazor.md#declaration-order-cache) and its protection against stale reads.
 
 ### 6. Prove a native move and return
 
-Use an `EditForm`, two group containers, a wrapped `InputNumber<int>`, a text field inside a small experiment-only wrapper and a fixed item. Render the label, editor and validation as one unit under the destination group. Key siblings by stable identity and keep anonymous identities private. Preserve the form model and edit context throughout.
-
-1. Establish the initial DOM, model values, callback counts and editor instance identities. Verify a sibling reorder first. Check actual widths, spacing, DOM order and tab order.
-2. Trigger the move from a keyboard command in the experiment host so clicking a selector cannot blur or commit the field first. Move to the other group, then restore defaults.
-3. Confirm a single live editor under the destination group and then under the original group. Check binding, draft and focus after each move. Edit again and verify a single submit with the expected values.
-
-**Integration trigger.** At the first successful native round trip, start the [thin Radzen integration](#radzen-boundary). Do not wait for all the remaining Blazor checks or a polished demo. If the native move fails, isolate that failure before introducing the vendor dependency.
+The [native round trip](experiments/EXP-003-blazor.md#step-6--native-move-and-return) showed that reparenting can recreate an editor. The original implementation added a number adapter to carry rejected input across that move.
 
 ### 7. Stress editing continuity and coordination
 
-Run these checks first with the native controls and then with the composed editor where applicable. Keep the native control as a comparison.
+The [browser results](experiments/EXP-003-blazor.md#step-7--browser-evidence) record the original draft, focus, selection, submission and coordination checks. Steps 5–7 describe the preserved implementation. The revised exit criteria follow below.
 
-- **Invalid and uncommitted input.** Start with 7. Try a fractional value such as 1.5 in the integer editor. Confirm that the browser displays the rejected text, the model still holds 7 and an actual parse error exists before testing the move. Refocus and move the editor without committing. Return, correct and submit. Separately move a text editor before its ordinary change callback. Check the [editing guarantees](mvp-design.md#editing-guarantees), including duplicate or stale validators.
-- **Temporary hiding.** Hide a still-authorized invalid field, change its group, move focus elsewhere and reveal it. Repeat with a different record and revoked access. Apply Q-012 independently of ordinary moves.
-- **Coordination.** Add a second section. Reverse direct and composed declaration order, batch a removal with a constraint change, then rerender from `OnResolved`. Count registrations, resolved batches, published results and mounted editors. Check Q-009 and ensure an unchanged rerender terminates.
-- **Repeatability.** Run all seven datasets, reverse transitions and reset. Capture browser evidence for DOM identity, keyboard traversal, focus, visibility, labels and errors. Compare model and callback traces with the no-change form.
+## Layer 2 simplification plan
 
-**If state is lost.** [Blazor keys are scoped to siblings](https://learn.microsoft.com/en-us/aspnet/core/blazor/components/element-component-model-relationships?view=aspnetcore-10.0#scope-of-key). The [.NET 10 input implementation](https://github.com/dotnet/aspnetcore/blob/v10.0.0/src/Components/Web/src/Forms/InputBase.cs#L98-L136) keeps failed input and parsing messages on the editor. Measure recreation and loss separately. Try one reusable adapter that retains the raw draft and applicable validation state by screen, edit session and field. Restore focus only for an eligible field that held it. Clear state on binding or authorization changes. Repeat the failing case and record any extra screen markup. Passing only with an adapter leaves arbitrary wrapped editors unproven.
+The following checkpoints describe the revised experiment. [Current results and limitations](experiments/EXP-003-personalization-mode.md) are separate from the [mid-edit baseline](experiments/EXP-003-blazor.md#research-baseline).
 
-**Layer 2 exit.** Record the native results for WEB-001 through WEB-012 and the Blazor portions of Q-009 through Q-012. A lost draft, relaxed restriction, duplicate notification or stale binding is a failed case. Keep failed cases open until the same scenario passes. WEB-013 requires the Radzen comparison. Track unverified cases separately.
+### 8. Establish safe entry
+
+The [order host](../../experiments/EXP-003/Components/Pages/Home.razor.cs) owns the saved record, current `EditContext`, validation and business Save or Discard. [Browser input tracking](../../experiments/EXP-003/Components/Pages/Home.razor.js) covers input the model has yet to receive. Acquire the lock before changing the layout and recheck the record after awaits. Keep authorization changes immediate.
+
+**Exit check.** Exercise the [entry checks](acceptance-criteria.md#personalization-mode-checks) on both editor paths. Pending and failed saves must block entry. Verify explicit discard and preservation of rejected input when entry is cancelled.
+
+### 9. Separate active preferences from preview
+
+[PersonalizationSession](../../src/Sivas.Personalization.Blazor/PersonalizationSession.cs) manages accepted, preview and deferred preferences. [SivasScreen](../../src/Sivas.Personalization.Blazor/SivasScreen.razor.cs) and standalone sections consume the current selection. The host disables business interaction, guards submission and exposes layout controls outside the disabled region. Keep these transitions outside Core and JSON v1.
+
+**Exit check.** Verify both exits, reset, keyboard operation, blocked input, permission changes and external updates at safe points. Verify that raw preference changes and a replacement session cannot bypass the guard on an editable screen.
+
+### 10. Remove draft transfer incrementally
+
+| Removed from the current workflow | Retained behavior |
+|---|---|
+| Adapted number input and comparison switch | Stock `InputNumber<int>`, normal parsing, validation and correction |
+| Per-field draft storage, synthetic changes, selection transfer and the outlet observer | A form-level input flag, a short entry check and normal business events outside preview |
+| Draft-derived render keys and draft pruning | Stable item keys, edit-session isolation, hidden slots and immediate removal of revoked or missing content in [SectionOutlet](../../src/Sivas.Personalization.Blazor/SectionOutlet.razor) |
+| Checks specific to transferring partial edits between parents | [Mode checks](../../checks/EXP-003/mode.cjs), ordinary editing, registration, ordering and access regressions. The old suite remains reproducible at `b2c3c65`. |
+
+### 11. Verify the simplified stack
+
+Run the [verification sequence](verification-plan.md#implementation-sequence) and compare with the [current results](experiments/EXP-003-personalization-mode.md). Keep the previously verified declaration-order cache and its browser regressions. Account for the new host responsibilities when measuring [implementation overhead](verification-plan.md#implementation-overhead).
 
 ## Radzen boundary
 
-The first vendor implementation is one `SivasTextBox` composed around `SivasLayoutItem` and `RadzenTextBox`. Keep `Id` and `Layout` on the personalization side. Forward value, change and validation bindings plus the supported editor settings to Radzen. Keep permissions, model and business callbacks in the host. Require one declaration, one registration and one active editor. Keep vendor types out of both lower layers.
-
-Defer a broader component library, shared vendor abstractions and the final forwarding surface until this comparison produces evidence. A native pass alone cannot close WEB-013.
-
-## Evidence and decisions
-
-| Behavior | First evidence | Required confirmation |
-|---|---|---|
-| WEB-001, WEB-002, WEB-007, WEB-011, WEB-012 | Steps 1–2. Defaults, JSON and error recovery | Steps 5–7. Live registration, diagnostics and reset |
-| WEB-003, WEB-004, WEB-005, WEB-006 | Steps 3–4. Permissions, widths and order | Steps 6–7. Actual group, DOM order, focus traversal and dimensions |
-| WEB-008, WEB-009, WEB-010 | Steps 5–6. Resolution counts and draft continuity | Step 7. Repeated changes, invalid input and revoked access |
-| WEB-013 | First composed Radzen field after step 6 | Matched native and Radzen runs in the full experiment |
-
-Record outcomes in the EXP-003 report once results exist. For each checkpoint capture the input, expected and actual output, requirement IDs and outstanding gaps. Keep the [paired-page comparison](verification-plan.md#implementation-overhead) for the full application stage after functional verification. Performance follows functionality.
-
-Escalate if a check requires weakening an editing guarantee, changing the single-declaration API, introducing screen-specific layout logic or narrowing supported controls. Bring the smallest failing case and the measured trade-off. Obtain separate approval for any new installation.
+Keep one `SivasTextBox` composed around `SivasLayoutItem` and `RadzenTextBox`. Verify its disabled behavior in preview and its normal binding, validation and change forwarding after exit. Put any necessary vendor-specific handling in this wrapper. Keep vendor types out of Core and the Blazor framework. Broader vendor abstractions remain deferred.

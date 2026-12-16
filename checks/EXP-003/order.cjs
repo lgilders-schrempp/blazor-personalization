@@ -44,8 +44,12 @@ async function DeclarationOrderCache({ page, vendor, controls, click, wait, appl
     await page.waitForFunction(() => document.querySelector('.inspector').dataset.reference.endsWith('abcde'));
     await counts(page, initial, 1);
 
+    // Settle the business edit first. A successful save also reuses the order cache.
+    await click('submit');
+    await wait('submits', '1 / 0');
     await controls();
     await click('reapply');
+    await wait('mode', 'Preview');
     await apply('Resized');
     await width('quantity', 100);
     await apply('Combined');
