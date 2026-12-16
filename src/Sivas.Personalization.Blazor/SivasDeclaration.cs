@@ -19,16 +19,19 @@ public abstract class SivasDeclaration : ComponentBase, IDisposable
 
     internal void Register<T>(ScreenRegistry registry, List<T> siblings, T entry)
     {
-        if (_remove == null)
+        if (_remove != null)
         {
-            siblings.Add(entry);
-            _remove = () =>
-            {
-                siblings.Remove(entry);
-                registry.Invalidate();
-            };
+            registry.Invalidate();
+            return;
         }
-        registry.Invalidate();
+
+        siblings.Add(entry);
+        _remove = () =>
+        {
+            siblings.Remove(entry);
+            registry.StructureChanged();
+        };
+        registry.StructureChanged();
     }
 
     public void Dispose()

@@ -22,8 +22,9 @@ public sealed class SivasLayoutItem : SivasDeclaration
 
     protected override void BuildRenderTree(RenderTreeBuilder builder)
     {
-        builder.OpenElement(0, "template");
-        builder.AddElementReferenceCapture(1, element => Marker = element);
+        builder.OpenElement(0, "sivas-order-marker");
+        builder.AddAttribute(1, "hidden", true);
+        builder.AddElementReferenceCapture(2, element => Marker = element);
         builder.CloseElement();
     }
 }

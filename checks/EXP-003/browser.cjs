@@ -5,7 +5,9 @@ const url = new URL(process.env.EXP_URL || 'http://127.0.0.1:5187');
 if (!['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))
     throw new Error('Use a loopback EXP-003 host.');
 
-const { editorChecks, registrationChecks } = require('./audit.cjs');
+const audit = require('./audit.cjs');
+const ordering = require('./order.cjs');
+const registrationChecks = [...audit.registrationChecks, ...ordering.registrationChecks];
 
 const layouts = ['Default', 'Resized', 'Reordered', 'Relocated', 'Combined', 'Invalid', 'Outdated'];
 const initial = 'customerName quantity deliveryDate reference | carrier tracking | costCenter';
@@ -63,6 +65,8 @@ async function exercise(browser, vendor, scenario) {
         document.getElementById(id)?.closest('[data-group]')?.dataset.group === target, [id, target]);
 
     try {
+        if (ordering.editorChecks.includes(scenario) || ordering.registrationChecks.includes(scenario))
+            await ordering.observeReads(page);
         if (vendor === null) {
             await page.goto(new URL('/registration-checks', url).href);
             await page.locator('#a').waitFor();
@@ -474,7 +478,7 @@ async function NoLayoutChange(ctx) {
 async function main() {
     const scenarios = [Registration, DatasetSequence, KeyboardOrder, Restrictions,
         NoLayoutChange, ParseContinuity, HiddenDraft, BindingLifetime, PendingText, PendingEdits, SessionReplacement,
-        WidthAndSlotAudit, HiddenText, ...editorChecks, ...registrationChecks];
+        WidthAndSlotAudit, HiddenText, ...audit.editorChecks, ...ordering.editorChecks, ...registrationChecks];
     const names = process.argv.slice(2);
     const selected = scenarios.filter(test => !names.length || names.includes(test.name));
     assert.ok(selected.length && (!names.length || selected.length === names.length), 'Unknown browser check');

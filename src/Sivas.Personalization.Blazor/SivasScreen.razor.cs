@@ -22,6 +22,8 @@ public partial class SivasScreen : IAsyncDisposable
     private ScreenRegistry _registry = default!;
     private DotNetObjectReference<ScreenRegistry> _reference = default!;
     private Task<IJSObjectReference>? _reader;
+    private Task<int[]>? _order;
+    private long _orderRevision;
     private readonly Queue<Func<Task>> _notifications = [];
     private bool _notifying;
     private LayoutDeclaration? _declaration;
@@ -71,31 +73,55 @@ public partial class SivasScreen : IAsyncDisposable
         }
     }
 
+    private async Task<int[]> ReadOrderAsync(ElementReference[] markers, long version)
+    {
+        _reader ??= CreateReaderAsync();
+        var reader = await _reader;
+        if (_disposed || version != _registry.OrderRevision)
+            return [];
+
+        var order = await reader.InvokeAsync<int[]>("read", markers, version);
+        if (_disposed || version != _registry.OrderRevision)
+            return [];
+        if (!order.Order().SequenceEqual(Enumerable.Range(0, markers.Length)))
+            throw new InvalidOperationException("The screen did not return every declaration marker exactly once.");
+        return order;
+    }
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (_disposed || !_registry.Collecting)
             return;
         var revision = _registry.Revision;
         var entries = _registry.Close();
+        // The registry lists keep their positions until membership changes. Cache the
+        // permutation only, sharing an in-flight read across ordinary parameter updates.
+        if (_order == null || _orderRevision != _registry.OrderRevision)
+        {
+            _orderRevision = _registry.OrderRevision;
+            _order = ReadOrderAsync(entries.Select(entry => entry.Marker).ToArray(), _orderRevision);
+        }
+
+        var pending = _order;
         int[] order;
         try
         {
-            _reader ??= CreateReaderAsync();
-            var reader = await _reader;
-            if (_disposed || revision != _registry.Revision)
-                return;
-            order = await reader.InvokeAsync<int[]>("read", entries.Select(e => e.Marker).ToArray());
+            order = await pending;
         }
         catch (JSDisconnectedException)
         {
+            if (_order == pending)
+            {
+                _order = null;
+                if (_reader?.IsFaulted == true)
+                    _reader = null;
+            }
             return;
         }
 
-        // A newer render may have replaced or removed a declaration during either browser call.
-        if (_disposed || revision != _registry.Revision)
+        // Only the latest pass can publish, always using its own current metadata.
+        if (_disposed || revision != _registry.Revision || pending != _order)
             return;
-        if (!order.Order().SequenceEqual(Enumerable.Range(0, entries.Length)))
-            throw new InvalidOperationException("The screen did not return every declaration marker exactly once.");
         await PublishAsync(order.Select(index => entries[index].Node).ToArray());
     }
 

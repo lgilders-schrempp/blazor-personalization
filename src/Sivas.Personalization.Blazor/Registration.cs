@@ -10,6 +10,7 @@ internal sealed class ScreenRegistry(Action refresh)
 {
     internal List<SivasSection> Sections { get; } = [];
     internal long Revision { get; private set; }
+    internal long OrderRevision { get; private set; }
     internal bool Collecting { get; private set; }
 
     internal void Begin()
@@ -22,7 +23,19 @@ internal sealed class ScreenRegistry(Action refresh)
     }
 
     [JSInvokable]
-    public void OrderChanged() => Invalidate();
+    public void OrderChanged(long observedRevision)
+    {
+        // A delayed notification from a replaced set of markers is already superseded.
+        if (observedRevision == OrderRevision)
+            StructureChanged();
+    }
+
+    internal void StructureChanged()
+    {
+        // A keyed move can arrive while a parameter refresh is already collecting.
+        OrderRevision++;
+        Invalidate();
+    }
 
     internal void Invalidate()
     {

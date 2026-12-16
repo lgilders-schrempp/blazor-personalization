@@ -30,6 +30,8 @@ The [browser checks](checks/EXP-003/browser.cjs) use Node.js and an existing Pla
 
 The [audit checks](checks/EXP-003/audit.cjs) run with the same command. For example, `node checks/EXP-003/browser.cjs RestoredSubmit OrderedCallbacks` exercises both editor paths and the separate [registration page](http://127.0.0.1:5187/registration-checks). The `NestedDeclarations` case deliberately triggers two invalid nesting errors. The test page catches them and the server logs them.
 
+To check the [declaration order cache](docs/research/experiments/EXP-003-blazor.md#declaration-order-cache), run `node checks/EXP-003/browser.cjs DeclarationOrderCache StructuralOrderChanges PendingOrderRead`. The checks count order reads during edits and structural changes, and exercise delayed replies.
+
 See the [Blazor results and limitations](docs/research/experiments/EXP-003-blazor.md) for the observed stock input failure and the tested adapter.
 
 ## Historical demo

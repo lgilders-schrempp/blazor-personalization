@@ -7,6 +7,7 @@
     <button id="rerender" @onclick="() => _iteration++">Refresh</button>
     <button id="switch" @onclick="() => _change = true">Apply widths</button>
     <button id="insert" @onclick="() => _insert = !_insert">Toggle middle field</button>
+    <button id="swap-resize" @onclick="SwapAndResize">Swap fields and change widths</button>
     <output id="iteration">@_iteration</output>
     <output id="count">@_count</output>
     <output id="diagnostics">@_diagnostics</output>
@@ -21,7 +22,7 @@
                 <StaticEditor Id="b" />
             </SivasGroup>
             <SivasGroup Id="keyed">
-                <KeyedFields />
+                <KeyedFields Reversed="_reversed" />
             </SivasGroup>
         </SivasSection>
         <WrappedSection />
@@ -36,9 +37,11 @@
     private static readonly Personalization Modified = PersonalizationJson.Read("""
         {"version":1,"components":{"a":{"widthPercent":50},"c":{"widthPercent":40}}}
         """);
-    private bool _change, _insert;
+    private bool _change, _insert, _reversed;
     private int _iteration, _count;
     private string _diagnostics = "";
+
+    private void SwapAndResize() => (_change, _reversed) = (!_change, !_reversed);
 
     private void Published(ResolutionResult result)
     {

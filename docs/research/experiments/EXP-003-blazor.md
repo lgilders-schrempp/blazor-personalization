@@ -4,7 +4,7 @@
 
 **Finding.** One registration can move a field between real group elements. A sibling reorder reused the editor node. Crossing groups recreated it. The stock integer editor lost its rejected input and parse error on the first move. The [number adapter](../../../src/Sivas.Personalization.Blazor/SivasInputNumber.cs) and [browser draft handling](../../../src/Sivas.Personalization.Blazor/SectionOutlet.razor.js) preserved the tested edits. Wrapping arbitrary editors alone remains unproven.
 
-The full Release solution built with zero warnings or errors. [Browser checks](../../../checks/EXP-003/browser.cjs) passed all 38 runs. The runner exercised 17 scenarios with native text, the same 17 with a composed Radzen carrier and four registration scenarios once each. Chrome 158.0.8127.91 ran headlessly on Windows. The host used .NET 10 and Radzen.Blazor 13.6.1. [Reproduction instructions](../../../README.md#run-exp-003) cover the form, dependencies and browser runner.
+The full Release solution built with zero warnings or errors. [Browser checks](../../../checks/EXP-003/browser.cjs) passed all 42 runs. The runner exercised 18 scenarios with native text, the same 18 with a composed Radzen carrier and six registration scenarios once each. Chrome 158.0.8127.91 ran headlessly on Windows. The host used .NET 10 and Radzen.Blazor 13.6.1. [Reproduction instructions](../../../README.md#run-exp-003) cover the form, dependencies and browser runner.
 
 ## Step 5 · Registration
 
@@ -12,9 +12,35 @@ The [screen](../../../src/Sivas.Personalization.Blazor/SivasScreen.razor.cs) kee
 
 The initial mixed declaration had seven fields, one declaration snapshot, one resolution and one callback for each of two sections. Reversing the first two fields, removing Reference while tightening Quantity, reinserting Reference and reversing back gave five snapshots and five resolutions in total. Switching to Outdated gave six resolutions but still five snapshots. Reapplying that JSON and changing read-only state left the counts unchanged. The unknown ID was reported once at screen level.
 
-The original per-render collection passed those checks. The audit exposed two assumptions. Blazor can skip an unchanged wrapper entirely, and parameter delivery order can differ from markup order. The revised screen keeps fixed cascading contexts alive across renders. A [browser helper](../../../src/Sivas.Personalization.Blazor/SivasScreen.razor.js) reads the relative positions of inert `template` markers after render and detects keyed moves without parameter updates. The screen accepts only a complete permutation from the current revision. Membership, parentage, permissions and constraints come from the server. Core still validates and resolves one combined declaration.
+The original per-render collection passed those checks. The audit exposed two assumptions. Blazor can skip an unchanged wrapper entirely, and parameter delivery order can differ from markup order. The screen keeps fixed cascading contexts alive across renders. A [browser helper](../../../src/Sivas.Personalization.Blazor/SivasScreen.razor.js) reads the relative positions of hidden declaration markers. The screen accepts only a complete permutation from the current structure. Membership, parentage, permissions and constraints come from the server. Core still validates and resolves one combined declaration.
 
-The ordering check costs a browser round trip per collected pass, including unchanged host rerenders. Editor bindings that lose access are retired before that wait. Equivalent inputs reuse the previous resolution. A later layout can render while an earlier callback waits. Callback sets run in resolution order and stop on disposal.
+Editor bindings that lose access are retired before any pending order read completes. Equivalent inputs reuse the previous resolution. A later layout can render while an earlier callback waits. Callback sets run in resolution order and stop on disposal.
+
+### Declaration order cache
+
+Layer 2 owns the cache for one screen instance. Neither the application nor a component library has to announce a change. The registry tracks structural changes separately from ordinary parameter refreshes. The screen reads marker order on initial registration and after the following changes.
+
+- Adding, removing or replacing a mounted declaration changes the registry. A replacement needs new marker tracking even when it keeps the same public ID.
+- Reordering retained keyed declarations can skip registration entirely. A hidden `sivas-order-marker` custom element checks its relative position on reconnection. It signals a changed sequence during the DOM update. The earlier mutation observer could report a move after Blazor published a simultaneous width change, causing two callbacks.
+
+The screen reuses the index order, including a read already in flight, with fresh metadata and fragments. It ignores superseded replies. A dataset can change editor widths, order and destination groups without changing the original declaration order. The UI can also revoke access or hide a mounted field without a new order read. Conditional Razor markup that unmounts the declaration is a structural change.
+
+**Measurement.** A Chrome debugger counter at the browser reader entry point measured calls on the main order form before caching (`e4a84b9`) and after caching. Both runs used the same actions on the native path. These are counts of order reads, excluding module loading and other Blazor traffic.
+
+| Action | Before | Cached | Cached layout resolutions |
+|---|---:|---:|---:|
+| Initial page load | 2 | 1 | 1 |
+| Focus Reference | 0 | 0 | 0 |
+| Type five letters | 5 | 0 | 0 |
+| Left arrow | 1 | 0 | 0 |
+| Tab to commit | 1 | 0 | 0 |
+| Expand experiment controls | 0 | 0 | 0 |
+| Reapply the same dataset | 1 | 0 | 0 |
+| Switch to Resized | 2 | 0 | 1 |
+| Reverse two declarations | 2 | 1 | 1 |
+| Enable read-only mode | 1 | 0 | 0 |
+
+The main form went from 15 order reads to 2 across the sequence. With caching, the isolated screen read its order once at load and zero times during subsequent actions. The [browser regressions](../../../checks/EXP-003/order.cjs) count calls at the actual JS reader. `DeclarationOrderCache` covers both carrier implementations and same-ID replacement. `StructuralOrderChanges` checks insertion, removal, keyed moves, simultaneous width changes and local revocation. `PendingOrderRead` holds a reply while the screen changes and verifies that the latest layout wins.
 
 ## Step 6 · Native move and return
 
@@ -67,7 +93,7 @@ The seven original cases failed against `9e4f632`. The [regression checks](../..
 
 ## Limits and next comparison
 
-- Interactive rendering requires JavaScript for declaration order. The experiment has not measured the added latency or tested independently delayed asynchronous declarations.
+- Interactive rendering uses JavaScript and custom elements for declaration order. The measurements count reads. End-to-end latency and independently delayed asynchronous declarations remain untested.
 - The adapted number editor uses `type="text"` with `inputmode="decimal"` because Chrome exposes an incomplete numeric edit as an empty value. Blazor parses on change and the form validates the model. The adapter gives up native spinners and browser enforcement of `min`, `max` and `step`. The stock input remains available for comparison.
 - One text or number input per field was exercised. The numeric adapter targets non-nullable value types and was tested with integers. Other controls, multi-input composites, nullable parsing, IME interaction and reconnects remain open.
 - The width rule uses typed CSS `attr()`. Desktop Chrome and a 390 × 844 phone-sized viewport were checked. Other engines, real mobile devices and screen readers remain unverified.
