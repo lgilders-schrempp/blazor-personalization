@@ -2,7 +2,12 @@ using System.Collections.Immutable;
 
 namespace Sivas.Personalization.Core;
 
-public sealed record ResolvedItem(string Key, string? Id, int Order, decimal? WidthPercent, bool IsVisible);
+public sealed record ResolvedItem(string Key, string? Id, int Order, decimal? WidthPercent, bool IsVisible)
+{
+    // An automatic field keeps its intrinsic size inside these inherited bounds.
+    public decimal? AutomaticMinWidthPercent { get; init; }
+    public decimal? AutomaticMaxWidthPercent { get; init; }
+}
 
 public sealed record ResolvedGroup(string Key, string? Id, ImmutableArray<ResolvedItem> Items);
 

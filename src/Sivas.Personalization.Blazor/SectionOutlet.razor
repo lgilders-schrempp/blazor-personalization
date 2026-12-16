@@ -16,7 +16,9 @@
                             continue;
                         <div @key="item.Key" hidden="@(!item.IsVisible)"
                              class="sivas-item" data-item="@(item.IsVisible ? item.Id : null)"
-                             data-order="@item.Order" data-width="@item.WidthPercent?.ToString(CultureInfo.InvariantCulture)">
+                             data-order="@item.Order" data-width="@item.WidthPercent?.ToString(CultureInfo.InvariantCulture)"
+                             data-min-width="@item.AutomaticMinWidthPercent?.ToString(CultureInfo.InvariantCulture)"
+                             data-max-width="@item.AutomaticMaxWidthPercent?.ToString(CultureInfo.InvariantCulture)">
                             @if (item.IsVisible)
                             {
                                 <CascadingValue Value="this" IsFixed="true">

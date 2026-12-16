@@ -12,6 +12,14 @@
     padding: 6px;
 }
 
+.sivas-item[data-min-width] {
+    min-width: attr(data-min-width %);
+}
+
+.sivas-item[data-max-width] {
+    max-width: attr(data-max-width %);
+}
+
 .sivas-item[data-width] {
     width: attr(data-width %);
 }

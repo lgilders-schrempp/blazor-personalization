@@ -113,7 +113,7 @@ For a proposed destination, intersect the original and destination ranges. Rejec
 
 1. **A resize veto protects the declared default.** If the source or destination prohibits resizing, test the default against the intersection. Accept the move at that default if it fits. If the move succeeds, report any suppressed width override once. If fitting the default requires resizing, reject the move. A smaller requested width cannot bypass that veto.
 2. **Resizing permitted.** For a numeric source outcome, use the nearest value in the intersection. Only the effective width changes. Resolve from the original inputs again when the restrictions change.
-3. **Automatic sizing.** When the value to check is automatic, retain it if the destination adds no tighter bounds or if the component guarantees a range wholly within them through its declared bounds. Otherwise reject the move with a diagnostic. The resolver never guesses a percentage from rendered pixels.
+3. **Automatic sizing.** When the value to check is automatic, retain it if the destination adds no tighter bounds or if the component guarantees a range wholly within them through its declared bounds. Otherwise reject the move with a diagnostic. The resolved item carries the effective automatic minimum and maximum to the Blazor renderer. The field wrapper enforces them against its current container and keeps its intrinsic size within that range. The resolver never guesses a percentage from rendered pixels.
 
 For a 75% default and an allowed 40% request, a destination capped at 50% with `CanResize=false` rejects the move. The item stays at 40% in its source. With a 45% default, the move succeeds at 45%. See the [acceptance cases](acceptance-criteria.md#audit-cases).
 

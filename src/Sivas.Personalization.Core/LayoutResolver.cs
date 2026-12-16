@@ -35,9 +35,14 @@ public static class LayoutResolver
     }
 
     private sealed record Placement(string GroupKey, LayoutNode Item, int OriginalOrder, bool Incoming,
-        decimal? Width, bool IsVisible, bool CanReorder, int? RequestedOrder)
+        decimal? Width, bool IsVisible, bool CanReorder, int? RequestedOrder, LayoutRules Source)
     {
-        public ResolvedItem At(int order) => new(Item.Key, Item.Id, order, Width, IsVisible);
+        // A move with automatic width is accepted only when the entire source range fits.
+        public ResolvedItem At(int order) => new(Item.Key, Item.Id, order, Width, IsVisible)
+        {
+            AutomaticMinWidthPercent = Width == null && Source.Minimum > 0 ? Source.Minimum : null,
+            AutomaticMaxWidthPercent = Width == null && Source.Maximum < 100 ? Source.Maximum : null
+        };
     }
 
     private static Placement ResolveItem(LayoutDeclaration declaration, LayoutNode group, LayoutNode item,
@@ -65,7 +70,7 @@ public static class LayoutResolver
         }
 
         Placement Resident(int? order) => new(group.Key, item, position, false, width, source.IsVisible,
-            item.Id != null && source.CanReorder, order);
+            item.Id != null && source.CanReorder, order, source);
 
         Placement Reject(string code, string reason)
         {
@@ -114,7 +119,7 @@ public static class LayoutResolver
             Warn("ResizeDenied", "widthPercent", "The destination requires the declared default width.");
 
         return new Placement(target.Key, item, position, true, candidate, source.IsVisible && destination.IsVisible,
-            source.CanReorder && destination.CanReorder, request.Order);
+            source.CanReorder && destination.CanReorder, request.Order, source);
     }
 
     private static ImmutableArray<ResolvedItem> OrderItems(List<Placement> members, string sectionKey,

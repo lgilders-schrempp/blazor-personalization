@@ -28,14 +28,18 @@ internal static class MovementChecks
         string diagnostics = "") => Expect(screen, Request(request), group, width, diagnostics);
 
     private static void Expect(LayoutDeclaration screen, Personalization request, string group, decimal? width,
-        string diagnostics = "")
+        string diagnostics = "", decimal? automaticMin = null, decimal? automaticMax = null)
     {
         var before = Check.Snapshot(request);
         var result = LayoutResolver.Resolve(screen, request);
         var owner = result.Layout.Sections[0];
         var container = owner.Groups.Single(g => g.Items.Length > 0);
         Check.Equal(group, container.Id);
-        Check.Equal(new ResolvedItem("f", "carrier", 1, width, true), container.Items.Single());
+        Check.Equal(new ResolvedItem("f", "carrier", 1, width, true)
+        {
+            AutomaticMinWidthPercent = automaticMin,
+            AutomaticMaxWidthPercent = automaticMax
+        }, container.Items.Single());
         Check.Equal("tax", result.Layout.Sections[1].Groups.Single().Items.Single().Id);
         Check.Equal(diagnostics, string.Join(",", result.Diagnostics.Select(d => d.Code)));
         Check.Equal(true, result.Diagnostics.All(d => d.SectionKey == "main" && d.ComponentId == "carrier" &&
@@ -98,7 +102,10 @@ internal static class MovementChecks
         var cap = new LayoutOptions(MaxWidthPercent: 50);
         Expect(Screen(auto), Move, "to", null);
         Expect(Screen(auto, target: cap), Move, "from", null, "AutomaticWidthUncertain");
-        Expect(Screen(auto, new(MinWidthPercent: 25, MaxWidthPercent: 45), cap), Move, "to", null);
+        var bounded = Screen(auto, new(MinWidthPercent: 25, MaxWidthPercent: 45), cap);
+        Expect(bounded, Request(Move), "to", null, automaticMin: 25, automaticMax: 45);
+        Expect(bounded, Personalization.Empty, "from", null, automaticMin: 25, automaticMax: 45);
+        Expect(bounded, ResizeAndMove, "to", 40);
         Expect(Screen(auto, target: cap), ResizeAndMove, "to", 40);
         Expect(Screen(auto, target: cap with { CanResize = false }), ResizeAndMove, "from", 40, "AutomaticWidthUncertain");
     }

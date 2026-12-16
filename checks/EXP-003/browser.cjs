@@ -233,6 +233,39 @@ async function invalidQuantity({ page, quantity, messages, read }) {
     return error;
 }
 
+async function AutomaticWidthBounds({ page, controls, click, wait, read, apply, group, width }) {
+    await controls();
+    await apply('Relocated');
+    const before = Number(await read('declarations'));
+    await page.selectOption('#rule', 'guarantee');
+    await wait('declarations', before + 1);
+    await group('quantity', 'shipping');
+    const item = page.locator('[data-item=quantity]');
+    assert.equal(await item.getAttribute('data-width'), null);
+
+    // Check the actual box in a narrow group, and after leaving preview on mobile.
+    await page.setViewportSize({ width: 1024, height: 940 });
+    await width('quantity', 45);
+    await click('save-layout');
+    await wait('mode', 'Editing');
+    await page.setViewportSize({ width: 390, height: 840 });
+    await width('quantity', 45);
+
+    // A wide container makes the editor's intrinsic width smaller than the minimum.
+    await item.evaluate(el => el.parentElement.style.width = '1000px');
+    await width('quantity', 25);
+    await item.evaluate(el => el.parentElement.style.removeProperty('width'));
+    await page.setViewportSize({ width: 1440, height: 940 });
+    const automatic = await item.evaluate(el =>
+        el.getBoundingClientRect().width * 100 / el.parentElement.getBoundingClientRect().width);
+    assert.ok(automatic > 25 && automatic < 45, 'Keep the intrinsic size when it fits');
+    await apply('Combined');
+    await width('quantity', 40);
+    await click('cancel-layout');
+    await wait('mode', 'Editing');
+    await width('quantity', automatic);
+}
+
 async function WidthAndSlotAudit({ page, controls, click, wait, read, apply, group, width, codes, order }) {
     await controls();
     const rule = async name => {
@@ -322,7 +355,7 @@ async function NoLayoutChange(ctx) {
 // A named scenario can be run on its own while investigating a regression.
 async function main() {
     const scenarios = [Registration, DatasetSequence, KeyboardOrder, Restrictions,
-        NoLayoutChange, SessionReplacement, WidthAndSlotAudit, ...modeChecks, ...audit.editorChecks, ...ordering.editorChecks, ...registrationChecks];
+        NoLayoutChange, SessionReplacement, WidthAndSlotAudit, AutomaticWidthBounds, ...modeChecks, ...audit.editorChecks, ...ordering.editorChecks, ...registrationChecks];
     const names = process.argv.slice(2);
     const selected = scenarios.filter(test => !names.length || names.includes(test.name));
     assert.ok(selected.length && (!names.length || selected.length === names.length), 'Unknown browser check');
