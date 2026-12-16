@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "scope": "Customer.Details",
+  "items": {
+    "Company": { "span": 12 },
+    "Contact": { "span": 4 },
+    "Email": { "span": 8 },
+    "Phone": { "span": 4 },
+    "TaxId": { "span": 4 },
+    "City": { "span": 4 }
+  }
+}

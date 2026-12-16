@@ -1,0 +1,4 @@
+{
+  "schemaVersion": 1,
+  "scope": "Customer.Details",
+  "items": { "Email": { "span": 12 }

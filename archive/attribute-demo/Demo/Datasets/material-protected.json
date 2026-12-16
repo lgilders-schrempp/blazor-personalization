@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "scope": "Material.Request",
+  "items": {
+    "Email": {
+      "visible": false
+    },
+    "Quantity": {
+      "span": 1
+    },
+    "Article": {
+      "span": 8
+    }
+  }
+}

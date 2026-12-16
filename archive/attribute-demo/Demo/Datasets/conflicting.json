@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "scope": "Customer.Details",
+  "items": {
+    "TaxId": { "visible": false },
+    "City": { "order": 2 }
+  }
+}

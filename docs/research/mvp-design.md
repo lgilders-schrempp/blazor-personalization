@@ -1,0 +1,163 @@
+# MVP 01 · Declarative form layout
+
+**MVP design · 16 December 2026 · [Audit decisions incorporated](open-questions.md#design-audit) · [Core verified](experiments/EXP-003-core.md) · Browser checks pending**
+
+A screen declares an editor once. A JSON dataset can resize it, reorder it or move it to another group in the same section. The user keeps the current draft, validation and focus. A standalone resolver calculates the layout. Blazor renders it. A SIVAS editor built on Radzen uses the same rules as a wrapped native editor.
+
+[Requirements](sivas-web-requirements.md) · [Acceptance criteria](acceptance-criteria.md) · [JSON v1](proposals/personalization-v1.md) · [EXP-003 plan](verification-plan.md)
+
+## Developer contract
+
+The fixed hierarchy is **section → group → item**. Only items are personalizable in this MVP. Sections and groups keep their declared structure. A section coordinates registrations and rendering for its groups. No move crosses a section boundary.
+
+| Component | Responsibility |
+|---|---|
+| `SivasSection` | Collect declarations and content for its groups. Render the [screen coordinator’s](#screen-ownership) section result and optionally publish it through `OnResolved`. |
+| `SivasGroup` | Define a destination and constraints on descendants and incoming items. |
+| `SivasLayoutItem` | Register one unit of content. Keep its label, editor, help and validation together. Wrap ordinary HTML and third-party controls in managed groups. |
+| `SivasTextBox` | Compose a `SivasLayoutItem` around a Radzen editor internally. The page supplies a single declaration. |
+
+Composition keeps registration and layout behavior in one place. A separate `IPersonalizable` interface is deferred. Bindings, authorization, validation and business callbacks remain with the application.
+
+### Example
+
+Illustrative markup inside a form. The parent and sibling order in the markup supply the defaults.
+
+```razor
+<SivasSection Id="order" Preferences="@preferences" OnResolved="@HandleResolution">
+    <SivasGroup Id="details">
+        <SivasLayoutItem Id="deliveryDate" Layout="@dateLayout">
+            <label for="delivery">Delivery date</label>
+            <InputDate id="delivery" @bind-Value="model.DeliveryDate" />
+            <ValidationMessage For="@(() => model.DeliveryDate)" />
+        </SivasLayoutItem>
+    </SivasGroup>
+    <SivasGroup Id="shipping" Layout="@shippingRules">
+        <SivasTextBox Id="carrier" @bind-Value="model.Carrier" />
+    </SivasGroup>
+</SivasSection>
+
+@code {
+    private LayoutOptions dateLayout = new() { WidthPercent = 75, CanMove = true };
+    private LayoutOptions shippingRules = new() { MaxWidthPercent = 50 };
+}
+```
+
+```json
+{
+  "version": 1,
+  "components": {
+    "deliveryDate": { "container": "shipping", "order": 2 }
+  }
+}
+```
+
+With the above declarations, Delivery date follows Carrier at 50% width. Reset returns it to Details at 75%. Neither the declaration nor the dataset is rewritten.
+
+### Identity and options
+
+A stable `Id` opts a field into personalization. IDs must be unique within the screen for preference lookup. Never reuse a retired ID. An item without an ID remains functional and fixed. Give it a temporary internal identity that JSON cannot address. A group needs a stable ID to be a named destination.
+
+Use the optional `Layout` parameter to supply `LayoutOptions`. Explicit options and current application restrictions apply before framework defaults.
+
+| Option | Applies to | Effective rule |
+|---|---|---|
+| `WidthPercent` | Item | Default percentage, local to the item. Otherwise use component sizing. |
+| `MinWidthPercent`, `MaxWidthPercent` | Item and ancestors | Intersect declared ranges with the percentage domain and component limits. |
+| `CanResize`, `CanReorder` | Item and ancestors | Each defaults to true for participating items. Evaluate independently. |
+| `CanMove` | Item and ancestors | Permission to leave the group. Defaults to false. |
+| `CanReceive` | Containers | Permission to accept incoming items. Inherited by containers. Defaults to true. |
+| `AllowedContainers` | Item and ancestors | Intersect supplied sets of destination IDs. An omitted set imposes no extra restriction. |
+
+A permission can be unset, true or false. Any explicit false in its inheritance chain wins. Otherwise an explicit true wins. Apply the default only when all values are unset. For example, an item can enable movement under two unset ancestors but cannot override a group veto. Component logic may narrow the available operations as application state changes.
+
+## Screen ownership
+
+The existing Blazor host owns a single coordinator for each screen instance. The layout hierarchy stays section → group → item. A standalone section supplies `Preferences` to its implicit screen scope as in the example. With multiple sections the host supplies a single dataset and shares one scope across all sections.
+
+- **Collect.** Each section contributes its current declarations and keeps its rendering content local. The coordinator combines changed declarations with the current snapshots of unchanged sections and validates one screen-wide index of explicit IDs. Duplicate IDs in different sections are the same developer error as duplicates in one section. Reject the ambiguous batch before publishing a layout.
+- **Resolve.** Pass the combined declaration and dataset to the pure resolver once. Match each preference against the full index. An unknown or unauthorized ID produces one generic screen diagnostic without revealing whether the field exists. A move to a known group in a different section produces one rejected-move diagnostic for the source item.
+- **Distribute.** The host receives the complete result and handles screen-level diagnostics once. Each participating section receives only its own layout and local diagnostics. Notify each attached section callback once per completed resolution. A parent rerender with unchanged inputs cannot trigger a new resolution.
+
+## Framework-independent contract
+
+```text
+Resolve(LayoutDeclaration declaration, Personalization preferences) → ResolutionResult
+```
+
+The resolver has no persistent state or dependencies on Blazor or Radzen. The same immutable inputs produce the same result. Keep render fragments, live editors, bindings and callbacks in the Blazor layer.
+
+| Value | Contents |
+|---|---|
+| `LayoutDeclaration` | Flat collection of sections, groups and items. Each entry supplies identity, kind, parent reference, default sibling order, applicable defaults, constraints and current eligibility. Preserve declaration order for tie breaking. |
+| `Personalization` | Parsed [v1 deviations](proposals/personalization-v1.md) for the current screen. Never merge with the previous resolved layout. |
+| `ResolvedLayout` | Ordered hierarchy of sections, groups and items. Each item carries its identity, effective width (percentage or automatic) and one-based order within its resolved group. |
+| `ResolutionResult` | The complete resolved layout and structured diagnostics. Each diagnostic has a code, severity, component ID and property where applicable, and a message. |
+
+Treat duplicate IDs and contradictory declaration bounds as developer errors. Fail explicitly during development. For invalid preferences, preserve usable changes and report rejected requests. Unreadable JSON or an unsupported version yields the default layout with diagnostics. The [compatibility rules](scope-and-architecture.md#preference-compatibility) apply when the application changes.
+
+## Resolution rules
+
+1. **Start from current declarations.** Exclude omitted and unauthorized fields. Declared, authorized fields that are temporarily hidden still occupy layout slots.
+2. **Check moves.** Require outbound permission, a destination allowed by the source, the same section and inbound permission. Retain the original restrictions and intersect them with the destination restrictions. Moving an item cannot relax its original constraints.
+3. **Resolve width.** Use the [width precedence rules](#width-precedence) to determine whether the move can succeed. Preserve the source data.
+4. **Separate movement from ordering.** A rejected move invalidates its associated order. Keep any valid independent width in the original group. An accepted move with reordering disabled uses the default incoming placement. A rejected order alone does not cancel a valid move.
+5. **Place items in each destination.** [Reserve fixed residents](#fixed-residents) before assigning permitted one-based requests. Earlier declarations win ties. Report blocked, conflicting or out-of-range requests. Fill gaps with unplaced locals in default order, then incoming items in declaration order. See [worked examples](proposals/personalization-v1.md#worked-cases).
+6. **Apply temporary visibility.** Render visible content in resolved order. Preserve the correspondence between visual order, DOM order and keyboard navigation.
+
+### Width precedence
+
+Calculate the source outcome independently. Use a valid requested width when the source permits resizing. Otherwise keep the item’s declared default or its automatic component sizing. Report invalid or prohibited requests. If a move fails, apply this source outcome and ignore the order tied to the move.
+
+For a proposed destination, intersect the original and destination ranges. Reject a move with no overlap. Select the applicable width below, then check whether it fits.
+
+1. **A resize veto protects the declared default.** If the source or destination prohibits resizing, test the default against the intersection. Accept the move at that default if it fits. If the move succeeds, report any suppressed width override once. If fitting the default requires resizing, reject the move. A smaller requested width cannot bypass that veto.
+2. **Resizing permitted.** For a numeric source outcome, use the nearest value in the intersection. Only the effective width changes. Resolve from the original inputs again when the restrictions change.
+3. **Automatic sizing.** When the value to check is automatic, retain it if the destination adds no tighter bounds or if the component guarantees a range wholly within them through its declared bounds. Otherwise reject the move with a diagnostic. The resolver never guesses a percentage from rendered pixels.
+
+For a 75% default and an allowed 40% request, a destination capped at 50% with `CanResize=false` rejects the move. The item stays at 40% in its source. With a 45% default, the move succeeds at 45%. See the [acceptance cases](acceptance-criteria.md#audit-cases).
+
+### Fixed residents
+
+An anonymous item and a named resident with effective `CanReorder=false` both reserve their original slots. Another request cannot displace them. When membership shrinks, keep fixed slots wherever possible and compact only as necessary without gaps or reversing fixed items.
+
+An independently permitted move releases the resident’s old slot. An incoming item with reordering disabled has no reserved destination slot. Ignore its explicit order with a diagnostic and place it with the other unpositioned arrivals. With defaults A B C and B locked, C requesting slot 1 produces C B A.
+
+## Registration and rendering
+
+**Declaration phase.** The section collects metadata and render fragments from its descendants before any editor content is mounted. Batch additions, removals and changed constraints into a complete immutable declaration. Keep the content associated with stable identities.
+
+**Rendering phase.** After [screen resolution](#screen-ownership), each section renders its visible editors once at the resolved locations. Reuse existing editors where possible. The application controls diagnostics presentation and logging.
+
+| Trigger | Rebuild declarations | Resolve layout |
+|---|---|---|
+| Initial registration or a change to membership, constraints or eligibility | Yes, once per batch | Yes |
+| Dataset switch or reset | No | Yes |
+| Ordinary input edit with unchanged layout rules | No | No |
+
+Ordinary value and validation updates still render normally. Reapplying the same preferences preserves layout and editing state.
+
+### Editing guarantees
+
+Preserve committed values, uncommitted input including invalid text, bindings, validation messages and callback behavior. Retain focus when the focused editor remains available and focusable. Preserve caret and selection where supported. Open popups, hover and animations are outside the guarantee.
+
+Observable state loss fails the experiment, even if the form model still has the last valid value. Record editor recreation separately. [EXP-003](verification-plan.md) must demonstrate these guarantees during a move and a return move. The design review alone cannot establish them.
+
+### Temporary hiding
+
+Preserve the editing state of an authorized, still-declared field for the same record while it is hidden. Layout changes may move its slot. When shown, render it once in the current resolved position with its raw draft, last committed model value and applicable validation error intact. Do not commit the draft, replay edit callbacks or take focus from another control. Application validation rules still apply while the field is hidden.
+
+The host identifies the active record or edit session. A change of record or session, removal of the declaration or loss of authorization ends that restoration guarantee. Drop any framework-held draft for the previous binding. The application determines which values and errors are available on a later return. Layout preferences cannot restore an obsolete draft or reveal an unauthorized field.
+
+## Design review coverage
+
+| Review round | Decisions captured |
+|---|---|
+| 1 · 1–7 | Hierarchy, capabilities, inheritance, pure resolution, input errors and centralized rendering |
+| 2 · 2, 8–9 | Composition, permission defaults and full resolution |
+| 3 · 10–15 | Layout options, opt-in, destination rules, flat declarations and two phases |
+| 4 · 16–22 | Fixed slots, inherited constraints, compatibility, independent permissions, reuse, output and focus |
+| 5 · 23–29 | Section boundaries, wrapper participation, compaction, width adjustment, batching, editor state and result notification |
+| 6 · 30–37 | Recovery, identity, visibility, repeated application, diagnostics and design confirmation |
+
+The [earlier wrapper proposal](proposals/blazor-declarations.md) records the design that preceded this review. The [architecture](scope-and-architecture.md) sets the boundaries between layers. Production adoption remains a separate decision.

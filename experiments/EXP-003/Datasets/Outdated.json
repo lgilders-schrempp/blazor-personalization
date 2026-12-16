@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "components": {
+    "legacyField": {
+      "order": 1
+    },
+    "quantity": {
+      "container": "archive",
+      "order": 1,
+      "widthPercent": 50
+    },
+    "deliveryDate": {
+      "widthPercent": 80
+    }
+  }
+}

@@ -1,0 +1,152 @@
+@page "/"
+@rendermode InteractiveServer
+@using Demo.Personalization
+@using Radzen.Blazor
+@using global::Personalization
+
+<PageTitle>Layout Lab · Blazor personalization</PageTitle>
+
+<header class="topbar">
+    <div class="shell toolbar">
+        <span class="brand-mark"><Icon Name="layers" /></span>
+        <strong>Layout Lab</strong>
+        <span class="product">Blazor personalization</span>
+        <a class="product" href="/exp-002">EXP-002 · Retrofit</a>
+        <button class="reset" @onclick="Reset"><Icon Name="reset" />Reset demo</button>
+    </div>
+</header>
+
+<main class="shell">
+    <section class="intro">
+        <div>
+            <h1>Layout comparison</h1>
+            <p>Switch datasets to compare the same customer form in two renderers.</p>
+        </div>
+        <label class="constraint">
+            <input type="checkbox" role="switch" @bind="requireTaxId" @bind:after="Resolve" />
+            Require tax ID
+        </label>
+    </section>
+
+    <div class="datasets" role="group" aria-label="Personalization dataset">
+        @foreach (var entry in Scenarios)
+        {
+            <button @key="entry.Name" aria-pressed="@(entry == scenario ? "true" : "false")"
+                    @onclick="() => Select(entry)">
+                <Icon Name="@entry.Icon" />@entry.Name
+            </button>
+        }
+    </div>
+
+    <div class="hint" role="status">
+        <Icon Name="info" />
+        <span>@scenario.Hint</span>
+    </div>
+
+    <div class="comparison">
+        <section class="panel html" aria-label="Plain HTML">
+            @PanelHeader("Plain HTML", "code")
+            <div class="fields html-grid">
+                @foreach (var item in layout.Items)
+                {
+                    <div @key="item.Id" @attributes="ItemAttributes.Html(item)">
+                        @Editor(item, false)
+                    </div>
+                }
+            </div>
+        </section>
+
+        <section class="panel radzen" aria-label="Radzen">
+            @PanelHeader("Radzen", "cube")
+            <div class="fields">
+                <RadzenRow Gap="20px" RowGap="18px">
+                    @foreach (var item in layout.Items)
+                    {
+                        @* Keep the existing size before the splat to exercise parameter precedence. *@
+                        <RadzenColumn @key="item.Id" Size="12" SizeSM="6"
+                                      @attributes="RadzenAttributes.Column(item)">
+                            @Editor(item, true)
+                        </RadzenColumn>
+                    }
+                </RadzenRow>
+            </div>
+        </section>
+    </div>
+
+    <section class="inspector panel" aria-label="Dataset inspector">
+        <div class="panel-header">
+            <Icon Name="braces" />
+            <h2>@scenario.FileName</h2>
+            <span class="status @(layout.Diagnostics.Count > 0 ? "warning" : "")">
+                <Icon Name="@(layout.Diagnostics.Count > 0 ? "warning" : "check")" />
+                @(layout.Diagnostics.Count switch { 0 => "Applied", 1 => "1 diagnostic", var n => $"{n} diagnostics" })
+            </span>
+        </div>
+        @if (layout.Diagnostics.Count > 0)
+        {
+            <ul class="diagnostics">
+                @foreach (var issue in layout.Diagnostics)
+                {
+                    <li>@issue</li>
+                }
+            </ul>
+        }
+        <div class="inspect-grid">
+            <div>
+                <h3>Source JSON</h3>
+                <pre><code>@json</code></pre>
+            </div>
+            <div>
+                <h3>Effective layout</h3>
+                <table>
+                    <thead><tr><th>Order</th><th>Field</th><th>Span</th><th>Visibility</th></tr></thead>
+                    <tbody>
+                        @for (var index = 0; index < layout.Items.Count; index++)
+                        {
+                            var item = layout.Items[index];
+                            <tr @key="item.Id">
+                                <td>@(index + 1)</td><td>@item.Id</td><td>@item.Span / 12</td>
+                                <td>@(item.Visible ? "Visible" : "Hidden")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+</main>
+
+@code {
+    private RenderFragment PanelHeader(string title, string icon) => @<div class="panel-header">
+        <span class="panel-icon"><Icon Name="@icon" /></span>
+        <h2>@title</h2>
+        <span class="count">@VisibleCount of @(layout.Items.Count) fields</span>
+    </div>;
+
+    private RenderFragment Editor(LayoutItem item, bool radzen) => @<div class="editor">
+        @{
+            var field = draft[item.Id];
+            var id = (radzen ? "rz-" : "html-") + item.Id;
+            var required = item.Id == "Company" || (item.Id == "TaxId" && requireTaxId);
+            var invalid = required && string.IsNullOrWhiteSpace(field.Value);
+        }
+        <div class="label-row">
+            <label for="@id">@field.Label@if (required) { <span class="required"> *</span> }</label>
+            <span class="span">@item.Span/12</span>
+        </div>
+        @if (radzen)
+        {
+            <RadzenTextBox Name="@id" id="@id" Immediate="true" @bind-Value="field.Value"
+                           aria-required="@(required ? "true" : "false")" aria-invalid="@(invalid ? "true" : "false")" />
+        }
+        else
+        {
+            <input type="text" id="@id" @bind="field.Value" @bind:event="oninput"
+                   required="@required" aria-invalid="@(invalid ? "true" : "false")" />
+        }
+        @if (invalid)
+        {
+            <small role="alert">@field.Label is required.</small>
+        }
+    </div>;
+}

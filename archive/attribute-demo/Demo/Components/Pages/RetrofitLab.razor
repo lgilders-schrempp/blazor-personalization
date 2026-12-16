@@ -1,0 +1,104 @@
+@page "/exp-002"
+@page "/exp-002/original"
+@page "/exp-002/attributes"
+@page "/exp-002/keyed"
+@rendermode InteractiveServer
+@using Demo.Components.Retrofit
+@inject NavigationManager Navigation
+@inject IWebHostEnvironment Environment
+
+<PageTitle>EXP-002 · Material request</PageTitle>
+
+<header class="topbar">
+    <div class="shell toolbar">
+        <a href="/">Layout Lab</a>
+        <span class="product">EXP-002</span>
+        <a class="reset" href="/exp-002">Compare forms</a>
+    </div>
+</header>
+
+<main class="shell validation-overview">
+    <div class="intro">
+        <div>
+            <h1>Material request</h1>
+            <p>Load a sample in each form. Change the dataset to test unsaved edits and validation.</p>
+        </div>
+        @if (Mode == "exp-002")
+        {
+            <div class="choices" role="group" aria-label="Retrofit stage">
+                <button aria-pressed="@Pressed(!keyed)" @onclick="() => keyed = false">B · Attributes only</button>
+                <button aria-pressed="@Pressed(keyed)" @onclick="() => keyed = true">C · Keyed order</button>
+            </div>
+        }
+    </div>
+    @if (Mode != "original")
+    {
+        <div class="choices" role="group" aria-label="Material dataset">
+            @foreach (var name in Datasets)
+            {
+                <button @key="name" aria-pressed="@Pressed(name == selected)" @onclick="() => Load(name)">@name</button>
+            }
+        </div>
+        <div role="status" class="notice">
+            @if (selected == "Reordered")
+            {
+                <span>Purpose moves first. Check which input receives focus after the sample buttons.</span>
+            }
+            @foreach (var message in result.Diagnostics)
+            {
+                <span>@message</span>
+            }
+            @if (Mode == "exp-002")
+            {
+                <span>Switching B/C resets the retrofit. Dataset changes keep the current form.</span>
+            }
+        </div>
+    }
+
+    <div class="@(Mode == "exp-002" ? "comparison" : "single")">
+        @if (Mode is "exp-002" or "original")
+        {
+            <section aria-label="Original">
+                <h2><a href="/exp-002/original">A · Original</a></h2>
+                <MaterialRequestValidation />
+            </section>
+        }
+        @if (Mode != "original")
+        {
+            <section aria-label="Personalized">
+                @if (Mode == "keyed" || (Mode == "exp-002" && keyed))
+                {
+                    <h2><a href="/exp-002/keyed">C · Keyed order</a></h2>
+                    <KeyedForm Items="result.Items" />
+                }
+                else
+                {
+                    <h2><a href="/exp-002/attributes">B · Attributes only</a></h2>
+                    <AttributesOnly Items="result.Items" />
+                }
+            </section>
+        }
+    </div>
+</main>
+
+@code {
+    private static readonly string[] Datasets = ["Default", "Resized", "Reordered", "Protected"];
+    private string Mode => Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].TrimEnd('/').Split('/').Last();
+    private bool keyed = true;
+    private string selected = "Default";
+    private global::Personalization.Layout result = default!;
+    private static string Pressed(bool value) => value ? "true" : "false";
+
+    protected override void OnParametersSet()
+    {
+        if (Mode != "original")
+            Load(selected);
+    }
+
+    private void Load(string name)
+    {
+        selected = name;
+        var path = Path.Combine(Environment.ContentRootPath, "Datasets", $"material-{name.ToLowerInvariant()}.json");
+        result = MaterialLayout.Resolve(File.ReadAllText(path));
+    }
+}

@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "components": {
+    "quantity": {
+      "container": "shipping",
+      "order": 1,
+      "widthPercent": 40
+    },
+    "deliveryDate": {
+      "order": 1
+    },
+    "carrier": {
+      "container": "details",
+      "order": 2
+    },
+    "customerName": {
+      "widthPercent": 50
+    }
+  }
+}

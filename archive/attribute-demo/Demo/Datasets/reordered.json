@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "scope": "Customer.Details",
+  "items": {
+    "City": { "order": 2 },
+    "Phone": { "order": 3 }
+  }
+}

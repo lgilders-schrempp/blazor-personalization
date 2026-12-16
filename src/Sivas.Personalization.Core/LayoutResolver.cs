@@ -1,0 +1,200 @@
+using System.Collections.Immutable;
+
+namespace Sivas.Personalization.Core;
+
+public static class LayoutResolver
+{
+    public static ResolutionResult Resolve(LayoutDeclaration declaration, Personalization preferences)
+    {
+        ArgumentNullException.ThrowIfNull(declaration);
+        ArgumentNullException.ThrowIfNull(preferences);
+        var diagnostics = CollectDiagnostics(declaration, preferences);
+        var sections = ImmutableArray.CreateBuilder<ResolvedSection>();
+        foreach (var section in declaration.Children[null])
+        {
+            var groups = declaration.Children[section.Key];
+            var members = groups.ToDictionary(group => group.Key, _ => new List<Placement>(), StringComparer.Ordinal);
+
+            // Compute every move against the same snapshot before assigning any positions.
+            foreach (var group in groups)
+            {
+                int position = 0;
+                foreach (var item in declaration.Children[group.Key])
+                {
+                    var request = item.Id == null ? null : preferences.Components.GetValueOrDefault(item.Id);
+                    var placement = ResolveItem(declaration, group, item, ++position, request, diagnostics);
+                    members[placement.GroupKey].Add(placement);
+                }
+            }
+
+            sections.Add(new ResolvedSection(section.Key, section.Id, [.. groups.Select(group =>
+                new ResolvedGroup(group.Key, group.Id, OrderItems(members[group.Key], section.Key, diagnostics)))]));
+        }
+
+        return new ResolutionResult(new ResolvedLayout(sections.ToImmutable()), diagnostics.ToImmutable());
+    }
+
+    private sealed record Placement(string GroupKey, LayoutNode Item, int OriginalOrder, bool Incoming,
+        decimal? Width, bool IsVisible, bool CanReorder, int? RequestedOrder)
+    {
+        public ResolvedItem At(int order) => new(Item.Key, Item.Id, order, Width, IsVisible);
+    }
+
+    private static Placement ResolveItem(LayoutDeclaration declaration, LayoutNode group, LayoutNode item,
+        int position, ComponentPreference? request, ImmutableArray<LayoutDiagnostic>.Builder diagnostics)
+    {
+        var source = declaration.Rules[item.Key];
+        var defaultWidth = item.Layout?.WidthPercent;
+        decimal? width = defaultWidth;
+        bool overrideApplied = false;
+
+        void Warn(string code, string property, string message) =>
+            diagnostics.Add(new(code, DiagnosticSeverity.Warning, message, group.ParentKey, item.Id, property));
+
+        if (request?.WidthPercent is { } requested)
+        {
+            if (!source.CanResize)
+                Warn("ResizeDenied", "widthPercent", "The declaration prohibits resizing.");
+            else if (requested < source.Minimum || requested > source.Maximum)
+                Warn("WidthOutOfRange", "widthPercent", "The width is outside the declared range.");
+            else
+            {
+                width = requested;
+                overrideApplied = true;
+            }
+        }
+
+        Placement Resident(int? order) => new(group.Key, item, position, false, width, source.IsVisible,
+            item.Id != null && source.CanReorder, order);
+
+        Placement Reject(string code, string reason)
+        {
+            Warn(code, "container", reason + " Any associated order was ignored.");
+            return Resident(null);
+        }
+
+        if (request?.Container is not { } id || id == group.Id)
+            return Resident(request?.Order);
+        if (!source.CanMove)
+            return Reject("MoveDenied", "The declaration prohibits moving this field.");
+        if (source.AllowedContainers?.Contains(id) == false)
+            return Reject("DestinationDenied", "The destination is outside the permitted set.");
+        if (!declaration.ById.TryGetValue(id, out var target) || target.Kind != LayoutKind.Group)
+            return Reject("UnknownDestination", "The destination is unavailable.");
+        if (target.ParentKey != group.ParentKey)
+            return Reject("DifferentSection", "The destination belongs to another section.");
+
+        var destination = declaration.Rules[target.Key];
+        if (!destination.CanReceive)
+            return Reject("ReceiveDenied", "The destination does not accept incoming fields.");
+
+        decimal minimum = Math.Max(source.Minimum, destination.Minimum);
+        decimal maximum = Math.Min(source.Maximum, destination.Maximum);
+        if (minimum > maximum)
+            return Reject("IncompatibleBounds", "Source and destination width ranges do not overlap.");
+
+        // Test a resize veto against the declared default. Keep the source outcome until the move succeeds.
+        bool canResize = source.CanResize && destination.CanResize;
+        var candidate = canResize ? width : defaultWidth;
+        if (candidate is { } numeric)
+        {
+            var fitted = Math.Clamp(numeric, minimum, maximum);
+            if (fitted != numeric && !canResize)
+                return Reject("DefaultDoesNotFit", "The protected default width does not fit.");
+            if (fitted != numeric && overrideApplied)
+                Warn("WidthAdjusted", "widthPercent", "The destination limits the requested width.");
+            candidate = fitted;
+        }
+        else if (minimum > source.Minimum || maximum < source.Maximum)
+        {
+            return Reject("AutomaticWidthUncertain", "The declared automatic range may not fit.");
+        }
+
+        if (overrideApplied && !canResize)
+            Warn("ResizeDenied", "widthPercent", "The destination requires the declared default width.");
+
+        return new Placement(target.Key, item, position, true, candidate, source.IsVisible && destination.IsVisible,
+            source.CanReorder && destination.CanReorder, request.Order);
+    }
+
+    private static ImmutableArray<ResolvedItem> OrderItems(List<Placement> members, string sectionKey,
+        ImmutableArray<LayoutDiagnostic>.Builder diagnostics)
+    {
+        var slots = new Placement?[members.Count];
+        var placed = new HashSet<string>(StringComparer.Ordinal);
+
+        void Place(Placement member, int slot)
+        {
+            slots[slot - 1] = member;
+            placed.Add(member.Item.Key);
+        }
+
+        // Pack fixed residents from the right only when shrinking membership forces them left.
+        int lastFree = slots.Length;
+        for (int index = members.Count - 1; index >= 0; index--)
+        {
+            var member = members[index];
+            if (member.Incoming || member.CanReorder)
+                continue;
+            int slot = Math.Min(lastFree, member.OriginalOrder);
+            Place(member, slot);
+            lastFree = slot - 1;
+        }
+
+        // Membership lists are already in screen traversal order, including arrivals.
+        foreach (var member in members)
+        {
+            if (member.RequestedOrder is not { } slot)
+                continue;
+
+            void Warn(string code, string message) => diagnostics.Add(
+                new(code, DiagnosticSeverity.Warning, message, sectionKey, member.Item.Id, "order"));
+
+            if (!member.CanReorder)
+                Warn("ReorderDenied", "This field cannot request a position.");
+            else if (slot > slots.Length)
+                Warn("OrderOutOfRange", "The requested position exceeds the group size.");
+            else if (slots[slot - 1] is not { } occupant)
+                Place(member, slot);
+            else if (!occupant.CanReorder)
+                Warn("FixedSlot", "The requested position belongs to a fixed resident.");
+            else
+                Warn("OrderConflict", "An earlier declaration requested the same position.");
+        }
+
+        // Fill holes with locals first, then arrivals. Hidden items still occupy a slot.
+        int next = 0;
+        foreach (var member in members.Where(m => !m.Incoming).Concat(members.Where(m => m.Incoming)))
+        {
+            if (placed.Contains(member.Item.Key))
+                continue;
+            while (slots[next] != null)
+                next++;
+            Place(member, next + 1);
+        }
+        return [.. slots.Select((member, index) => member!.At(index + 1))];
+    }
+
+    private static ImmutableArray<LayoutDiagnostic>.Builder CollectDiagnostics(
+        LayoutDeclaration declaration, Personalization preferences)
+    {
+        var diagnostics = ImmutableArray.CreateBuilder<LayoutDiagnostic>();
+        var byId = preferences.Diagnostics.ToLookup(d => d.ComponentId, StringComparer.Ordinal);
+        diagnostics.AddRange(byId[null]);
+        var ids = preferences.Components.Keys.Concat(byId.Select(g => g.Key).OfType<string>());
+        foreach (var id in ids.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
+        {
+            if (!declaration.ById.TryGetValue(id, out var node) || node.Kind != LayoutKind.Item)
+            {
+                diagnostics.Add(new("UnknownComponent", DiagnosticSeverity.Warning,
+                    "No available field matches this ID.", ComponentId: id));
+                continue;
+            }
+
+            var sectionKey = declaration.ByKey[node.ParentKey!].ParentKey;
+            foreach (var diagnostic in byId[id])
+                diagnostics.Add(diagnostic with { SectionKey = sectionKey });
+        }
+        return diagnostics;
+    }
+}

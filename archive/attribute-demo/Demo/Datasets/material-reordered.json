@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "scope": "Material.Request",
+  "items": {
+    "Purpose": {
+      "order": 1
+    }
+  }
+}

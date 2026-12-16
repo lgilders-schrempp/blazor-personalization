@@ -1,0 +1,194 @@
+using System.Buffers;
+using System.Collections.Immutable;
+using System.Text;
+using System.Text.Json;
+
+namespace Sivas.Personalization.Core;
+
+public static class PersonalizationJson
+{
+    public static Personalization Read(string? json)
+    {
+        Personalization Failure(string code, string message) =>
+            new(json, [], [new(code, DiagnosticSeverity.Error, message)]);
+
+        try
+        {
+            using var document = JsonDocument.Parse(json ?? string.Empty);
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("version", out var version) ||
+                root.EnumerateObject().Count(p => p.NameEquals("version")) != 1)
+                return Failure("InvalidDocument", "Expected one version property.");
+            if (!Number(version, out var number) || number != 1)
+                return Failure("UnsupportedVersion", "Only version 1 is supported.");
+            if (!root.TryGetProperty("components", out var fields) || fields.ValueKind != JsonValueKind.Object ||
+                root.EnumerateObject().Count(p => p.NameEquals("components")) != 1)
+                return Failure("InvalidDocument", "Expected one components object.");
+
+            var diagnostics = ImmutableArray.CreateBuilder<LayoutDiagnostic>();
+            var components = new Dictionary<string, ComponentPreference>(StringComparer.Ordinal);
+            foreach (var property in Properties(root))
+                if (property.Key is not ("version" or "components"))
+                    diagnostics.Add(Unknown(property.Key));
+
+            foreach (var field in Properties(fields))
+            {
+                string id = field.Key;
+                if (string.IsNullOrWhiteSpace(id) || field.Count() != 1 ||
+                    field.First().Value.ValueKind != JsonValueKind.Object)
+                {
+                    diagnostics.Add(new("InvalidComponent", DiagnosticSeverity.Warning,
+                        "Expected one object per nonempty field ID.", ComponentId: string.IsNullOrWhiteSpace(id) ? null : id));
+                    continue;
+                }
+
+                var request = ReadRequest(id, field.First().Value, diagnostics);
+                if (request != new ComponentPreference())
+                    components.Add(id, request);
+            }
+            return new Personalization(json, components, diagnostics.ToImmutable());
+        }
+        catch (Exception error) when (error is JsonException or InvalidOperationException or ArgumentException)
+        {
+            return Failure("InvalidDocument", "The personalization document could not be read.");
+        }
+    }
+
+    // Group duplicates explicitly. Reversing JSON keys cannot select a different winner.
+    private static IEnumerable<IGrouping<string, JsonProperty>> Properties(JsonElement element) =>
+        element.EnumerateObject().GroupBy(p => p.Name, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal);
+
+    private static bool Number(JsonElement element, out decimal number)
+    {
+        number = 0;
+        return element.ValueKind == JsonValueKind.Number && element.TryGetDecimal(out number) &&
+               JsonElement.DeepEquals(element, JsonSerializer.SerializeToElement(number));
+    }
+
+    private static LayoutDiagnostic Unknown(string name, string? id = null) =>
+        new("UnknownProperty", DiagnosticSeverity.Warning, "Unrecognized property.", ComponentId: id, Property: name);
+
+    private static ComponentPreference ReadRequest(string id, JsonElement field,
+        ImmutableArray<LayoutDiagnostic>.Builder diagnostics)
+    {
+        if (!field.EnumerateObject().Any())
+            diagnostics.Add(new("InvalidComponent", DiagnosticSeverity.Warning,
+                "Expected at least one deviation.", ComponentId: id));
+
+        string? container = null;
+        int? order = null;
+        decimal? width = null;
+        foreach (var property in Properties(field))
+        {
+            var value = property.First().Value;
+            if (property.Count() == 1)
+            {
+                switch (property.Key)
+                {
+                    case "widthPercent" when Number(value, out var percent) && percent is > 0 and <= 100:
+                        width = percent;
+                        continue;
+                    case "container" when value.ValueKind == JsonValueKind.String &&
+                                          !string.IsNullOrWhiteSpace(value.GetString()):
+                        container = value.GetString();
+                        continue;
+                    case "order" when Number(value, out var slot) && slot is >= 1 and <= int.MaxValue &&
+                                      decimal.IsInteger(slot):
+                        order = (int)slot;
+                        continue;
+                    case not ("widthPercent" or "container" or "order"):
+                        diagnostics.Add(Unknown(property.Key, id));
+                        continue;
+                }
+            }
+            diagnostics.Add(new("InvalidProperty", DiagnosticSeverity.Warning,
+                "Invalid or duplicate property.", ComponentId: id, Property: property.Key));
+        }
+
+        // A bad destination must never turn a remote position into a local reorder.
+        if (order.HasValue && container == null && field.TryGetProperty("container", out _))
+        {
+            diagnostics.Add(new("DependentOrder", DiagnosticSeverity.Warning,
+                "Order requires a valid destination.", ComponentId: id, Property: "order"));
+            order = null;
+        }
+        return new ComponentPreference(width, container, order);
+    }
+
+    // Export recognized deviations for the current screen without modifying the loaded dataset.
+    public static string Write(LayoutDeclaration declaration, Personalization preferences)
+    {
+        var requests = Deviations(declaration, preferences);
+        var buffer = new ArrayBufferWriter<byte>();
+        using var writer = new Utf8JsonWriter(buffer);
+        writer.WriteStartObject();
+        writer.WriteNumber("version", 1);
+        writer.WriteStartObject("components");
+        foreach (var (id, request) in requests)
+        {
+            writer.WriteStartObject(id);
+            if (request.WidthPercent is { } width)
+                writer.WriteNumber("widthPercent", width);
+            if (request.Container is { } target)
+                writer.WriteString("container", target);
+            if (request.Order is { } order)
+                writer.WriteNumber("order", order);
+            writer.WriteEndObject();
+        }
+        writer.WriteEndObject();
+        writer.WriteEndObject();
+        writer.Flush();
+        return Encoding.UTF8.GetString(buffer.WrittenSpan);
+    }
+
+    private static ImmutableSortedDictionary<string, ComponentPreference> Deviations(
+        LayoutDeclaration declaration, Personalization preferences)
+    {
+        var requests = ImmutableSortedDictionary.Create<string, ComponentPreference>(StringComparer.Ordinal);
+        var defaultSlots = new List<string>();
+        foreach (var section in declaration.Children[null])
+        foreach (var group in declaration.Children[section.Key])
+        {
+            int position = 0;
+            foreach (var item in declaration.Children[group.Key])
+            {
+                position++;
+                if (item.Id is not { } id || !preferences.Components.TryGetValue(id, out var request))
+                    continue;
+
+                var deviation = request with
+                {
+                    WidthPercent = request.WidthPercent == item.Layout?.WidthPercent ? null : request.WidthPercent,
+                    Container = request.Container == group.Id ? null : request.Container
+                };
+                if (deviation == new ComponentPreference())
+                    continue;
+
+                requests = requests.Add(id, deviation);
+                if (deviation.Container == null && deviation.Order == position)
+                    defaultSlots.Add(id);
+            }
+        }
+
+        // A default slot may protect a field from a sibling's move. Only export that reservation
+        // if removing it changes the order. The extra resolutions are limited to export.
+        if (defaultSlots.Count == 0)
+            return requests;
+
+        IEnumerable<string> Sequence(ImmutableSortedDictionary<string, ComponentPreference> values) =>
+            LayoutResolver.Resolve(declaration, new Personalization(null, values, [])).Layout.Sections
+                .SelectMany(section => section.Groups).SelectMany(group => group.Items).Select(item => item.Key);
+
+        var expected = Sequence(requests).ToArray();
+        foreach (string id in defaultSlots)
+        {
+            var withoutOrder = requests[id] with { Order = null };
+            var candidate = withoutOrder == new ComponentPreference()
+                ? requests.Remove(id)
+                : requests.SetItem(id, withoutOrder);
+            if (expected.SequenceEqual(Sequence(candidate)))
+                requests = candidate;
+        }
+        return requests;
+    }
+}

@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "components": {
+    "reference": {
+      "order": 2
+    },
+    "deliveryDate": {
+      "order": 2
+    },
+    "customerName": {
+      "widthPercent": 15
+    },
+    "quantity": {
+      "container": "missing",
+      "order": 1,
+      "widthPercent": 35
+    },
+    "carrier": {
+      "container": "billing",
+      "order": 1
+    },
+    "tracking": {
+      "order": 1
+    }
+  }
+}

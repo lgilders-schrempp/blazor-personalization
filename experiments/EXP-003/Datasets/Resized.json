@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "components": {
+    "customerName": {
+      "widthPercent": 25
+    },
+    "quantity": {
+      "widthPercent": 100
+    },
+    "reference": {
+      "widthPercent": 50
+    },
+    "carrier": {
+      "widthPercent": 40
+    },
+    "tracking": {
+      "widthPercent": 45
+    }
+  }
+}

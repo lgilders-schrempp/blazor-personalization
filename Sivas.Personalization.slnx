@@ -1,0 +1,4 @@
+<Solution>
+    <Project Path="src/Sivas.Personalization.Core/Sivas.Personalization.Core.csproj" />
+    <Project Path="checks/Sivas.Personalization.Core.Checks/Sivas.Personalization.Core.Checks.csproj" />
+</Solution>

@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SIVAS Web personalization v1",
+  "type": "object",
+  "required": ["version", "components"],
+  "properties": {
+    "version": { "const": 1 },
+    "components": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/id" },
+      "additionalProperties": {
+        "type": "object",
+        "minProperties": 1,
+        "properties": {
+          "widthPercent": { "type": "number", "exclusiveMinimum": 0, "maximum": 100 },
+          "container": { "$ref": "#/$defs/id" },
+          "order": { "type": "integer", "minimum": 1 }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "\\S" }
+  }
+}

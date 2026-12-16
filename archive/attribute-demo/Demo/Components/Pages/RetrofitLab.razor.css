@@ -1,0 +1,44 @@
+a { color: var(--accent); text-decoration: none; font-weight: 600; }
+a:hover { text-decoration: underline; }
+.choices, .notice { display: flex; flex-wrap: wrap; gap: 8px; }
+.choices button[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: white; }
+.notice { color: var(--muted); font-size: 14px; margin: 14px 0; }
+h2 { margin: 0 0 12px; }
+section { min-width: 0; }
+.single { max-width: 76rem; margin-inline: auto; }
+.comparison ::deep .rz-row > .rz-col-lg-8,
+.comparison ::deep .rz-row > .rz-col-lg-4 { flex-basis: 100%; max-width: 100%; }
+.validation-overview ::deep .validation-fields { margin-bottom: 12px; }
+/* The table-editing route belongs to the source application. */
+.validation-overview ::deep a[href$="grids/bearbeitung"] { display: none; }
+.validation-overview ::deep .validation-fields .rz-form-field-helper {
+    min-block-size: 3rem;
+}
+
+.validation-overview ::deep .validation-hint {
+    --rz-text-caption-color: var(--rz-text-secondary-color);
+}
+
+/* Both inline and popup validators render an error inside the field helper. */
+.validation-overview ::deep .rz-form-field-helper:has(.rz-messages-error) .validation-hint {
+    display: none;
+}
+
+.validation-overview ::deep .validation-fields .rz-message-popup {
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
+}
+
+.validation-overview ::deep .validation-rules {
+    margin: 0;
+}
+
+.validation-overview ::deep .validation-rules dt:not(:first-child) {
+    margin-block-start: 0.75rem;
+    padding-block-start: 0.75rem;
+    border-block-start: 1px solid var(--rz-base-300);
+}
+
+.validation-overview ::deep .validation-rules dd {
+    margin-block-end: 0;
+}
