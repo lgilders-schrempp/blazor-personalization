@@ -361,7 +361,6 @@ public partial class Home : IAsyncDisposable
     private void Published(ResolutionResult result)
     {
         _published++;
-        _generated = _screen?.ExportJson();
         _issues = result.Diagnostics;
     }
 

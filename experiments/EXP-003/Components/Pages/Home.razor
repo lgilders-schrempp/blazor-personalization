@@ -67,7 +67,8 @@
                 <fieldset class="business" @ref="_fields" disabled="@(!_ready || Locked)" aria-label="Order fields">
                     <EditForm EditContext="_context" @key="_context" OnSubmit="SaveAsync" novalidate>
                         <DataAnnotationsValidator />
-                        <SivasScreen @ref="_screen" LayoutSession="_layouts" EditSession="_context" OnResolved="Published">
+                        <SivasScreen @ref="_screen" LayoutSession="_layouts" EditSession="_context" OnResolved="Published"
+                                     OnExportChanged="json => _generated = json">
                             <SivasSection Id="order" OnResolved="OrderResolved">
                                 <SivasGroup Id="details" Title="Order details">
                                     @if (!_reverse) { @Customer }

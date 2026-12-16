@@ -49,23 +49,22 @@ internal sealed class ConfiguratorState
         Changed?.Invoke();
     }
 
-    // The outlet can remove a binding before a replacement order is available.
-    internal void Prune(SivasScreen screen, IEnumerable<SivasSection> sections)
+    // A replacement marker read may be in flight while an empty destination or field
+    // disappears. Withdraw every old target until its permissions can be presented together.
+    internal void Suspend(SivasScreen screen, IEnumerable<SivasSection> sections)
     {
-        if (_screen != screen || _options.Count == 0)
+        if (_screen != screen)
             return;
-        var available = sections.Where(s => s.IsAuthorized && s.IsVisible).SelectMany(s => s.Groups)
+        if (Selected != null && !sections.Where(s => s.IsAuthorized && s.IsVisible).SelectMany(s => s.Groups)
             .Where(g => g.IsAuthorized && g.IsVisible).SelectMany(g => g.Items)
-            .Where(i => i.Owner.IsAuthorized && i.Owner.IsVisible).Select(i => i.Owner.Id).OfType<string>().ToHashSet();
-        if (_options.Keys.All(available.Contains))
+            .Any(i => i.Owner.Id == Selected && i.Owner.IsAuthorized && i.Owner.IsVisible))
+            Selected = null;
+        if (_result == null)
             return;
         _result = null;
         Selection = null;
         _gesture = null;
-        foreach (var removed in _options.Keys.Except(available).ToArray())
-            _options.Remove(removed);
-        if (Selected != null && !available.Contains(Selected))
-            Selected = null;
+        _options.Clear();
         Version++;
         Changed?.Invoke();
     }

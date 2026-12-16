@@ -15,6 +15,7 @@ const moveChecks = require('./move.cjs');
 const mixedChecks = require('./mixed.cjs');
 const gestures = require('./gestures.cjs');
 const configurator = require('./configurator.cjs');
+const configuratorAudit = require('./configurator-audit.cjs');
 const ordering = require('./order.cjs');
 const registrationChecks = [...audit.registrationChecks, ...ordering.registrationChecks];
 
@@ -77,7 +78,7 @@ async function exercise(browser, vendor, scenario) {
     try {
         if (gestures.checks.includes(scenario)) await gestures.observe(page);
         if (ordering.editorChecks.includes(scenario) || ordering.registrationChecks.includes(scenario) ||
-            Object.values(configurator).includes(scenario))
+            Object.values(configurator).includes(scenario) || configuratorAudit.includes(scenario))
             await ordering.observeReads(page);
         if (vendor === null) {
             await page.goto(new URL('/registration-checks', url).href);
@@ -366,7 +367,7 @@ async function NoLayoutChange(ctx) {
 async function main() {
     const scenarios = [Registration, DatasetSequence, KeyboardOrder, Restrictions,
         NoLayoutChange, SessionReplacement, WidthAndSlotAudit, AutomaticWidthBounds,
-        ...modeChecks, ...Object.values(configurator), ...panelChecks, ...exportChecks,
+        ...modeChecks, ...Object.values(configurator), ...configuratorAudit, ...panelChecks, ...exportChecks,
         ...resizeChecks, ...reorderChecks, ...moveChecks, ...mixedChecks, ...gestures.checks,
         ...audit.editorChecks, ...ordering.editorChecks, ...registrationChecks];
     const names = process.argv.slice(2);

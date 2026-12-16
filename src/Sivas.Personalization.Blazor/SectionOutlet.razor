@@ -3,7 +3,8 @@
     <div @key="_session" class="sivas-section" data-section="@section.Id">
         @foreach (var group in section.Groups)
         {
-            var declaration = _groups[group.Key];
+            if (!_groups.TryGetValue(group.Key, out var declaration))
+                continue;
             <section @key="group.Key" class="sivas-group" data-group="@group.Id">
                 @if (declaration.Title is { } title)
                 {
@@ -43,17 +44,20 @@
     // bindings immediately, even when the previous resolved layout is still displayed.
     internal void PruneUnavailable(SivasSection section)
     {
-        if (_content.Count == 0)
+        if (_groups.Count == 0 && _content.Count == 0)
             return;
-        var eligible = section.Groups.Where(group => section.IsAuthorized && group.IsAuthorized)
-            .SelectMany(group => group.Items).Where(item => item.Owner.IsAuthorized)
+        var authorized = section.Groups.Where(group => section.IsAuthorized && group.IsAuthorized).ToArray();
+        var eligible = authorized.SelectMany(group => group.Items).Where(item => item.Owner.IsAuthorized)
             .Select(item => item.Owner.Key).ToHashSet();
-        var removed = _content.Keys.Except(eligible).ToArray();
-        if (removed.Length == 0)
-            return;
-        foreach (var key in removed)
+        // Empty groups have no bindings, but their titles and drop zones require access too.
+        var removedGroups = _groups.Keys.Except(authorized.Select(group => group.Key)).ToArray();
+        var removedItems = _content.Keys.Except(eligible).ToArray();
+        foreach (var key in removedGroups)
+            _groups.Remove(key);
+        foreach (var key in removedItems)
             _content.Remove(key);
-        StateHasChanged();
+        if (removedGroups.Length > 0 || removedItems.Length > 0)
+            StateHasChanged();
     }
 
     // Refresh live fragments independently of layout resolution. An edit session change
@@ -63,7 +67,8 @@
         var eligible = layout?.Groups.SelectMany(g => g.Items).Select(i => i.Key).ToHashSet() ?? [];
         _session = session;
         _layout = layout;
-        _groups = registration.Groups.ToDictionary(group => group.Key);
+        _groups = registration.Groups.Where(group => registration.IsAuthorized && group.IsAuthorized)
+            .ToDictionary(group => group.Key);
         _content = registration.Groups.SelectMany(group => group.Items)
             .Where(item => eligible.Contains(item.Owner.Key)).ToDictionary(item => item.Owner.Key, item => item.ChildContent);
         StateHasChanged();

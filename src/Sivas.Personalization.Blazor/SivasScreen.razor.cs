@@ -15,6 +15,7 @@ public partial class SivasScreen : IAsyncDisposable
     [CascadingParameter] private EditContext? Form { get; set; }
     [Parameter] public object? EditSession { get; set; }
     [Parameter] public EventCallback<ResolutionResult> OnResolved { get; set; }
+    [Parameter] public EventCallback<string?> OnExportChanged { get; set; }
     [Parameter, EditorRequired] public RenderFragment ChildContent { get; set; } = default!;
 
     // Empty preferences and an unreadable null document share the same source but
@@ -27,8 +28,8 @@ public partial class SivasScreen : IAsyncDisposable
     internal bool ReadyForInput => !_disposed && _presentedRevision == _registry.Revision &&
         LayoutSession != null && Displays(LayoutSession.Current);
 
-    // Export only the last published pair. A pending session change has no matching layout yet.
-    public string? ExportJson() => _disposed || _declaration == null || _applied == null
+    // Null withdraws a previous download while its declaration is being replaced.
+    public string? ExportJson() => _disposed || _exportSuspended || _declaration == null || _applied == null
         ? null : PersonalizationJson.Write(_declaration, _applied);
 
     internal FieldOptions? Inspect(string id) =>
@@ -61,6 +62,7 @@ public partial class SivasScreen : IAsyncDisposable
     private TaskCompletionSource? _presentation;
     private readonly Queue<Func<Task>> _notifications = [];
     private bool _notifying;
+    private bool _exportSuspended;
     private LayoutDeclaration? _declaration;
     private PreferencesDocument? _applied;
     private ResolutionResult? _result;
@@ -156,7 +158,6 @@ public partial class SivasScreen : IAsyncDisposable
             return;
         var revision = _registry.Revision;
         var entries = _registry.Close();
-        Configurator?.Prune(this, _registry.Sections);
         // The registry lists keep their positions until membership changes. Cache the
         // permutation only, sharing an in-flight read across ordinary parameter updates.
         if (_order == null || _orderRevision != _registry.OrderRevision)
@@ -166,6 +167,15 @@ public partial class SivasScreen : IAsyncDisposable
         }
 
         var pending = _order;
+        if (!pending.IsCompletedSuccessfully && _declaration != null)
+        {
+            Configurator?.Suspend(this, _registry.Sections);
+            if (!_exportSuspended)
+            {
+                _exportSuspended = true;
+                await OnExportChanged.InvokeAsync(null);
+            }
+        }
         int[] order;
         try
         {
@@ -220,8 +230,14 @@ public partial class SivasScreen : IAsyncDisposable
         _presentation?.TrySetResult();
         _presentation = null;
 
-        if (resolve)
-            await NotifyAsync(sections, layouts, result);
+        // A remount may restore the same declaration without another resolution callback.
+        bool publishExport = _exportSuspended || resolve;
+        _exportSuspended = false;
+        var export = publishExport && OnExportChanged.HasDelegate
+            ? OnExportChanged.InvokeAsync(ExportJson()) : Task.CompletedTask;
+        // Enqueue the resolution before awaiting a potentially asynchronous export consumer.
+        var notification = resolve ? NotifyAsync(sections, layouts, result) : Task.CompletedTask;
+        await Task.WhenAll(export, notification);
     }
 
     // Present new layouts immediately. Deliver complete callback sets in resolution order,
