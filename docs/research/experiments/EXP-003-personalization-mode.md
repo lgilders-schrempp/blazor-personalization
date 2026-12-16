@@ -14,7 +14,7 @@ The experiment holds the latest incoming layout separately while the record is d
 
 ## Verification
 
-The Release solution built with zero warnings and errors. The Core runner passed 43 checks with none skipped. [Browser verification](../../../README.md#run-exp-003) passed 41 runs in Chrome 158.0.8127.91 on Windows with .NET 10 and Radzen.Blazor 13.6.1. Seventeen scenarios ran with native text and again with the Radzen carrier. Seven registration scenarios ran separately. The four expected developer exceptions were caught by the registration fixtures.
+The Release solution built with zero warnings and errors. The Core runner passed 43 checks with none skipped. [Browser verification](../../../README.md#run-exp-003) passed 48 runs in Chrome 158.0.8127.91 on Windows with .NET 10 and Radzen.Blazor 13.6.1. Twenty scenarios ran with native text and again with the Radzen carrier. Eight registration scenarios ran separately. The four expected developer exceptions were caught by the registration fixtures.
 
 | Requirements | Browser evidence |
 |---|---|
@@ -28,6 +28,27 @@ The Release solution built with zero warnings and errors. The Core runner passed
 | Coordination | `StableSiblingOrder`, `OrderedCallbacks`, `DeclarationOrderCache`, `StructuralOrderChanges` and `PendingOrderRead` checked registration order, caching, notification order and stale replies. |
 
 [Mode cases](../../../checks/EXP-003/mode.cjs) · [Layout and editing cases](../../../checks/EXP-003/browser.cjs) · [Audit cases](../../../checks/EXP-003/audit.cjs) · [Order cases](../../../checks/EXP-003/order.cjs)
+
+## Blind audit regressions
+
+The initial workflow at `8d033e5` passed 41 browser runs. The following cases exposed gaps. Each case ran against the parent with the new check and its fixture in place before the corresponding fix. Every pre-fix run exited with code 1 on the distinguishing assertion. The corrected runs exited with code 0.
+
+| Requirement and check | Parent | Observed before the fix | Verified after the fix |
+|---|---|---|---|
+| WEB-009 · `StructuralEditBarrier` | `8d033e5` | Both editor paths unlocked the old input while the browser held the declaration order reply. | The form stays locked through the move and a same-ID replacement. The replacement accepts 23 once, without an extra resolution for the vendor switch. |
+| WEB-008 · `DeferredDuringChange` | `bfc338c` | Both paths left the clean new record on Default with Relocated waiting. | The record opens with Relocated. A second delivery during a declaration change applies Resized. Each change resolves once. |
+| WEB-003 · `AutomaticWidthBounds` | `3767318` | Both paths measured 68.9% at a 1024 px viewport with a declared maximum of 45%. | The wrapper respects 25–45% across group sizes, including after layout Save. Inside the range it sizes intrinsically. An explicit 40% override still works. |
+| WEB-011 · `EmptyDocumentTransition` | `2091bb1` | The mounted screen emitted no error when switching from empty preferences to a null input document. | The screen reports `InvalidDocument` once, reuses the result on an identical read and clears the error when defaults return. |
+
+The checks used .NET SDK 10.0.400 and Node.js 24.24.0. The first three cases each ran on both editor paths. The fourth ran once on the registration page. Each pre-fix browser run selected only the named case. After each fix the runner also checked related behavior, with 7, 8, 4 and 48 passes respectively. The Core checks ran after the width changes.
+
+Build and run Core with the commands below. Start the [local host and configure the browser harness](../../../README.md#run-exp-003) before the Node command. The full browser run used no case names. Append a case name to check just that regression.
+
+```powershell
+dotnet build Sivas.Personalization.slnx --no-restore --no-incremental -c Release --nologo -v:q
+dotnet run --project checks/Sivas.Personalization.Core.Checks -c Release --no-build --no-restore
+node checks/EXP-003/browser.cjs
+```
 
 ## Remaining limits
 

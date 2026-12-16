@@ -99,6 +99,24 @@ async function OrderedCallbacks({ page, click, read }) {
     assert.match((await read('trace')).trim(), /start released$/);
 }
 
+async function EmptyDocumentTransition({ click, wait, read }) {
+    await wait('count', 1);
+    let iteration = 0;
+    for (const [action, diagnostic, count, empty] of [
+        ['read-null', 'InvalidDocument', 2, 'no'],
+        ['read-null', 'InvalidDocument', 2, 'no'],
+        ['use-empty', '', 3, 'yes']
+    ]) {
+        await click(action);
+        // A separate render observes the screen even if no resolution was published.
+        await click('rerender');
+        await wait('iteration', ++iteration);
+        assert.equal(await read('diagnostics'), diagnostic);
+        assert.equal(await read('count'), String(count));
+        assert.equal(await read('displays-empty'), empty);
+    }
+}
+
 async function EditableHostGuard({ page, click, read }) {
     await click('mount-form');
     for (const kind of ['raw', 'session']) {
@@ -112,5 +130,5 @@ async function EditableHostGuard({ page, click, read }) {
 
 module.exports = {
     editorChecks: [RapidRegrant],
-    registrationChecks: [RetainedSection, NestedDeclarations, StableSiblingOrder, OrderedCallbacks, EditableHostGuard]
+    registrationChecks: [RetainedSection, NestedDeclarations, StableSiblingOrder, OrderedCallbacks, EmptyDocumentTransition, EditableHostGuard]
 };

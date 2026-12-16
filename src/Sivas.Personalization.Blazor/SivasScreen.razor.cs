@@ -16,7 +16,11 @@ public partial class SivasScreen : IAsyncDisposable
     [Parameter] public EventCallback<ResolutionResult> OnResolved { get; set; }
     [Parameter, EditorRequired] public RenderFragment ChildContent { get; set; } = default!;
 
-    public bool Displays(PreferencesDocument preferences) => _applied?.SourceJson == preferences.SourceJson;
+    // Empty preferences and an unreadable null document share the same source but
+    // have different diagnostics. A repeated read of either should still be a no-op.
+    public bool Displays(PreferencesDocument preferences) =>
+        _applied != null && (_applied == preferences ||
+            _applied.SourceJson == preferences.SourceJson && _applied.Diagnostics.SequenceEqual(preferences.Diagnostics));
 
     public int DeclarationCount { get; private set; }
     public int ResolutionCount { get; private set; }
@@ -55,8 +59,7 @@ public partial class SivasScreen : IAsyncDisposable
         {
             if (LayoutSession != _boundSession)
                 throw new InvalidOperationException("Keep the same LayoutSession for the lifetime of an EditContext.");
-            if (LayoutSession == null && _applied != null &&
-                (Preferences ?? PreferencesDocument.Empty).SourceJson != _applied.SourceJson)
+            if (LayoutSession == null && _applied != null && !Displays(Preferences ?? PreferencesDocument.Empty))
                 throw new InvalidOperationException("Use a guarded LayoutSession to change preferences in an EditForm.");
         }
         _boundForm = Form;
@@ -170,7 +173,7 @@ public partial class SivasScreen : IAsyncDisposable
         }
 
         var preferences = LayoutSession?.Current ?? Preferences ?? PreferencesDocument.Empty;
-        bool resolve = changed || _result == null || preferences.SourceJson != _applied?.SourceJson;
+        bool resolve = changed || _result == null || !Displays(preferences);
         if (resolve)
         {
             _result = LayoutResolver.Resolve(_declaration!, preferences);
