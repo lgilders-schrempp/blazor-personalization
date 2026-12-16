@@ -82,7 +82,8 @@
     [CascadingParameter] internal ConfiguratorState State { get; set; } = default!;
     private string? _error, _width;
 
-    private static string? Number(decimal? value) => value?.ToString("G29", CultureInfo.InvariantCulture);
+    private static string? Number(decimal? value) =>
+        value?.ToString("0.############################", CultureInfo.InvariantCulture);
     private static string Percent(decimal? value) => value == null ? "Auto" : Number(value) + "%";
 
     protected override void OnInitialized()
@@ -105,9 +106,15 @@
 
     private Task SetWidthAsync(FieldOptions field, long version, string? text)
     {
-        if (decimal.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value))
-            return ApplyAsync(field, version, new LayoutEdit.Width(value));
-        _error = "Enter a percentage within the allowed range.";
+        // TryParse can round excess digits into the permitted range. Accept only a lossless
+        // conversion, ignoring insignificant zeros and allowing a leading decimal point.
+        if (text != null && decimal.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value))
+        {
+            var normalized = text.Contains('.') ? text.TrimEnd('0').TrimEnd('.') : text;
+            if (normalized.TrimStart('0') == Number(value)!.TrimStart('0'))
+                return ApplyAsync(field, version, new LayoutEdit.Width(value));
+        }
+        _error = "Enter an exact percentage within the allowed range. Try fewer decimal places.";
         return Task.CompletedTask;
     }
 

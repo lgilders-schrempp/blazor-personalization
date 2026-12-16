@@ -166,4 +166,43 @@ async function StaleDestinationReorder(ctx) {
     assert.deepEqual(await requests(page), { quantity: { widthPercent: 50, order: 1 } });
 }
 
-module.exports = [PendingAccessPruning, RemountRestoresExport, ResetFieldRepairsOrigin, StaleDestinationReorder];
+async function ExactPanelWidth(ctx) {
+    const { page, apply, read, order, width } = ctx;
+    await apply('Combined');
+    const quantity = await choose(page, 'quantity');
+    const editor = quantity.locator('[data-edit=width]');
+    const alert = quantity.getByRole('alert');
+    const originalOrder = await order();
+    const originalExport = await requests(page);
+    const before = await read('resolutions');
+    const invalid = '50.000000000000000000000000000001';
+    await editor.fill(invalid);
+    assert.equal(await editor.inputValue(), invalid, 'The browser supplied the full decimal text');
+    await editor.press('Enter');
+    await alert.waitFor();
+    assert.ok((await alert.innerText()).trim());
+    assert.equal(await read('resolutions'), before);
+    assert.equal(await read('notifications'), before + ' / ' + before);
+    assert.equal(await order(), originalOrder);
+    await width('quantity', 40);
+    assert.deepEqual(await requests(page), originalExport);
+
+    // Excess trailing zeros are lossless. An exact boundary is still allowed.
+    await editor.fill('50.000000000000000000000000000000');
+    await changed(ctx, () => editor.press('Enter'));
+    await alert.waitFor({ state: 'hidden' });
+    assert.equal((await requests(page)).quantity.widthPercent, 50);
+
+    await editor.fill('49.875');
+    await changed(ctx, () => editor.press('Enter'));
+    await alert.waitFor({ state: 'hidden' });
+    await width('quantity', 49.875);
+    assert.equal(await order(), originalOrder);
+    assert.deepEqual(await requests(page), {
+        ...originalExport, quantity: { ...originalExport.quantity, widthPercent: 49.875 }
+    });
+}
+
+module.exports = [
+    PendingAccessPruning, RemountRestoresExport, ResetFieldRepairsOrigin, StaleDestinationReorder, ExactPanelWidth
+];

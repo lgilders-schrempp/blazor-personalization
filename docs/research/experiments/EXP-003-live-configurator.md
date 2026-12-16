@@ -4,7 +4,21 @@ Research on top of the [clean-entry baseline](EXP-003-personalization-mode.md). 
 
 ## Integrated verification
 
-The Release build completed with zero warnings and errors. The final [Core runner](../../../checks/Sivas.Personalization.Core.Checks/) passed 60 checks with none skipped. The [browser matrix](../../../checks/EXP-003/browser.cjs) passed 97 checks in Chrome 158, including 9 registration cases, 44 native editor cases and 44 with the composed Radzen Carrier.
+The post-audit Release builds completed with zero warnings and errors. The [Core runner](../../../checks/Sivas.Personalization.Core.Checks/) passed all 63 checks with none skipped. The [browser matrix](../../../checks/EXP-003/browser.cjs) passed all 108 checks in Chrome 158, including 10 registration cases, 49 native editor cases and 49 with the composed Radzen Carrier. The initial implementation at `fe2f200` passed 60 Core and 97 browser checks.
+
+### Audit regressions
+
+Each finding was reproduced against the initial implementation. The [Core checks](../../../checks/Sivas.Personalization.Core.Checks/EditChecks.cs), [configurator checks](../../../checks/EXP-003/configurator-audit.cjs) and [registration fixture](../../../checks/EXP-003/audit.cjs) cover the corrections.
+
+| Requirement | Evidence |
+|---|---|
+| Withdraw revoked fields and empty groups while declaration order is pending. Suspend targets and export until the current layout is known. | `PendingAccessPruning` checks the panel, drag targets, JSON and download through revocation and regrant. `RemountRestoresExport` restores the same export without another resolution. |
+| Reset a moved field without leaving invalid positions in the group it left. | `FieldResetRepairsDeparture`, `FieldResetPreservesNecessaryOrders` and `ResetFieldRepairsOrigin` check sibling positions, diagnostics and exported requests. |
+| A refused destination keeps its saved request. Explain why local ordering is unavailable until the destination is reset or replaced. | `RefusedMoveBlocksLocalReordering` and `StaleDestinationReorder` check the editor, panel and drag handle. Resetting the destination preserves width and restores reordering. |
+| Permit a return to the field’s own unnamed group only. | `UnnamedDestinations` drags across two unnamed groups and a named destination. An unrelated unnamed target leaves the layout and JSON unchanged. |
+| Reject percentages that would round during conversion. | `ExactPanelWidth` checks that an inexact value just above 50% changes neither layout nor export. Extra trailing zeros and 49.875% are accepted. |
+
+### Initial integration
 
 The first combined run found that stale overlay rectangles could expand a 390 px viewport to 1,074 px before the next animation frame. Containing the overlay kept the page at 390 px before and after alignment in five repeated resizes. The selection check now verifies accessibility after waiting for the intentionally hidden controls to be positioned.
 
@@ -50,4 +64,4 @@ Quantity and Carrier moved as complete fields. After Save, validation, correctio
 
 The host wraps the existing form once with [SivasConfigurator](../../../src/Sivas.Personalization.Blazor/SivasConfigurator.razor) and places [SivasConfiguratorToolbar](../../../src/Sivas.Personalization.Blazor/SivasConfiguratorToolbar.razor) by its order actions. All seven existing field declarations and the Radzen wrapper remain unchanged. The host still owns business checks, dataset shortcuts, the lock and the experiment inspector. The framework supplies the panel, overlay, permission checks and gesture handling.
 
-The working [page](../../../experiments/EXP-003/Components/Pages/Home.razor) and [code-behind](../../../experiments/EXP-003/Components/Pages/Home.razor.cs) together differed by +57/−19 lines from the dataset-driven form at `8c30d16` and +342/−79 from the plain form at `550eb66` using `git diff -w --numstat`. This includes the JSON inspector and optional restriction fixtures. Treat these as raw changes. Separating experimental controls from recurring integration work remains part of the [overhead review](../verification-plan.md#implementation-overhead).
+At `fe2f200`, the [page](../../../experiments/EXP-003/Components/Pages/Home.razor) and [code-behind](../../../experiments/EXP-003/Components/Pages/Home.razor.cs) together differed by +57/−19 lines from the dataset-driven form at `8c30d16` and +342/−79 from the plain form at `550eb66` using `git diff -w --numstat`. After the audit, the corresponding changes were +58/−20 and +342/−79. This includes the JSON inspector and optional restriction fixtures. Treat these as raw changes. Separating experimental controls from recurring integration work remains part of the [overhead review](../verification-plan.md#implementation-overhead).
