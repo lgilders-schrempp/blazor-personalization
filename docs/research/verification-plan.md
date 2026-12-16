@@ -1,12 +1,12 @@
 # EXP-003 · Declarative form layout
 
-**Research plan · Scope agreed 16 December 2026 · [Core results available](experiments/EXP-003-core.md)**
+**Research plan · Scope agreed 16 December 2026 · [Core results](experiments/EXP-003-core.md) · [Blazor results](experiments/EXP-003-blazor.md)**
 
 Test [FEAT-001](acceptance-criteria.md) through the [complete stack](scope-and-architecture.md). The [original EXP-003 proposal](proposals/EXP-003-sivas-field-layout.md) explains why moving an edited field between parents matters. Its quantity form is a candidate for the experiment.
 
 ## Implementation sequence
 
-The [implementation plan](implementation-plan.md) defines the development checkpoints. Steps 1–4 passed at the data level. Browser checks start with the Blazor host.
+The [implementation plan](implementation-plan.md) defines the development checkpoints. Steps 1–4 passed at the data level. Steps 5–7 exercised native Blazor and the composed carrier. The plain-page comparison remains open.
 
 1. Exercise the [resolver contract](mvp-design.md#framework-independent-contract) with in-memory declarations and shared JSON datasets.
 2. Prove the [native Blazor move and return](implementation-plan.md#6-prove-a-native-move-and-return). Introduce one [Radzen editor](implementation-plan.md#radzen-boundary) immediately after that first successful move and return.

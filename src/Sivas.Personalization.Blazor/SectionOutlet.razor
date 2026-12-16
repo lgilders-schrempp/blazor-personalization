@@ -1,0 +1,85 @@
+@implements IAsyncDisposable
+@inject Microsoft.JSInterop.IJSRuntime JS
+
+@if (_layout is { } section)
+{
+    <div @ref="_root" @key="_session" class="sivas-section" data-section="@section.Id" data-layout="@_revision">
+        @foreach (var group in section.Groups)
+        {
+            var declaration = _groups[group.Key];
+            <section @key="group.Key" class="sivas-group" data-group="@group.Id">
+                @if (declaration.Title is { } title)
+                {
+                    <h2>@title</h2>
+                }
+                <div class="sivas-fields">
+                    @foreach (var item in group.Items)
+                    {
+                        var draft = _drafts[item.Key];
+                        <div @key="item.Key" data-sivas="@draft.BrowserKey" hidden="@(!item.IsVisible)"
+                             class="sivas-item" data-item="@(item.IsVisible ? item.Id : null)"
+                             data-order="@item.Order" data-width="@item.WidthPercent?.ToString(CultureInfo.InvariantCulture)">
+                            @if (item.IsVisible)
+                            {
+                                <CascadingValue Value="draft" IsFixed="true">
+                                    @_content[item.Key]
+                                </CascadingValue>
+                            }
+                        </div>
+                    }
+                </div>
+            </section>
+        }
+    </div>
+}
+
+@code {
+    private ElementReference _root;
+    private DraftObserver? _observer;
+    private readonly Dictionary<string, EditorDraft> _drafts = [];
+    private long _revision;
+    private ResolvedSection? _layout;
+    private object? _session;
+    private Dictionary<string, GroupRegistration> _groups = [];
+    private Dictionary<string, RenderFragment> _content = [];
+
+    // Keep fragment refreshes separate from declaration collection and layout resolution.
+    internal void Show(SectionRegistration registration, ResolvedSection? layout, object? session)
+    {
+        var eligible = layout?.Groups.SelectMany(g => g.Items).Select(i => i.Key).ToHashSet() ?? [];
+        foreach (var key in _drafts.Keys.ToArray())
+        {
+            if (Equals(_session, session) && eligible.Contains(key))
+                continue;
+            _drafts[key].Clear();
+            _drafts.Remove(key);
+        }
+        foreach (var key in eligible)
+            if (!_drafts.ContainsKey(key))
+                _drafts.Add(key, new EditorDraft());
+
+        _session = session;
+        // The marker reaches the browser before the keyed children are reordered.
+        if (!ReferenceEquals(_layout, layout))
+            _revision++;
+        _layout = layout;
+        _groups = registration.Groups.ToDictionary(group => group.Node.Key);
+        _content = registration.Groups.SelectMany(group => group.Items)
+            .Where(item => item.Node.IsAuthorized).ToDictionary(item => item.Node.Key, item => item.Content!);
+        StateHasChanged();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        _observer ??= new DraftObserver(JS);
+        await _observer.WatchAsync(_layout == null ? default : _root);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        foreach (var draft in _drafts.Values)
+            draft.Clear();
+        if (_observer != null)
+            await _observer.DisposeAsync();
+    }
+}

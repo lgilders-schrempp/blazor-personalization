@@ -56,7 +56,7 @@ Use the schema to check authored datasets. Its three width alternatives cover sc
 
 ## Ordering options
 
-**Decision** — One-based positions require no rank metadata or sibling references. The [framework comparison and visibility experiment](component-ordering.md) explain why the resolver assigns positions before filtering temporarily hidden fields. [EXP-003 Core](../experiments/EXP-003-core.md) verified slot preservation. Browser visibility and focus checks remain open.
+**Decision** — One-based positions require no rank metadata or sibling references. The [framework comparison and visibility experiment](component-ordering.md) explain why the resolver assigns positions before filtering temporarily hidden fields. [EXP-003 Core](../experiments/EXP-003-core.md) verified slot preservation. [EXP-003 Blazor](../experiments/EXP-003-blazor.md) verified visibility and focus in Chrome.
 
 The table compares the agreed slot rule with the earlier alternatives for moving D between A and B. Each row changes the original defaults independently. Assume default ranks 10, 20, 30 and 40. When B is absent, the sibling proposal restores D’s default placement.
 

@@ -1,0 +1,22 @@
+@inherits SivasDeclaration
+
+<CascadingValue Value="_registration">
+    @ChildContent
+</CascadingValue>
+
+@code {
+    [CascadingParameter] internal SectionRegistration? Section { get; set; }
+    [Parameter] public string? Title { get; set; }
+    [Parameter, EditorRequired] public RenderFragment ChildContent { get; set; } = default!;
+
+    private GroupRegistration _registration = default!;
+
+    protected override void OnParametersSet()
+    {
+        var section = Section ?? throw new InvalidOperationException("Place a SivasGroup in a SivasSection.");
+        if (!Stage(section.Batch))
+            return;
+        _registration = new(section, Declare(LayoutKind.Group, section.Node.Key), Title);
+        section.Groups.Add(_registration);
+    }
+}

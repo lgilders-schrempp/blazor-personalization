@@ -1,4 +1,6 @@
 <Solution>
     <Project Path="src/Sivas.Personalization.Core/Sivas.Personalization.Core.csproj" />
     <Project Path="checks/Sivas.Personalization.Core.Checks/Sivas.Personalization.Core.Checks.csproj" />
+    <Project Path="src/Sivas.Personalization.Blazor/Sivas.Personalization.Blazor.csproj" />
+    <Project Path="experiments/EXP-003/EXP-003.csproj" />
 </Solution>

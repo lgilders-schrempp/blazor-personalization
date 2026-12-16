@@ -1,0 +1,46 @@
+@inherits SivasDeclaration
+
+@if (Batch is null)
+{
+    <SivasScreen Preferences="Preferences" EditSession="EditSession" OnResolved="NotifyStandalone">
+        <SivasSection Id="@Id" Layout="Layout" IsAuthorized="IsAuthorized" IsVisible="IsVisible">
+            @ChildContent
+        </SivasSection>
+    </SivasScreen>
+}
+else
+{
+    <CascadingValue Value="_registration" IsFixed="true">
+        @ChildContent
+    </CascadingValue>
+    <SectionOutlet @ref="_outlet" />
+}
+
+@code {
+    [CascadingParameter] internal ScreenBatch? Batch { get; set; }
+    [Parameter] public PreferencesDocument? Preferences { get; set; }
+    [Parameter] public object? EditSession { get; set; }
+    [Parameter] public EventCallback<ResolutionResult> OnResolved { get; set; }
+    [Parameter, EditorRequired] public RenderFragment ChildContent { get; set; } = default!;
+
+    private SectionRegistration? _registration;
+    private SectionOutlet _outlet = default!;
+
+    protected override void OnParametersSet()
+    {
+        if (Batch is null || !Stage(Batch))
+            return;
+        if (Preferences != null || EditSession != null)
+            throw new InvalidOperationException("Supply preferences and edit session on the shared SivasScreen.");
+        _registration = new(Batch, Declare(LayoutKind.Section), this);
+        Batch.Sections.Add(_registration);
+    }
+
+    private Task NotifyStandalone(ResolutionResult result) => OnResolved.InvokeAsync(result);
+
+    internal void Present(SectionRegistration registration, ResolvedSection? layout, object? session)
+    {
+        if (_registration == registration)
+            _outlet.Show(registration, layout, session);
+    }
+}

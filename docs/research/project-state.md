@@ -1,18 +1,18 @@
 # Project state
 
-**16 December 2026 · Research · MVP 01 · Core verified · Blazor planned**
+**16 December 2026 · Research · MVP 01 · Core and Blazor experiment verified**
 
 ## Current decision
 
 Build a standalone personalization framework for SIVAS Web. A developer declares each field once. Switchable JSON layouts resize, reorder and move fields between permitted containers while the user continues editing. The [first 13 Web requirements](sivas-web-requirements.md) and [FEAT-001 acceptance criteria](acceptance-criteria.md) define the agreed scope.
 
-[EXP-003](verification-plan.md) will exercise the [complete stack](scope-and-architecture.md) in a purpose-built form. Verify functionality and reliability first, then extract a plain Blazor copy for comparison. Judge implementation overhead, maintainability and separation of responsibilities. Performance comes later.
+[EXP-003](verification-plan.md) exercises the [three layers](scope-and-architecture.md) in a purpose-built form with one composed Radzen editor. Verify functionality and reliability first, then extract a plain Blazor copy for comparison. Judge implementation overhead, maintainability and separation of responsibilities. Performance comes later.
 
 ## Next decision
 
-Implement [Blazor registration and screen coordination](implementation-plan.md#5-register-content-and-coordinate-a-screen), then [prove a native Blazor move and return](implementation-plan.md#6-prove-a-native-move-and-return). Introduce one composed Radzen editor at that point. Decide whether the shared rendering approach holds up against the [editing guarantees](mvp-design.md#editing-guarantees) before broadening vendor integration.
+The [browser experiment](experiments/EXP-003-blazor.md) preserved drafts and validation with a number adapter and browser-level focus handling. Decide whether this per-editor integration cost is acceptable. The next comparison is to [extract the plain Blazor page](verification-plan.md#implementation-overhead) and measure the difference on the same form.
 
-The [implementation plan](implementation-plan.md) covers layers 1 and 2. All four [audit decisions](open-questions.md#design-audit) are incorporated. The [independent audit](mvp-design-audit.md) preserves the original review. The [Core results](experiments/EXP-003-core.md) cover steps 1–4. Browser verification remains open.
+The [implementation plan](implementation-plan.md) covers layers 1 and 2. All four [audit decisions](open-questions.md#design-audit) are incorporated. The [independent audit](mvp-design-audit.md) preserves the original review. The [Core results](experiments/EXP-003-core.md) cover steps 1–4. The [Blazor results](experiments/EXP-003-blazor.md) cover steps 5–7 and the thin Radzen comparison.
 
 ## Planning cycle
 

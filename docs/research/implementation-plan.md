@@ -1,6 +1,6 @@
 # EXP-003 · Implementation plan for layers 1 and 2
 
-**16 December 2026 · [Core steps 1–4 verified](experiments/EXP-003-core.md) · Blazor steps 5–7 planned**
+**16 December 2026 · [Core steps 1–4 verified](experiments/EXP-003-core.md) · [Blazor steps 5–7 exercised](experiments/EXP-003-blazor.md)**
 
 Build the independent resolver first. Then use it in one small native Blazor form. **Introduce the first Radzen editor as soon as the native form can move a live field to another group and back.** Run the remaining lifecycle checks on both paths before expanding the form. This tests vendor integration early while keeping both framework layers independent of Radzen.
 
@@ -8,14 +8,15 @@ Build the independent resolver first. Then use it in one small native Blazor for
 
 ## Working layout
 
-Create a new `Sivas.Personalization.slnx` at the repository root. Add projects when their checkpoint starts. Keep the [archived demo](../../archive/attribute-demo/README.md) isolated. The following project names and host settings are implementation choices for the experiment.
+The root solution is `Sivas.Personalization.slnx`. Keep the [archived demo](../../archive/attribute-demo/README.md) isolated. The following project names and host settings are implementation choices for the experiment.
 
 | Project directory | Responsibility | References |
 |---|---|---|
 | `src/Sivas.Personalization.Core` | .NET 10 library for declarations, JSON, rules, resolved layout and diagnostics | .NET base libraries only |
 | `checks/Sivas.Personalization.Core.Checks` | Executable checks with named cases, explicit expected results and a nonzero exit on failure | Core |
 | `src/Sivas.Personalization.Blazor` | Razor class library for registration, coordination, rendering and editor continuity | Core and the ASP.NET Core shared framework |
-| `experiments/EXP-003` | Blazor Web App with the input model, seven datasets, result viewer and instrumentation | Both libraries, then the separate Radzen integration |
+| `experiments/EXP-003` | Blazor Web App with the input model, seven datasets, result viewer and instrumentation | Both libraries and Radzen.Blazor 13.6.1 |
+| `checks/EXP-003` | Browser verification on both editor paths | Node.js and Playwright |
 
 Run one `InteractiveServer` form with prerendering disabled to isolate one interactive lifecycle. Verify the SIVAS host separately before making deployment claims. Plan no third-party packages for layers 1 and 2.
 
@@ -47,7 +48,7 @@ Implement `Resolve(LayoutDeclaration, Personalization)` as a stateless calculati
 
 For each group, reserve [fixed residents](mvp-design.md#fixed-residents). Walk them from last to first, limiting each original slot to the last free position before the next fixed resident. Then allocate one-based requests in declaration order. Fill gaps with unplaced locals and incoming items. Preserve temporarily hidden slots. Produce the ordered hierarchy and diagnostics with stable codes, severity, owner and property where applicable.
 
-**Layer 1 exit.** Build the solution and run the complete executable checks over the [seven datasets](verification-plan.md#datasets). Assert expected IDs, membership, order, effective widths and diagnostics. Verify one occurrence per eligible item, no cross-section leakage and equivalent results after reordering JSON keys. Compare a direct switch to B with A → B → reset → B. Verify Q-009 through Q-011 at the data level. Browser behavior remains unverified.
+**Layer 1 exit.** Build the solution and run the complete executable checks over the [seven datasets](verification-plan.md#datasets). Assert expected IDs, membership, order, effective widths and diagnostics. Verify one occurrence per eligible item, no cross-section leakage and equivalent results after reordering JSON keys. Compare a direct switch to B with A → B → reset → B. Verify Q-009 through Q-011 at the data level. Browser behavior is checked separately in Layer 2.
 
 ## Layer 2 · Blazor framework
 

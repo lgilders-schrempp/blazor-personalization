@@ -1,0 +1,17 @@
+.sivas-fields {
+    display: flex;
+    flex-wrap: wrap;
+    margin: -6px;
+    align-items: flex-start;
+}
+
+.sivas-item {
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: 100%;
+    padding: 6px;
+}
+
+.sivas-item[data-width] {
+    width: attr(data-width %);
+}

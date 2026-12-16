@@ -1,6 +1,6 @@
 # MVP 01 · Declarative form layout
 
-**MVP design · 16 December 2026 · [Audit decisions incorporated](open-questions.md#design-audit) · [Core verified](experiments/EXP-003-core.md) · Browser checks pending**
+**MVP design · 16 December 2026 · [Audit decisions incorporated](open-questions.md#design-audit) · [Core verified](experiments/EXP-003-core.md) · [Browser results](experiments/EXP-003-blazor.md)**
 
 A screen declares an editor once. A JSON dataset can resize it, reorder it or move it to another group in the same section. The user keeps the current draft, validation and focus. A standalone resolver calculates the layout. Blazor renders it. A SIVAS editor built on Radzen uses the same rules as a wrapped native editor.
 
