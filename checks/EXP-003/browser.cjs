@@ -7,6 +7,14 @@ if (!['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))
 
 const audit = require('./audit.cjs');
 const modeChecks = require('./mode.cjs');
+const panelChecks = require('./panel.cjs');
+const exportChecks = require('./export.cjs');
+const resizeChecks = require('./resize.cjs');
+const reorderChecks = require('./reorder.cjs');
+const moveChecks = require('./move.cjs');
+const mixedChecks = require('./mixed.cjs');
+const gestures = require('./gestures.cjs');
+const configurator = require('./configurator.cjs');
 const ordering = require('./order.cjs');
 const registrationChecks = [...audit.registrationChecks, ...ordering.registrationChecks];
 
@@ -67,7 +75,9 @@ async function exercise(browser, vendor, scenario) {
         document.getElementById(id)?.closest('[data-group]')?.dataset.group === target, [id, target]);
 
     try {
-        if (ordering.editorChecks.includes(scenario) || ordering.registrationChecks.includes(scenario))
+        if (gestures.checks.includes(scenario)) await gestures.observe(page);
+        if (ordering.editorChecks.includes(scenario) || ordering.registrationChecks.includes(scenario) ||
+            Object.values(configurator).includes(scenario))
             await ordering.observeReads(page);
         if (vendor === null) {
             await page.goto(new URL('/registration-checks', url).href);
@@ -355,7 +365,10 @@ async function NoLayoutChange(ctx) {
 // A named scenario can be run on its own while investigating a regression.
 async function main() {
     const scenarios = [Registration, DatasetSequence, KeyboardOrder, Restrictions,
-        NoLayoutChange, SessionReplacement, WidthAndSlotAudit, AutomaticWidthBounds, ...modeChecks, ...audit.editorChecks, ...ordering.editorChecks, ...registrationChecks];
+        NoLayoutChange, SessionReplacement, WidthAndSlotAudit, AutomaticWidthBounds,
+        ...modeChecks, ...Object.values(configurator), ...panelChecks, ...exportChecks,
+        ...resizeChecks, ...reorderChecks, ...moveChecks, ...mixedChecks, ...gestures.checks,
+        ...audit.editorChecks, ...ordering.editorChecks, ...registrationChecks];
     const names = process.argv.slice(2);
     const selected = scenarios.filter(test => !names.length || names.includes(test.name));
     assert.ok(selected.length && (!names.length || selected.length === names.length), 'Unknown browser check');

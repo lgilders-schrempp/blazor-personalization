@@ -1,0 +1,272 @@
+using System.Collections.Immutable;
+
+namespace Sivas.Personalization.Core;
+
+public static class LayoutEditor
+{
+    // Pass the screen's current resolution to inspect a selection without resolving the screen again.
+    public static FieldOptions? Inspect(LayoutDeclaration declaration, Personalization preferences, string id,
+        ResolutionResult? current = null)
+    {
+        if (!declaration.ById.TryGetValue(id, out var item) || item.Kind != LayoutKind.Item)
+            return null;
+
+        current ??= LayoutResolver.Resolve(declaration, preferences);
+        var groups = current.Layout.Sections.SelectMany(section => section.Groups);
+        var group = groups.FirstOrDefault(g => g.Items.Any(i => i.Key == item.Key && i.IsVisible));
+        if (group == null)
+            return null;
+
+        var field = group.Items.First(i => i.Key == item.Key);
+        var home = declaration.ByKey[item.ParentKey!];
+        var request = preferences.Components.GetValueOrDefault(id) ?? new ComponentPreference();
+        var source = declaration.Rules[item.Key];
+        var target = declaration.Rules[group.Key];
+        var diagnostics = ImmutableArray.CreateBuilder<LayoutDiagnostic>();
+        var members = LayoutResolver.PlaceSection(declaration, preferences, home.ParentKey!, diagnostics).ToArray();
+        var selected = members.First(member => member.Item.Key == item.Key);
+
+        // Project only the receiving group, retaining declaration order for automatic arrivals and ties.
+        DestinationOptions Preview(ResolvedGroup destination)
+        {
+            if (destination.Key == group.Key)
+                return Options(declaration, group, field, selected.CanReorder);
+
+            diagnostics.Clear();
+            var proposed = request with { Container = destination.Id, Order = null };
+            var arrival = LayoutResolver.ResolveItem(declaration, home, item, selected.OriginalOrder, proposed, diagnostics);
+            if (arrival.GroupKey != destination.Key)
+                return new(destination.Id, diagnostics.First(d => d.Property == "container").Message, null, [], null, false);
+
+            var projected = members.Where(m => m.GroupKey == destination.Key || m == selected)
+                .Select(m => m == selected ? arrival : m);
+            var items = LayoutResolver.OrderItems([.. projected], home.ParentKey!, diagnostics);
+            return Options(declaration, destination with { Items = items },
+                items.First(i => i.Key == item.Key), arrival.CanReorder);
+        }
+
+        var destinations = groups.Where(g => (g.Id != null || g.Key == home.Key) && declaration.Rules[g.Key].IsVisible)
+            .Select(Preview).ToImmutableArray();
+        var active = destinations.First(d => d.Group == group.Id);
+        bool canMove = destinations.Any(d => d.Group != group.Id && d.Error == null);
+        bool canResize = source.CanResize && target.CanResize;
+        return new(id, home.Id, selected.OriginalOrder, item.Layout?.WidthPercent, group.Id, field.Order,
+            field.WidthPercent, request, Math.Max(source.Minimum, target.Minimum), Math.Min(source.Maximum, target.Maximum),
+            canResize, active.CanReorder, canMove, active.Positions, destinations,
+            canResize ? null : "The field or group prohibits resizing.",
+            active.CanReorder ? null : "The field or group prohibits reordering.",
+            canMove ? null : source.CanMove ? "No other group can receive this field." : "The field cannot move.");
+    }
+
+    private static DestinationOptions Options(LayoutDeclaration declaration, ResolvedGroup group, ResolvedItem field,
+        bool canReorder)
+    {
+        var positions = group.Items.Where(i => !IsFixed(declaration, group, i)).Select(i => i.Order);
+        return new(group.Id, null, field.WidthPercent, canReorder ? [.. positions] : [], field.Order, canReorder);
+    }
+
+    // Incoming fields that cannot reorder have no reserved slot.
+    private static bool IsFixed(LayoutDeclaration declaration, ResolvedGroup group, ResolvedItem field) =>
+        declaration.ByKey[field.Key].ParentKey == group.Key && (field.Id == null || !declaration.Rules[field.Key].CanReorder);
+
+    public static EditOutcome Apply(LayoutDeclaration declaration, Personalization preferences, string id,
+        LayoutEdit edit, ResolutionResult? current = null)
+    {
+        current ??= LayoutResolver.Resolve(declaration, preferences);
+        EditOutcome Reject(string error) => new(preferences, current, error);
+        var field = Inspect(declaration, preferences, id, current);
+        if (field == null)
+            return Reject("The field is unavailable.");
+
+        var request = field.Requested;
+        if (edit is LayoutEdit.Width width)
+        {
+            if (width.Value is { } value)
+            {
+                if (field.ResizeError != null)
+                    return Reject(field.ResizeError);
+                if (value <= 0 || value < field.Minimum || value > field.Maximum)
+                    return Reject("The width is outside the permitted range.");
+            }
+            request = request with { WidthPercent = width.Value == field.DefaultWidth ? null : width.Value };
+        }
+        else if (edit is LayoutEdit.Reset)
+            request = new ComponentPreference();
+        else if (edit is LayoutEdit.Position { Value: null })
+            request = request with { Order = null };
+        else if (edit is LayoutEdit.Move { Container: null, Position: null } && request.Container == field.DefaultGroup)
+            request = request with { Container = null };
+        else if (edit is LayoutEdit.Move or LayoutEdit.Position)
+            return Place(declaration, preferences, current, field, edit);
+        else
+            return Reject("Unknown edit.");
+
+        var candidate = Set(preferences, id, request);
+        if (candidate == preferences)
+            return new(preferences, current, null);
+
+        var result = LayoutResolver.Resolve(declaration, candidate);
+        // An automatic reset may no longer fit the destination. Never silently relocate a field on resize.
+        if (edit is LayoutEdit.Width && GroupOf(result, id).Key != GroupOf(current, id).Key)
+            return Reject("The width change would also change the field’s group.");
+
+        return new(candidate, result, null);
+    }
+
+    private static ResolvedGroup GroupOf(ResolutionResult result, string id) =>
+        result.Layout.Sections.SelectMany(s => s.Groups).First(g => g.Items.Any(i => i.Id == id));
+
+    private static EditOutcome Place(LayoutDeclaration declaration, Personalization preferences,
+        ResolutionResult current, FieldOptions field, LayoutEdit edit)
+    {
+        EditOutcome Reject(string error) => new(preferences, current, error);
+        string id = field.Id;
+        var move = edit as LayoutEdit.Move;
+        string? group = move == null ? field.Group : move.Container ?? field.DefaultGroup;
+        int? slot = move?.Position ?? (edit as LayoutEdit.Position)?.Value;
+        var destination = field.Destinations.FirstOrDefault(d => d.Group == group);
+        if (destination == null)
+            return Reject("The destination is unavailable.");
+        if (destination.Error != null)
+            return Reject(destination.Error);
+        if (slot.HasValue && !destination.Positions.Contains(slot.Value))
+            return Reject("The field cannot be placed in this position.");
+
+        var request = field.Requested;
+        if (group == field.Group && (slot == field.Order || slot == null))
+        {
+            // A group reset can clear a previously refused move, including its associated slot.
+            if (move?.Container != null || move == null || request.Container == null)
+                return new(preferences, current, null);
+        }
+
+        if (move != null)
+            request = request with { Container = group == field.DefaultGroup ? null : group };
+        request = request with { Order = slot };
+        var candidate = Set(preferences, id, request);
+        var result = LayoutResolver.Resolve(declaration, candidate);
+        var target = GroupOf(result, id);
+        if (target.Id != group || request.Container != null && request.Container != target.Id)
+            return Reject("Reset the unavailable destination before setting a position.");
+
+        // Resolve membership before insertion. Departures can compact fixed residents in the old group.
+        var origin = GroupOf(current, id);
+        var expected = new Dictionary<string, ResolvedItem[]>(StringComparer.Ordinal);
+        foreach (var after in result.Layout.Sections.SelectMany(s => s.Groups))
+        {
+            if (after.Key != origin.Key && after.Key != target.Key)
+                continue;
+            var before = current.Layout.Sections.SelectMany(s => s.Groups).First(g => g.Key == after.Key);
+            int? insertAt = after.Key == target.Key ? slot ?? destination.Order : null;
+            expected.Add(after.Key, Insert(declaration, before, after, id, insertAt));
+        }
+
+        // OrderConflict identifies the loser only. A different winner makes it a new collision.
+        bool KeepsWinner(LayoutDiagnostic diagnostic)
+        {
+            if (diagnostic.Code != "OrderConflict" || diagnostic.ComponentId is not { } loser)
+                return true;
+
+            var before = GroupOf(current, loser);
+            if (!expected.TryGetValue(before.Key, out var order))
+                return true;
+
+            int slot = preferences.Components[loser].Order!.Value;
+            return loser != id && slot <= order.Length && order[slot - 1].Key == before.Items[slot - 1].Key;
+        }
+
+        var tolerated = current.Diagnostics.Where(KeepsWinner).ToHashSet();
+        IEnumerable<string?> Conflicts(ResolutionResult trial) => trial.Diagnostics
+            .Where(d => d.Property == "order" && !tolerated.Contains(d)).Select(d => d.ComponentId);
+
+        bool Matches(ResolutionResult trial) =>
+            trial.Layout.Sections.SelectMany(s => s.Groups).All(g =>
+                !expected.TryGetValue(g.Key, out var order) ||
+                g.Items.Select(i => i.Key).SequenceEqual(order.Select(i => i.Key))) &&
+            !Conflicts(trial).Any();
+
+        // Most insertions need only one request. Repair competing explicit slots before adding any others.
+        var changed = new List<string>();
+        foreach (bool explicitOnly in new[] { true, false })
+        {
+            if (Matches(result))
+                break;
+            var conflicts = Conflicts(result).ToHashSet(StringComparer.Ordinal);
+            foreach (var actual in result.Layout.Sections.SelectMany(s => s.Groups))
+            {
+                if (!expected.TryGetValue(actual.Key, out var order))
+                    continue;
+
+                foreach (var item in order)
+                {
+                    if (item.Id is not { } sibling || sibling == id ||
+                        !declaration.Rules[item.Key].CanReorder || !declaration.Rules[actual.Key].CanReorder)
+                        continue;
+
+                    var existing = candidate.Components.GetValueOrDefault(sibling) ?? new ComponentPreference();
+                    // Preserve dormant requests, including orders tied to a rejected destination.
+                    if (existing.Container != null && existing.Container != actual.Id ||
+                        existing.Order == item.Order || explicitOnly && !existing.Order.HasValue ||
+                        actual.Items[item.Order - 1].Key == item.Key && !conflicts.Contains(sibling))
+                        continue;
+
+                    candidate = Set(candidate, sibling, existing with { Order = item.Order });
+                    changed.Add(sibling);
+                }
+            }
+            result = LayoutResolver.Resolve(declaration, candidate);
+        }
+
+        if (!Matches(result))
+            return Reject("The requested insertion cannot preserve the other fields’ order.");
+
+        // Retain a reservation, even at its declaration slot, only when replay needs it.
+        if (slot.HasValue)
+            changed.Add(id);
+        var reservations = expected.Values.SelectMany(order => order)
+            .Where(i => i.Id is { } key && key != id && preferences.Components.GetValueOrDefault(key)?.Order == i.Order)
+            .Select(i => i.Id!);
+        foreach (var key in changed.Concat(reservations).Distinct(StringComparer.Ordinal))
+        {
+            var reduced = Set(candidate, key, candidate.Components[key] with { Order = null });
+            var replay = LayoutResolver.Resolve(declaration, reduced);
+            if (!Matches(replay))
+                continue;
+
+            // An unchanged reservation can become redundant after this insertion. Preserve imported
+            // requests that were already dormant or redundant before the edit.
+            if (!changed.Contains(key))
+            {
+                var without = Set(preferences, key, preferences.Components[key] with { Order = null });
+                var previous = LayoutResolver.Resolve(declaration, without);
+                if (GroupOf(previous, key).Items.SequenceEqual(GroupOf(current, key).Items))
+                    continue;
+            }
+
+            candidate = reduced;
+            result = replay;
+        }
+        return new(candidate, result, null);
+    }
+
+    // Keep the new fixed slots and fill the remaining holes in the previous sibling order.
+    private static ResolvedItem[] Insert(LayoutDeclaration declaration, ResolvedGroup before,
+        ResolvedGroup after, string id, int? insertAt)
+    {
+        var movable = new Queue<ResolvedItem>(before.Items.Where(i => i.Id != id && !IsFixed(declaration, before, i)));
+        return after.Items.Select(item =>
+        {
+            if (IsFixed(declaration, after, item))
+                return item;
+            var next = item.Order == insertAt ? after.Items.First(i => i.Id == id) : movable.Dequeue();
+            return next with { Order = item.Order };
+        }).ToArray();
+    }
+
+    private static Personalization Set(Personalization preferences, string id, ComponentPreference request)
+    {
+        var components = preferences.Components;
+        var updated = request == new ComponentPreference() ? components.Remove(id) : components.SetItem(id, request);
+        return updated == components ? preferences : new Personalization(preferences.SourceJson, updated, preferences.Diagnostics);
+    }
+}

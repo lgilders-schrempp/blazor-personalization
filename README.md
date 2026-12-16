@@ -1,8 +1,8 @@
 # SIVAS Web personalization
 
-**MVP 01 · Declarative form layout** — The running EXP-003 application previews supplied JSON layouts after the user settles business edits. See the [MVP design](docs/research/mvp-design.md), [Web requirements](docs/research/sivas-web-requirements.md) and [EXP-003 verification plan](docs/research/verification-plan.md).
+**MVP 01 · Live form layout** — EXP-003 lets users resize, reorder and move existing fields, then export or reapply JSON v1. See the [design](docs/research/mvp-design.md), [Web requirements](docs/research/sivas-web-requirements.md) and [verification plan](docs/research/verification-plan.md).
 
-**Next Layer 2 milestone** — The [live configurator plan](docs/research/live-configurator-plan.md) covers a reusable panel, JSON export, interactive resizing, reordering and movement between groups. The [acceptance criteria](docs/research/live-configurator-acceptance.md) describe the planned behavior.
+[Live configurator results](docs/research/experiments/EXP-003-live-configurator.md) · [Acceptance criteria](docs/research/live-configurator-acceptance.md) · [Implementation plan](docs/research/live-configurator-plan.md)
 
 [Project state](docs/research/project-state.md) · [Open questions](docs/research/open-questions.md) · [Native SIVAS requirements](docs/reference/sivas-personalization-requirements.md)
 
@@ -19,7 +19,7 @@ The runner loads the [seven datasets](experiments/EXP-003/Datasets/) from its ou
 
 ## Run EXP-003
 
-**No dirty state during personalization.** The [current experiment](docs/research/experiments/EXP-003-personalization-mode.md) uses stock Blazor numeric input. The [mid-edit implementation](docs/research/experiments/EXP-003-blazor.md#research-baseline) and its original checks remain available at `b2c3c65`.
+**No dirty state during personalization.** The [experiment](docs/research/experiments/EXP-003-live-configurator.md) uses stock Blazor numeric input. The [mid-edit implementation](docs/research/experiments/EXP-003-blazor.md#research-baseline) and its original checks remain available at `b2c3c65`.
 
 The [experiment host](experiments/EXP-003/) uses Interactive Server with prerendering disabled. It references Radzen.Blazor 13.6.1. The [Blazor library](src/Sivas.Personalization.Blazor/) has no vendor dependency. With the .NET 10 SDK and the experiment dependencies already in the local NuGet cache, run from the repository root. The first command prepares a fresh checkout from that cache.
 
@@ -31,8 +31,9 @@ dotnet run --project experiments/EXP-003 --configuration Release --no-restore --
 Open [the layout playground](http://127.0.0.1:5187). Select **Use Radzen for carrier** to compare the composed control.
 
 1. Edit a value and request **Personalize**, a dataset, **Reset layout** or Alt+1 through Alt+7. Pending edits require **Save order**, **Discard changes** or **Keep editing**. Invalid or failed saves leave the form editable.
-2. In preview, try different datasets or reset to application defaults. Business inputs and submission are disabled. **Save layout** accepts the preview in memory. **Cancel** restores the entry preferences under current rules.
-3. Use **Experiment controls** to simulate a failed or paused order save, permission changes and external layouts. A waiting layout applies after the order is settled and preview ends. Reloading starts a fresh experiment.
+2. In preview, click a field or use Tab and Enter. Change a property in the panel, drag the right edge to resize or drag the left grip to reorder or move between groups. Drop on a group heading for automatic placement. Alt + Left or Right resizes by one point. Alt + Up or Down reorders. Escape abandons a drag.
+3. **Download** saves the generated JSON. To reapply it, paste it into **Import JSON** and choose **Load JSON**. **Reset layout** previews application defaults. **Save layout** accepts the preview in memory. **Cancel** restores the entry preferences under current rules.
+4. Use **Experiment controls** to simulate a failed or paused order save, permission changes and external layouts. A waiting layout applies after the order is settled and preview ends. Reloading starts a fresh experiment.
 
 The [browser checks](checks/EXP-003/browser.cjs) use Node.js and an existing Playwright installation. In a second terminal, run `node checks/EXP-003/browser.cjs`. Set `PLAYWRIGHT_MODULE` to an existing Playwright module directory if it is outside Node's search path. Set `CHROME_PATH` to an existing Chrome executable to use it instead of Playwright's browser. The runner defaults to the loopback address above. Pass a scenario name such as `GuardedEntry` to run a single editor case on both paths.
 
@@ -40,7 +41,7 @@ The [mode checks](checks/EXP-003/mode.cjs) and [audit checks](checks/EXP-003/aud
 
 To check the [declaration order cache](docs/research/experiments/EXP-003-blazor.md#declaration-order-cache), run `node checks/EXP-003/browser.cjs DeclarationOrderCache StructuralOrderChanges PendingOrderRead`. The checks count order reads during edits and structural changes, and exercise delayed replies.
 
-See the [current evidence and limits](docs/research/experiments/EXP-003-personalization-mode.md) and [comparison baselines](docs/research/verification-plan.md#implementation-overhead).
+For a mixed session run `node checks/EXP-003/browser.cjs MixedSession LateDrop`. See the [live editing results](docs/research/experiments/EXP-003-live-configurator.md), [clean-entry baseline](docs/research/experiments/EXP-003-personalization-mode.md) and [comparison baselines](docs/research/verification-plan.md#implementation-overhead).
 
 ## Historical demo
 

@@ -1,0 +1,33 @@
+<section data-configurator-fixture="@Name">
+    <h3>@Name preview</h3>
+    <button type="button" data-exit-fixture disabled="@(!_session.IsPreviewing)"
+            @onclick="() => _session.FinishPreview(false)">Exit @Name preview</button>
+    <output data-fixture-resolutions>@_resolutions</output>
+
+    <SivasConfigurator Session="_session">
+        @* This fixture has no business edits. Its fields stay locked while mounted. *@
+        <fieldset disabled inert>
+            <SivasScreen LayoutSession="_session" OnResolved="Published">
+                <SivasSection Id="shared-section">
+                    <SivasGroup Id="shared-first-group" Title="First group">
+                        <SivasLayoutItem Id="shared-first"><input aria-label="First field" /></SivasLayoutItem>
+                    </SivasGroup>
+                    <SivasGroup Id="shared-second-group" Title="Second group">
+                        <SivasLayoutItem Id="shared-second"><input aria-label="Second field" /></SivasLayoutItem>
+                    </SivasGroup>
+                </SivasSection>
+            </SivasScreen>
+        </fieldset>
+    </SivasConfigurator>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public string Name { get; set; } = "";
+
+    private readonly PersonalizationSession _session = new(Personalization.Empty, () => Task.FromResult(true));
+    private int _resolutions;
+
+    protected override Task OnInitializedAsync() => _session.TryPreviewAsync(_session.Accepted);
+
+    private void Published(ResolutionResult _) => _resolutions++;
+}

@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.AspNetCore.Components.Web;
@@ -18,17 +19,21 @@ public partial class Home : IAsyncDisposable
     private bool _ready, _focusPreview;
     private IJSObjectReference? _guard;
     private PersonalizationSession _layouts = default!;
-    private readonly Dictionary<string, string> _names = [];
+    // Importing the same bytes must not relabel an accepted preset or retain old uploads.
+    private readonly ConditionalWeakTable<Personalization, string> _names = new();
     private Order _saved = new();
     private Personalization? _requested;
     private bool _saving, _checking, _busy, _failSave, _pauseSave, _unlock, _nextRecord, _disposed;
     private TaskCompletionSource? _pendingSave;
+    private string? _generated;
+    private string _import = "";
     private string _status = "Ready to edit";
     private bool Locked => _layouts.IsPreviewing || _saving;
     private bool Busy => !_ready || _checking || _busy || _layouts.IsChecking || _saving;
     private string Mode => _saving ? "Saving" : _layouts.IsPreviewing ? "Preview" :
         _requested != null || _nextRecord ? "Unsaved changes" : "Editing";
-    private string Name(Personalization layout) => _names[layout.SourceJson ?? ""];
+    private string Name(Personalization layout) =>
+        _names.TryGetValue(layout, out var name) ? name : "Custom";
     private IReadOnlyList<LayoutDiagnostic> _issues = [];
     private int _published, _orderCalls, _accountCalls, _quantityChanges, _carrierChanges;
     private int _vendorChanges, _numberMounts;
@@ -45,7 +50,7 @@ public partial class Home : IAsyncDisposable
     private int _submitted, _blocked, _record = 1;
     private bool _vendor, _removed, _hideCarrier, _denyCarrier;
     private string _rule = "";
-    private bool _reverse, _compact, _hidden, _hideCustomer, _revoked, _readOnly, _deny, _defaultShipping;
+    private bool _extra, _denyExtra, _reverse, _compact, _hidden, _hideCustomer, _revoked, _readOnly, _deny, _defaultShipping;
     private string RecordName => $"SO-{2047 + _record}";
     private LayoutOptions ShippingRules => new(MaxWidthPercent: 50, CanReceive: !_deny,
         CanResize: _rule is not ("no-resize" or "veto-45"));
@@ -54,6 +59,7 @@ public partial class Home : IAsyncDisposable
     {
         "shipping" => new(50, 25, CanMove: true),
         "veto-45" or "allow-45" => new(45, 25, CanMove: true),
+        "fractional" => new(45, 25.5m, 60.25m, CanMove: true),
         "automatic" => new(CanMove: true),
         "guarantee" => new(MinWidthPercent: 25, MaxWidthPercent: 45, CanMove: true),
         _ => new(75, _rule == "disjoint" ? 60 : 25, _compact ? 75 : 100, CanMove: true,
@@ -64,10 +70,12 @@ public partial class Home : IAsyncDisposable
 
     protected override void OnInitialized()
     {
+        Shortcut = new EventCallback<KeyboardEventArgs>(new ShortcutListener(this),
+            (Func<KeyboardEventArgs, Task>)(args => Select(Library.Names[args.Key[0] - '1'])));
         _context = new EditContext(_order);
         _saved = _order with { };
         foreach (var name in Library.Names)
-            _names[Library[name].SourceJson ?? ""] = name;
+            _names.Add(Library[name], name);
         _layouts = new PersonalizationSession(Library["Default"], TryLockCleanAsync);
     }
 
@@ -144,14 +152,16 @@ public partial class Home : IAsyncDisposable
 
     private Task Select(string name) => RequestLayoutAsync(Library[name]);
     private Task Reset() => Select("Default");
-    private Task Reapply() => RequestLayoutAsync(PersonalizationJson.Read(_layouts.Current.SourceJson));
+    private Task Reapply() => RequestLayoutAsync(_layouts.Current);
 
     private Task Example(string name, string json)
     {
         var layout = PersonalizationJson.Read(json);
-        _names[layout.SourceJson ?? ""] = name;
+        _names.Add(layout, name);
         return RequestLayoutAsync(layout);
     }
+
+    private Task ImportAsync() => Example("Imported", _import);
 
     private Task Unreadable() => Example("Malformed", "{");
     private Task Unsupported() => Example("Unsupported", """{"version":2,"components":{}}""");
@@ -165,9 +175,16 @@ public partial class Home : IAsyncDisposable
         {"version":1,"components":{"quantity":{"container":"shipping","order":1}}}
         """);
 
-    private Task Shortcut(KeyboardEventArgs args) =>
-        args.AltKey && !args.Repeat && args.Key.Length == 1 && args.Key[0] is >= '1' and <= '7'
-            ? Select(Library.Names[args.Key[0] - '1']) : Task.CompletedTask;
+    // A normal key must not start a screen registration pass just before a button click.
+    private sealed class ShortcutListener(Home page) : IHandleEvent
+    {
+        public Task HandleEventAsync(EventCallbackWorkItem callback, object? argument) =>
+            argument is KeyboardEventArgs { AltKey: true, Repeat: false, Key.Length: 1 } key &&
+                key.Key[0] is >= '1' and <= '7'
+                ? ((IHandleEvent)page).HandleEventAsync(callback, argument) : Task.CompletedTask;
+    }
+
+    private EventCallback<KeyboardEventArgs> Shortcut { get; set; }
 
     private async Task RequestLayoutAsync(Personalization layout)
     {
@@ -344,6 +361,7 @@ public partial class Home : IAsyncDisposable
     private void Published(ResolutionResult result)
     {
         _published++;
+        _generated = _screen?.ExportJson();
         _issues = result.Diagnostics;
     }
 

@@ -4,7 +4,7 @@
 
 Test [FEAT-001](acceptance-criteria.md) through the [complete stack](scope-and-architecture.md) on the existing order form. The [original proposal](proposals/EXP-003-sivas-field-layout.md) and [earlier implementation](experiments/EXP-003-blazor.md#research-baseline) document the mid-edit relocation experiment.
 
-The [live configurator plan](live-configurator-plan.md) reuses the order form and datasets. Its [acceptance criteria](live-configurator-acceptance.md) extend the baseline below.
+The [live configurator plan](live-configurator-plan.md) reuses the order form and datasets. Its [acceptance criteria](live-configurator-acceptance.md) extend the baseline below. See the [separate stage results](experiments/EXP-003-live-configurator.md).
 
 ## Implementation sequence
 

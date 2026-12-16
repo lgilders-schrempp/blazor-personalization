@@ -1,8 +1,8 @@
 # Live configurator acceptance criteria
 
-**FEAT-002 through FEAT-007 · Agreed behavior · Planned checks**
+**FEAT-002 through FEAT-007 · Agreed behavior · [EXP-003 results](experiments/EXP-003-live-configurator.md)**
 
-A user can personalize the running order form, inspect the result, and reproduce it from JSON. These checks extend the [FEAT-001 baseline](acceptance-criteria.md). The [implementation plan](live-configurator-plan.md) gives the build order. The existing dataset results cover the baseline only.
+A user can personalize the running order form, inspect the result, and reproduce it from JSON. These checks extend the [FEAT-001 baseline](acceptance-criteria.md). The [implementation plan](live-configurator-plan.md) gives the build order. The experiment records evidence for both editor paths by stage.
 
 Run the shared workflow with native Blazor editors and again with the composed Radzen Carrier. Exercise the actual Carrier as well as Quantity. Start each independent case with a clean record and known preferences unless stated otherwise. Compare business values, callbacks and submit counts before and after each interaction. Use the same declarations for export and replay.
 

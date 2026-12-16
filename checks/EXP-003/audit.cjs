@@ -128,7 +128,55 @@ async function EditableHostGuard({ page, click, read }) {
     }
 }
 
+async function IndependentConfigurators({ page, click }) {
+    await click('mount-configurators');
+    const left = page.locator('[data-configurator-fixture=Left]');
+    const right = page.locator('[data-configurator-fixture=Right]');
+    const button = (screen, id) => screen.locator('button[data-select-item="' + id + '"]');
+    const pressed = screen => screen.locator('button[data-select-item][aria-pressed=true]');
+    const highlighted = screen => screen.locator('.sivas-group.is-selected-group');
+    const fields = ['shared-first', 'shared-second'];
+
+    async function selected(screen, id) {
+        await screen.locator('button[data-select-item="' + id + '"][aria-pressed=true]').waitFor();
+        await screen.locator('.is-selected-group[data-group="' + id + '-group"]').waitFor();
+        assert.equal(await pressed(screen).count(), 1);
+        assert.equal(await highlighted(screen).count(), 1);
+    }
+
+    for (const screen of [left, right]) {
+        await button(screen, fields[1]).waitFor();
+        assert.deepEqual(await screen.locator('button[data-select-item]').evaluateAll(nodes =>
+            nodes.map(node => node.dataset.selectItem)), fields);
+        assert.equal(await pressed(screen).count(), 0);
+        assert.equal(await highlighted(screen).count(), 0);
+        assert.ok(await screen.locator('fieldset').evaluate(fieldset => fieldset.disabled && fieldset.inert));
+    }
+
+    await button(left, fields[0]).click();
+    await selected(left, fields[0]);
+    assert.equal(await pressed(right).count(), 0);
+    assert.equal(await highlighted(right).count(), 0);
+
+    // Both screens can select the same ID independently, then select different IDs.
+    await button(right, fields[0]).click();
+    await selected(right, fields[0]);
+    await selected(left, fields[0]);
+    await button(right, fields[1]).click();
+    await selected(right, fields[1]);
+    await selected(left, fields[0]);
+
+    await left.locator('[data-exit-fixture]').click();
+    await left.locator('button[data-select-item]').first().waitFor({ state: 'detached' });
+    await highlighted(left).waitFor({ state: 'detached' });
+    await selected(right, fields[1]);
+    await button(right, fields[0]).click();
+    await selected(right, fields[0]);
+    assert.equal(await left.locator('button[data-select-item]').count(), 0);
+    assert.deepEqual(await page.locator('[data-fixture-resolutions]').allInnerTexts(), ['1', '1']);
+}
+
 module.exports = {
     editorChecks: [RapidRegrant],
-    registrationChecks: [RetainedSection, NestedDeclarations, StableSiblingOrder, OrderedCallbacks, EmptyDocumentTransition, EditableHostGuard]
+    registrationChecks: [RetainedSection, NestedDeclarations, StableSiblingOrder, OrderedCallbacks, EmptyDocumentTransition, EditableHostGuard, IndependentConfigurators]
 };

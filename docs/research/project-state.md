@@ -1,18 +1,16 @@
 # Project state
 
-**16 December 2026 · Research · MVP 01 · Layer 2 live configurator planned**
+**16 December 2026 · Research · MVP 01 · Layer 2 live configurator implemented**
 
 ## Current decision
 
 Extend the SIVAS Web Blazor framework so a user can edit a running form’s layout through a reusable panel and direct manipulation. Keep the [clean-record workflow](sivas-web-requirements.md#personalization-mode), existing field declarations and JSON v1. The application supplies business rules and access decisions. Layer 2 supplies the configuration UI.
 
-[WEB-014 through WEB-050](sivas-web-requirements.md#live-configurator) and [FEAT-002 through FEAT-007](live-configurator-acceptance.md) are agreed. The running [EXP-003 baseline](experiments/EXP-003-personalization-mode.md) verifies dataset-driven preview. Interactive editing is planned.
+[WEB-014 through WEB-050](sivas-web-requirements.md#live-configurator) and [FEAT-002 through FEAT-007](live-configurator-acceptance.md) extend the [dataset preview baseline](experiments/EXP-003-personalization-mode.md). The [six-stage implementation](live-configurator-plan.md) adds interactive edits, authorized JSON export and explicit reapplication. See [stage results](experiments/EXP-003-live-configurator.md) and [Q-015 through Q-017](open-questions.md#live-configurator).
 
 ## Next step
 
-Start with [Stage 1A](live-configurator-plan.md#1a-prove-selection-over-the-locked-form). Select Quantity and Carrier over the locked order form using the existing preview controls. Verify that selection leaves the business record, preferences and resolution counts unchanged. Then extract the toolbar and verify isolation across screen and record changes. Follow the [build sequence](live-configurator-plan.md#build-sequence) and [checks for each stage](live-configurator-plan.md#verification-by-stage). Track [Q-015 through Q-017](open-questions.md#live-configurator) alongside the existing host and external-update questions.
-
-The [plain and personalized comparison commits](verification-plan.md#implementation-overhead) are available. Evaluate implementation overhead after the live configurator passes its functional checks, then expand Layer 3. Continue to assess maintainability and separation of responsibilities. Performance evaluation follows functional feasibility.
+Review [implementation overhead](verification-plan.md#implementation-overhead) against the plain and dataset-driven forms. Separate reusable framework code, component integration, recurring page changes and experiment controls. Assess maintainability before expanding Layer 3. Performance evaluation follows functional feasibility.
 
 ## Planning cycle
 

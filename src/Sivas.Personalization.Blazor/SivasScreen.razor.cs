@@ -11,6 +11,7 @@ public partial class SivasScreen : IAsyncDisposable
 {
     [Parameter] public PreferencesDocument? Preferences { get; set; }
     [Parameter] public PersonalizationSession? LayoutSession { get; set; }
+    [CascadingParameter] internal ConfiguratorState? Configurator { get; set; }
     [CascadingParameter] private EditContext? Form { get; set; }
     [Parameter] public object? EditSession { get; set; }
     [Parameter] public EventCallback<ResolutionResult> OnResolved { get; set; }
@@ -20,7 +21,30 @@ public partial class SivasScreen : IAsyncDisposable
     // have different diagnostics. A repeated read of either should still be a no-op.
     public bool Displays(PreferencesDocument preferences) =>
         _applied != null && (_applied == preferences ||
-            _applied.SourceJson == preferences.SourceJson && _applied.Diagnostics.SequenceEqual(preferences.Diagnostics));
+            _applied.SourceJson == preferences.SourceJson && _applied.Diagnostics.SequenceEqual(preferences.Diagnostics) &&
+            _applied.Components.SequenceEqual(preferences.Components));
+
+    internal bool ReadyForInput => !_disposed && _presentedRevision == _registry.Revision &&
+        LayoutSession != null && Displays(LayoutSession.Current);
+
+    // Export only the last published pair. A pending session change has no matching layout yet.
+    public string? ExportJson() => _disposed || _declaration == null || _applied == null
+        ? null : PersonalizationJson.Write(_declaration, _applied);
+
+    internal FieldOptions? Inspect(string id) =>
+        LayoutEditor.Inspect(_declaration!, _applied!, id, _result);
+
+    // Reuse the normal publication path. Candidate resolutions never trigger callbacks.
+    internal async Task<string?> ApplyAsync(string id, LayoutEdit edit)
+    {
+        var outcome = LayoutEditor.Apply(_declaration!, _applied!, id, edit, _result);
+        if (outcome.Error != null || Displays(outcome.Preferences))
+            return outcome.Error;
+        if (LayoutSession?.IsPreviewing != true || !await LayoutSession.TryPreviewAsync(outcome.Preferences))
+            return "The layout is no longer being edited.";
+        _registry.Invalidate();
+        return null;
+    }
 
     public int DeclarationCount { get; private set; }
     public int ResolutionCount { get; private set; }
@@ -91,6 +115,7 @@ public partial class SivasScreen : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         _disposed = true;
+        Configurator?.Detach(this);
         _presentation?.TrySetResult();
         _notifications.Clear();
         try
@@ -131,6 +156,7 @@ public partial class SivasScreen : IAsyncDisposable
             return;
         var revision = _registry.Revision;
         var entries = _registry.Close();
+        Configurator?.Prune(this, _registry.Sections);
         // The registry lists keep their positions until membership changes. Cache the
         // permutation only, sharing an in-flight read across ordinary parameter updates.
         if (_order == null || _orderRevision != _registry.OrderRevision)
@@ -190,6 +216,7 @@ public partial class SivasScreen : IAsyncDisposable
 
         // Queue all outlet updates before allowing the host to send its browser unlock.
         _presentedRevision = revision;
+        Configurator?.Present(this, result);
         _presentation?.TrySetResult();
         _presentation = null;
 

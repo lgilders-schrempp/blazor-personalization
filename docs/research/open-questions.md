@@ -30,13 +30,13 @@ The [mode rules](sivas-web-requirements.md#personalization-mode) apply to the cu
 
 ## Live configurator
 
-These are implementation questions for the next experiment. The [functional requirements](sivas-web-requirements.md#live-configurator) are agreed.
+The [experiment](experiments/EXP-003-live-configurator.md) resolved these questions for the tested form. See the [functional requirements](sivas-web-requirements.md#live-configurator).
 
-| ID | Question | Proposed check |
+| ID | Question | Evidence |
 |---|---|---|
-| Q-015 | Can the configurator remain selectable while the business region stays inert? | In [stage 1](live-configurator-plan.md#1-reusable-mode-and-selection), try a sibling overlay. Verify alignment after wrapping, scrolling and remounts. Attempt keyboard selection and scripted business input while locked. |
-| Q-016 | Can repeated moves and resets be expressed as sparse requests without disturbing earlier edits? | In [stage 2](live-configurator-plan.md#2-property-panel-and-edit-operations), reorder twice with an existing slot request, then move between groups and reset a property. Check exact orders, hidden slots, fixed residents and unchanged unrelated requests after replay. |
-| Q-017 | How should editing retain unavailable preferences while keeping exported JSON safe to share? | In [stage 3](live-configurator-plan.md#3-generate-export-and-reapply-preferences), remove or revoke a field, edit another and export. Verify that the export exposes no unauthorized ID, the original stays intact and the session can restore a still-valid request when eligibility returns. Keep decisions on merging stored documents for the persistence phase. |
+| Q-015 | Can the configurator remain selectable while the business region stays inert? | Yes for the tested form. The [sibling overlay](experiments/EXP-003-live-configurator.md#stage-1--mode-and-selection) retained alignment, keyboard access and isolation through wrapping, scrolling and editor replacement. |
+| Q-016 | Can repeated moves and resets be expressed as sparse requests without disturbing earlier edits? | [Panel and replay checks](experiments/EXP-003-live-configurator.md#stage-2--shared-edits-and-panel) verified repeated insertion, fixed and hidden slots, independent resets and necessary reservations. |
+| Q-017 | How should editing retain unavailable preferences while keeping exported JSON safe to share? | [Stage 3](experiments/EXP-003-live-configurator.md#stage-3--generated-preferences) verified authorized projection and regrant. Keep complete requests in the session. Durable merging is deferred. |
 
 ## Preference compatibility
 

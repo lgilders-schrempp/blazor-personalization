@@ -39,7 +39,7 @@ A screen author declares each field once. In personalization mode the user can p
 
 ## Live configurator
 
-**Agreed scope for the next Layer 2 iteration.** After settling business edits, a user can change the width, position and group of an existing field directly on the form or through one panel. The running [FEAT-001 experiment](experiments/EXP-003-personalization-mode.md) currently previews supplied datasets. The requirements below describe the next increment.
+**Layer 2 · [EXP-003 results](experiments/EXP-003-live-configurator.md)** — After settling business edits, a user can change the width, position and group of an existing field directly on the form or through one panel. This extends the [dataset preview baseline](experiments/EXP-003-personalization-mode.md).
 
 [Acceptance criteria](live-configurator-acceptance.md) · [Implementation plan](live-configurator-plan.md) · [Personalization mode](#personalization-mode)
 

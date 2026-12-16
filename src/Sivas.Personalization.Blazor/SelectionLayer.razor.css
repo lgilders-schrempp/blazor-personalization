@@ -1,0 +1,109 @@
+.selection-layer {
+    position: absolute;
+    inset: 0;
+    /* Old target rectangles must not widen the page while waiting for the resize frame. */
+    overflow: clip;
+    overflow-clip-margin: 6px;
+    pointer-events: none;
+    z-index: 1;
+}
+
+.target {
+    position: absolute;
+    visibility: hidden;
+    pointer-events: auto;
+}
+
+.select-field {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    padding: 0;
+    background: transparent;
+    border: 2px dashed transparent;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+.select-field:hover, .select-field:focus-visible {
+    border-color: #178377;
+    background: #e5f5f138;
+}
+
+.select-field[aria-pressed="true"] {
+    border: 2px solid #006d62;
+    background: #20a18e10;
+}
+
+.resize-handle {
+    position: absolute;
+    top: 72%;
+    right: -4px;
+    transform: translateY(-50%);
+    width: 14px;
+    height: 26px;
+    padding: 0;
+    border: 2px solid white;
+    background: #006d62;
+    border-radius: 6px;
+    cursor: ew-resize;
+    touch-action: none;
+    box-shadow: 0 1px 3px #16283f45;
+}
+
+.resize-handle::before {
+    content: "";
+    display: inline-block;
+    height: 14px;
+    width: 2px;
+    border-inline: 1px solid white;
+    vertical-align: middle;
+}
+
+.resize-handle:hover, .resize-handle:focus { background: #004d45; }
+[data-feedback] {
+    position: absolute;
+    z-index: 3;
+    background: #102135;
+    color: #fff;
+    font: 600 .9rem/1.4 system-ui, sans-serif;
+    border-radius: 5px;
+    padding: 4px 8px;
+    white-space: nowrap;
+    pointer-events: none;
+}
+
+.move-handle {
+    position: absolute;
+    top: 28%;
+    left: -9px;
+    transform: translateY(-50%);
+    width: 14px;
+    height: 24px;
+    padding: 0;
+    border-radius: 6px;
+    border: 1px solid #a1c9c4;
+    cursor: grab;
+    background: white;
+    touch-action: none;
+}
+
+.move-handle::before {
+    content: "";
+    position: absolute;
+    inset: 3px 0;
+    background: radial-gradient(circle, #006d62 1.4px, transparent 1.6px) center / 6px 6px;
+}
+
+.move-handle:hover, .move-handle:focus { background: #e5f5f1; }
+.move-handle:active { cursor: grabbing; }
+[data-insertion] {
+    pointer-events: none;
+    position: absolute;
+    z-index: 2;
+    width: 4px;
+    transform: translateX(-50%);
+    border-radius: 2px;
+    background: #006d62;
+    box-shadow: 0 0 0 2px white;
+}

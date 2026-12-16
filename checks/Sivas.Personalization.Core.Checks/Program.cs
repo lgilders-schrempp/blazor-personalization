@@ -7,6 +7,7 @@ JsonChecks.Register(checks);
 MovementChecks.Register(checks);
 OrderingChecks.Register(checks);
 DatasetChecks.Register(checks);
+EditChecks.Register(checks);
 
 int failed = 0;
 foreach (var check in checks)

@@ -146,6 +146,7 @@ public static class PersonalizationJson
     {
         var requests = ImmutableSortedDictionary.Create<string, ComponentPreference>(StringComparer.Ordinal);
         var defaultSlots = new List<string>();
+        var diagnostics = ImmutableArray.CreateBuilder<LayoutDiagnostic>();
         foreach (var section in declaration.Children[null])
         foreach (var group in declaration.Children[section.Key])
         {
@@ -156,11 +157,16 @@ public static class PersonalizationJson
                 if (item.Id is not { } id || !preferences.Components.TryGetValue(id, out var request))
                     continue;
 
-                var deviation = request with
-                {
-                    WidthPercent = request.WidthPercent == item.Layout?.WidthPercent ? null : request.WidthPercent,
-                    Container = request.Container == group.Id ? null : request.Container
-                };
+                // Use the resolver's placement before collision handling. A denied move discards
+                // its slot. Two permitted but competing requests still need their reservations.
+                diagnostics.Clear();
+                var placement = LayoutResolver.ResolveItem(declaration, group, item, position, request, diagnostics);
+                var source = placement.Source;
+                var deviation = new ComponentPreference(
+                    request.WidthPercent is { } width && width != item.Layout?.WidthPercent && source.CanResize &&
+                        width >= source.Minimum && width <= source.Maximum ? width : null,
+                    placement.Incoming ? request.Container : null,
+                    placement.CanReorder ? placement.RequestedOrder : null);
                 if (deviation == new ComponentPreference())
                     continue;
 

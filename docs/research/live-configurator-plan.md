@@ -1,8 +1,8 @@
 # Layer 2 implementation plan · Live configurator
 
-**Research · Proposed implementation · No configurator code or test results yet**
+**Research · Six stages implemented · [Stage results and limits](experiments/EXP-003-live-configurator.md)**
 
-The [agreed requirements](sivas-web-requirements.md#live-configurator) cover the three properties supported by [v1](proposals/personalization-v1.md). Build the panel and prove that its edits survive export before adding gestures. The [acceptance criteria](live-configurator-acceptance.md) define the outcomes. The component split, APIs and checks below are proposals.
+The [agreed requirements](sivas-web-requirements.md#live-configurator) cover the three properties supported by [v1](proposals/personalization-v1.md). Build the panel and prove that its edits survive export before adding gestures. The [acceptance criteria](live-configurator-acceptance.md) define the outcomes. The following sequence preserves the plan committed at `365d947`. The results record the implementation and checks.
 
 Extend the [EXP-003 order form](../../experiments/EXP-003/Components/Pages/Home.razor) in place. Keep its seven datasets as reproducible starting conditions. Use [the existing native and Radzen paths](verification-plan.md#implementation-sequence) and the [paired commits](verification-plan.md#implementation-overhead) for comparison. Record each stage’s evidence before proceeding.
 

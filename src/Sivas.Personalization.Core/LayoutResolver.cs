@@ -13,28 +13,32 @@ public static class LayoutResolver
         foreach (var section in declaration.Children[null])
         {
             var groups = declaration.Children[section.Key];
-            var members = groups.ToDictionary(group => group.Key, _ => new List<Placement>(), StringComparer.Ordinal);
-
-            // Compute every move against the same snapshot before assigning any positions.
-            foreach (var group in groups)
-            {
-                int position = 0;
-                foreach (var item in declaration.Children[group.Key])
-                {
-                    var request = item.Id == null ? null : preferences.Components.GetValueOrDefault(item.Id);
-                    var placement = ResolveItem(declaration, group, item, ++position, request, diagnostics);
-                    members[placement.GroupKey].Add(placement);
-                }
-            }
+            var members = PlaceSection(declaration, preferences, section.Key, diagnostics)
+                .ToLookup(member => member.GroupKey, StringComparer.Ordinal);
 
             sections.Add(new ResolvedSection(section.Key, section.Id, [.. groups.Select(group =>
-                new ResolvedGroup(group.Key, group.Id, OrderItems(members[group.Key], section.Key, diagnostics)))]));
+                new ResolvedGroup(group.Key, group.Id, OrderItems([.. members[group.Key]], section.Key, diagnostics)))]));
         }
 
         return new ResolutionResult(new ResolvedLayout(sections.ToImmutable()), diagnostics.ToImmutable());
     }
 
-    private sealed record Placement(string GroupKey, LayoutNode Item, int OriginalOrder, bool Incoming,
+    // Traverse all authorized siblings before assigning slots, including temporarily hidden fields.
+    internal static IEnumerable<Placement> PlaceSection(LayoutDeclaration declaration, Personalization preferences,
+        string sectionKey, ImmutableArray<LayoutDiagnostic>.Builder diagnostics)
+    {
+        foreach (var group in declaration.Children[sectionKey])
+        {
+            int position = 0;
+            foreach (var item in declaration.Children[group.Key])
+            {
+                var request = item.Id == null ? null : preferences.Components.GetValueOrDefault(item.Id);
+                yield return ResolveItem(declaration, group, item, ++position, request, diagnostics);
+            }
+        }
+    }
+
+    internal sealed record Placement(string GroupKey, LayoutNode Item, int OriginalOrder, bool Incoming,
         decimal? Width, bool IsVisible, bool CanReorder, int? RequestedOrder, LayoutRules Source)
     {
         // A move with automatic width is accepted only when the entire source range fits.
@@ -45,7 +49,7 @@ public static class LayoutResolver
         };
     }
 
-    private static Placement ResolveItem(LayoutDeclaration declaration, LayoutNode group, LayoutNode item,
+    internal static Placement ResolveItem(LayoutDeclaration declaration, LayoutNode group, LayoutNode item,
         int position, ComponentPreference? request, ImmutableArray<LayoutDiagnostic>.Builder diagnostics)
     {
         var source = declaration.Rules[item.Key];
@@ -122,7 +126,7 @@ public static class LayoutResolver
             source.CanReorder && destination.CanReorder, request.Order, source);
     }
 
-    private static ImmutableArray<ResolvedItem> OrderItems(List<Placement> members, string sectionKey,
+    internal static ImmutableArray<ResolvedItem> OrderItems(List<Placement> members, string sectionKey,
         ImmutableArray<LayoutDiagnostic>.Builder diagnostics)
     {
         var slots = new Placement?[members.Count];

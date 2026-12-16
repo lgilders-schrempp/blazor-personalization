@@ -2,7 +2,7 @@
 
 **16 December 2026 · [Core verified](experiments/EXP-003-core.md) · [Earlier Blazor implementation preserved](experiments/EXP-003-blazor.md#research-baseline) · [Personalization mode results](experiments/EXP-003-personalization-mode.md)**
 
-**Baseline complete.** The [Layer 2 simplification plan](#layer-2-simplification-plan) has been exercised in EXP-003. The [paired commits](verification-plan.md#implementation-overhead) preserve the comparison. Continue with the [Layer 2 live configurator plan](live-configurator-plan.md).
+**Baseline complete.** The [Layer 2 simplification plan](#layer-2-simplification-plan) has been exercised in EXP-003. The [paired commits](verification-plan.md#implementation-overhead) preserve the comparison. The [live configurator results](experiments/EXP-003-live-configurator.md) cover the subsequent [Layer 2 plan](live-configurator-plan.md).
 
 [Design specification](mvp-design.md) · [Requirements](sivas-web-requirements.md) · [Acceptance criteria](acceptance-criteria.md) · [Verification and comparison](verification-plan.md)
 

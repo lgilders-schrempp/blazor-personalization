@@ -36,6 +36,13 @@
     <InvalidNesting />
     <h2>Editable form ownership</h2>
     <EditableHost />
+    <button type="button" id="mount-configurators" disabled="@_mountConfigurators"
+            @onclick="() => _mountConfigurators = true">Mount independent configurators</button>
+    @if (_mountConfigurators)
+    {
+        <IndependentConfigurator Name="Left" />
+        <IndependentConfigurator Name="Right" />
+    }
 </main>
 
 @code {
@@ -44,7 +51,7 @@
         """);
     private SivasScreen? _screen;
     private Personalization _preferences = Personalization.Empty;
-    private bool _insert, _reversed;
+    private bool _insert, _reversed, _mountConfigurators;
     private int _iteration, _count;
     private string _diagnostics = "";
 

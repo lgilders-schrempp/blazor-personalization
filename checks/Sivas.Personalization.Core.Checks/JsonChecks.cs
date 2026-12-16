@@ -5,7 +5,10 @@ internal static class JsonChecks
     public static void Register(List<Action> checks) => checks.AddRange([
         RoundTrip, ExportOnlyDeviations, UnreadableAndUnsupported, PartialRecovery,
         UnknownProperties, UnavailableIds, DuplicateProperties, ExplicitSlotSurvivesExport, ExactNumbers,
-        WidthPrecisionLimit, DocumentDepthLimit, OrderIntegerLimit
+        WidthPrecisionLimit, DocumentDepthLimit, OrderIntegerLimit,
+        EditedLayoutReplaysWithExactValues, EditedExportKeepsNecessarySlotAndAutomaticWidth,
+        ReversingRepeatedEditsRestoresEmptyExport, EditedExportOmitsUnauthorizedFieldWithoutLosingRequest,
+        EditedExportOmitsUnauthorizedGroupAndItsSlot
     ]);
 
     private static LayoutDeclaration Screen(bool available = true) => new([
@@ -211,6 +214,170 @@ internal static class JsonChecks
         var recovered = LayoutResolver.Resolve(Screen(), overflow);
         Check.Equal(Check.Snapshot(result.Layout), Check.Snapshot(recovered.Layout));
         Check.Equal(40m, recovered.Layout.Sections.Single().Groups[0].Items[0].WidthPercent);
+    }
+
+    private static LayoutDeclaration EditingScreen(bool shippingAvailable = true) => new([
+        new("main", LayoutKind.Section),
+        new("one", LayoutKind.Group, "main", "address"),
+        new("A", LayoutKind.Item, "one", "A", new(75, CanMove: true)),
+        new("B", LayoutKind.Item, "one", "B", new(30), IsVisible: false),
+        new("C", LayoutKind.Item, "one", "C", new(MinWidthPercent: 20)),
+        new("D", LayoutKind.Item, "one", "D", new(45)),
+        new("two", LayoutKind.Group, "main", "shipping", new(MaxWidthPercent: 50),
+            IsAuthorized: shippingAvailable),
+        new("X", LayoutKind.Item, "two", "X", new(40))
+    ]);
+
+    private static EditOutcome Edit(LayoutDeclaration screen, Personalization preferences, string id, LayoutEdit edit)
+    {
+        var outcome = LayoutEditor.Apply(screen, preferences, id, edit);
+        Check.Equal(null, outcome.Error);
+        return outcome;
+    }
+
+    private static ResolutionResult Replay(LayoutDeclaration screen, EditOutcome edited,
+        LayoutDeclaration freshScreen, string expectedJson)
+    {
+        var generated = PersonalizationJson.Write(screen, edited.Preferences);
+        Check.Equal(expectedJson, generated);
+        var reloaded = PersonalizationJson.Read(generated);
+        Check.Equal(0, reloaded.Diagnostics.Length);
+        var replay = LayoutResolver.Resolve(freshScreen, reloaded);
+        Check.Equal(0, replay.Diagnostics.Count(d => d.Code != "WidthAdjusted"));
+        Check.Equal(Check.Snapshot(edited.Result.Layout), Check.Snapshot(replay.Layout));
+        Check.Equal(generated, PersonalizationJson.Write(freshScreen, reloaded));
+        return replay;
+    }
+
+    private static void ExpectGroup(ResolvedGroup group, string id, ResolvedItem[] items)
+    {
+        Check.Equal(id, group.Id);
+        Check.Equal(Check.Snapshot(items), Check.Snapshot(group.Items));
+    }
+
+    private static void EditedLayoutReplaysWithExactValues()
+    {
+        var screen = EditingScreen();
+        var resized = Edit(screen, Personalization.Empty, "A", new LayoutEdit.Width(60));
+        var first = Edit(screen, resized.Preferences, "D", new LayoutEdit.Position(2));
+        var second = Edit(screen, first.Preferences, "C", new LayoutEdit.Position(2));
+        var reordered = Replay(screen, second, EditingScreen(),
+            """{"version":1,"components":{"A":{"widthPercent":60},"C":{"order":2},"D":{"order":3}}}""");
+        ExpectGroup(reordered.Layout.Sections.Single().Groups[0], "address", [
+            new("A", "A", 1, 60, true),
+            new("C", "C", 2, null, true) { AutomaticMinWidthPercent = 20 },
+            new("D", "D", 3, 45, true),
+            new("B", "B", 4, 30, false)
+        ]);
+
+        var moved = Edit(screen, second.Preferences, "A", new LayoutEdit.Move("shipping", 1));
+        const decimal preciseWidth = 79.228162514264337593543950335m;
+        var edited = Edit(screen, moved.Preferences, "D", new LayoutEdit.Width(preciseWidth));
+        const string expected = """
+            {"version":1,"components":{"A":{"widthPercent":60,"container":"shipping","order":1},"C":{"order":1},"D":{"widthPercent":79.228162514264337593543950335,"order":2}}}
+            """;
+        var replay = Replay(screen, edited, EditingScreen(), expected);
+        var groups = replay.Layout.Sections.Single().Groups;
+        ExpectGroup(groups[0], "address", [
+            new("C", "C", 1, null, true) { AutomaticMinWidthPercent = 20 },
+            new("D", "D", 2, preciseWidth, true),
+            new("B", "B", 3, 30, false)
+        ]);
+        ExpectGroup(groups[1], "shipping", [new("A", "A", 1, 50, true), new("X", "X", 2, 40, true)]);
+        var adjustment = replay.Diagnostics.Single();
+        Check.Equal("WidthAdjusted", adjustment.Code);
+        Check.Equal("A", adjustment.ComponentId);
+    }
+
+    private static void EditedExportKeepsNecessarySlotAndAutomaticWidth()
+    {
+        static LayoutDeclaration ThreeResidents() => new(EditingScreen().Entries.Where(n => n.Id != "D"));
+        var screen = ThreeResidents();
+        var entry = PersonalizationJson.Read("""{"version":1,"components":{"B":{"order":2},"C":{"order":1}}}""");
+        var edited = Edit(screen, entry, "A", new LayoutEdit.Width(40));
+        var replay = Replay(screen, edited, ThreeResidents(),
+            """{"version":1,"components":{"A":{"widthPercent":40},"B":{"order":2},"C":{"order":1}}}""");
+        ExpectGroup(replay.Layout.Sections.Single().Groups[0], "address", [
+            new("C", "C", 1, null, true) { AutomaticMinWidthPercent = 20 },
+            new("B", "B", 2, 30, false),
+            new("A", "A", 3, 40, true)
+        ]);
+    }
+
+    private static void ReversingRepeatedEditsRestoresEmptyExport()
+    {
+        var screen = EditingScreen();
+        const string empty = """{"version":1,"components":{}}""";
+        var entry = PersonalizationJson.Read(empty);
+        var working = entry;
+        var baseline = Check.Snapshot(LayoutResolver.Resolve(screen, entry).Layout);
+        for (int cycle = 0; cycle < 3; cycle++)
+        {
+            var resized = Edit(screen, working, "A", new LayoutEdit.Width(40));
+            Check.Equal("""{"version":1,"components":{"A":{"widthPercent":40}}}""",
+                PersonalizationJson.Write(screen, resized.Preferences));
+            var moved = Edit(screen, resized.Preferences, "D", new LayoutEdit.Position(2));
+            Check.Equal("""{"version":1,"components":{"A":{"widthPercent":40},"D":{"order":2}}}""",
+                PersonalizationJson.Write(screen, moved.Preferences));
+            var reordered = Edit(screen, moved.Preferences, "D", new LayoutEdit.Position(4));
+            var restored = Edit(screen, reordered.Preferences, "A", new LayoutEdit.Width(75));
+            var replay = Replay(screen, restored, EditingScreen(), empty);
+            Check.Equal(baseline, Check.Snapshot(replay.Layout));
+            Check.Equal(0, restored.Preferences.Components.Count);
+            working = restored.Preferences;
+        }
+
+        Check.Equal(empty, entry.SourceJson);
+        Check.Equal(0, entry.Components.Count);
+    }
+
+    private static void EditedExportOmitsUnauthorizedFieldWithoutLosingRequest()
+    {
+        const string source = """
+            {"version":1,"components":{"date":{"widthPercent":60,"future":false}}}
+            """;
+        var entry = PersonalizationJson.Read(source);
+        var screen = Screen(false);
+        var edited = Edit(screen, entry, "name", new LayoutEdit.Width(55));
+        var replay = Replay(screen, edited, Screen(false),
+            """{"version":1,"components":{"name":{"widthPercent":55}}}""");
+        ExpectGroup(replay.Layout.Sections.Single().Groups[0], "address", [
+            new("n", "name", 1, 55, true), new("internal", null, 2, null, true)
+        ]);
+        Check.Equal(source, edited.Preferences.SourceJson);
+        Check.Equal("future", edited.Preferences.Diagnostics.Single().Property);
+        Check.Equal(new ComponentPreference(60), entry.Components.Single().Value);
+        Check.Equal(new ComponentPreference(60), edited.Preferences.Components["date"]);
+
+        var restored = LayoutResolver.Resolve(Screen(), edited.Preferences);
+        ExpectGroup(restored.Layout.Sections.Single().Groups[0], "address", [
+            new("n", "name", 1, 55, true), new("d", "date", 2, 60, true),
+            new("internal", null, 3, null, true)
+        ]);
+    }
+
+    private static void EditedExportOmitsUnauthorizedGroupAndItsSlot()
+    {
+        const string source = """
+            {"version":1,"components":{"A":{"widthPercent":60,"container":"shipping","order":2}}}
+            """;
+        var screen = EditingScreen(false);
+        var entry = PersonalizationJson.Read(source);
+        var edited = Edit(screen, entry, "D", new LayoutEdit.Width(48));
+        var replay = Replay(screen, edited, EditingScreen(false),
+            """{"version":1,"components":{"A":{"widthPercent":60},"D":{"widthPercent":48}}}""");
+        ExpectGroup(replay.Layout.Sections.Single().Groups.Single(), "address", [
+            new("A", "A", 1, 60, true), new("B", "B", 2, 30, false),
+            new("C", "C", 3, null, true) { AutomaticMinWidthPercent = 20 },
+            new("D", "D", 4, 48, true)
+        ]);
+        Check.Equal(source, edited.Preferences.SourceJson);
+        Check.Equal(new ComponentPreference(60, "shipping", 2), edited.Preferences.Components["A"]);
+
+        var restored = LayoutResolver.Resolve(EditingScreen(), edited.Preferences);
+        ExpectGroup(restored.Layout.Sections.Single().Groups[1], "shipping", [
+            new("X", "X", 1, 40, true), new("A", "A", 2, 50, true)
+        ]);
     }
 
     private static void DuplicateProperties()
