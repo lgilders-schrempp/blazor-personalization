@@ -1,6 +1,6 @@
 @inherits SivasDeclaration
 
-@if (Batch is null)
+@if (Registry is null)
 {
     <SivasScreen Preferences="Preferences" EditSession="EditSession" OnResolved="NotifyStandalone">
         <SivasSection Id="@Id" Layout="Layout" IsAuthorized="IsAuthorized" IsVisible="IsVisible">
@@ -10,37 +10,39 @@
 }
 else
 {
-    <CascadingValue Value="_registration" IsFixed="true">
+    <template @ref="Marker"></template>
+    <CascadingValue Value="this" IsFixed="true">
         @ChildContent
     </CascadingValue>
     <SectionOutlet @ref="_outlet" />
 }
 
 @code {
-    [CascadingParameter] internal ScreenBatch? Batch { get; set; }
+    [CascadingParameter] internal ScreenRegistry? Registry { get; set; }
+    [CascadingParameter] internal SivasSection? AncestorSection { get; set; }
+    [CascadingParameter] internal EditorDraft? AncestorItem { get; set; }
     [Parameter] public PreferencesDocument? Preferences { get; set; }
     [Parameter] public object? EditSession { get; set; }
     [Parameter] public EventCallback<ResolutionResult> OnResolved { get; set; }
     [Parameter, EditorRequired] public RenderFragment ChildContent { get; set; } = default!;
 
-    private SectionRegistration? _registration;
+    internal List<SivasGroup> Groups { get; } = [];
     private SectionOutlet _outlet = default!;
 
     protected override void OnParametersSet()
     {
-        if (Batch is null || !Stage(Batch))
+        if (AncestorSection != null || AncestorItem != null)
+            throw new InvalidOperationException("A SivasSection cannot be nested inside another SivasSection.");
+        if (Registry is null)
             return;
         if (Preferences != null || EditSession != null)
             throw new InvalidOperationException("Supply preferences and edit session on the shared SivasScreen.");
-        _registration = new(Batch, Declare(LayoutKind.Section), this);
-        Batch.Sections.Add(_registration);
+        Register(Registry, Registry.Sections, this);
     }
 
     private Task NotifyStandalone(ResolutionResult result) => OnResolved.InvokeAsync(result);
 
-    internal void Present(SectionRegistration registration, ResolvedSection? layout, object? session)
-    {
-        if (_registration == registration)
-            _outlet.Show(registration, layout, session);
-    }
+    internal void PruneDrafts() => _outlet?.PruneDrafts(this);
+
+    internal void Present(ResolvedSection? layout, object? session) => _outlet.Show(this, layout, session);
 }

@@ -1,22 +1,24 @@
 @inherits SivasDeclaration
 
-<CascadingValue Value="_registration">
+<template @ref="Marker"></template>
+<CascadingValue Value="this" IsFixed="true">
     @ChildContent
 </CascadingValue>
 
 @code {
-    [CascadingParameter] internal SectionRegistration? Section { get; set; }
+    [CascadingParameter] internal SivasSection? Section { get; set; }
+    [CascadingParameter] internal SivasGroup? AncestorGroup { get; set; }
     [Parameter] public string? Title { get; set; }
     [Parameter, EditorRequired] public RenderFragment ChildContent { get; set; } = default!;
 
-    private GroupRegistration _registration = default!;
+    internal ScreenRegistry Registry => Section!.Registry!;
+    internal List<SivasLayoutItem> Items { get; } = [];
 
     protected override void OnParametersSet()
     {
+        if (AncestorGroup != null)
+            throw new InvalidOperationException("A SivasGroup cannot be nested inside another SivasGroup.");
         var section = Section ?? throw new InvalidOperationException("Place a SivasGroup in a SivasSection.");
-        if (!Stage(section.Batch))
-            return;
-        _registration = new(section, Declare(LayoutKind.Group, section.Node.Key), Title);
-        section.Groups.Add(_registration);
+        Register(Registry, section.Groups, this);
     }
 }

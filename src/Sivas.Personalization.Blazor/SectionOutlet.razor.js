@@ -16,7 +16,9 @@ export function watch(root) {
     function remember({ target }) {
         const key = field(target);
         if (changingLayout() && focused?.key === key) return;
-        if (key) focused = { key, target, start: target.selectionStart, end: target.selectionEnd };
+        if (key) focused = {
+            key, target, start: target.selectionStart, end: target.selectionEnd, direction: target.selectionDirection
+        };
     }
 
     for (const event of ['focusin', 'select', 'keyup', 'pointerup', 'keydown'])
@@ -43,14 +45,28 @@ export function watch(root) {
         pending.delete(key);
     }, options);
 
+    function commitRestored(target) {
+        const key = field(target);
+        const draft = pending.get(key);
+        if (!draft?.restored || draft.target !== target || !target.isConnected || !root.contains(target) ||
+            target.closest('[hidden]') || target.matches(':disabled') || target.readOnly) return;
+        pending.delete(key);
+        target.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+
+    // Programmatic restoration resets the browser's change tracking. Deliver the pending edit
+    // before Blazor receives submit, even on Enter or when another field has focus after reveal.
+    window.addEventListener('submit', event => {
+        for (const { target } of pending.values())
+            if (target.form === event.target) commitRestored(target);
+    }, options);
+
     root.addEventListener('focusout', ({ target }) => {
         if (changingLayout()) return;
         queueMicrotask(() => {
             if (!target.isConnected) return;
             if (focused?.target === target) focused = undefined;
-            const key = field(target);
-            if (pending.get(key)?.restored && !target.disabled && !target.readOnly && document.activeElement !== target)
-                target.dispatchEvent(new Event('change', { bubbles: true }));
+            if (document.activeElement !== target) commitRestored(target);
         });
     }, options);
 
@@ -74,13 +90,13 @@ export function watch(root) {
         }
 
         if (!focused || (!changed && focused.target.isConnected)) return;
-        const { key, start, end } = focused;
+        const { key, start, end, direction } = focused;
         focused = undefined;
         const editor = items.get(key)?.querySelector(selector);
         if (!editor || editor.disabled) return;
         if (document.activeElement === document.body) editor.focus({ preventScroll: true });
         if (document.activeElement !== editor) return;
-        if (start !== null) editor.setSelectionRange(start, end);
+        if (start !== null) editor.setSelectionRange(start, end, direction);
         remember({ target: editor });
     });
     observer.observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-layout'] });

@@ -4,15 +4,17 @@
 
 **Finding.** One registration can move a field between real group elements. A sibling reorder reused the editor node. Crossing groups recreated it. The stock integer editor lost its rejected input and parse error on the first move. The [number adapter](../../../src/Sivas.Personalization.Blazor/SivasInputNumber.cs) and [browser draft handling](../../../src/Sivas.Personalization.Blazor/SectionOutlet.razor.js) preserved the tested edits. Wrapping arbitrary editors alone remains unproven.
 
-The full Release solution built with zero warnings or errors. [Browser checks](../../../checks/EXP-003/browser.cjs) passed 13 scenarios with native text and the same 13 with a composed Radzen carrier. Chrome 158.0.8127.91 ran headlessly on Windows. The host used .NET 10 and Radzen.Blazor 13.6.1. [Reproduction instructions](../../../README.md#run-exp-003) cover the form, dependencies and browser runner.
+The full Release solution built with zero warnings or errors. [Browser checks](../../../checks/EXP-003/browser.cjs) passed all 38 runs. The runner exercised 17 scenarios with native text, the same 17 with a composed Radzen carrier and four registration scenarios once each. Chrome 158.0.8127.91 ran headlessly on Windows. The host used .NET 10 and Radzen.Blazor 13.6.1. [Reproduction instructions](../../../README.md#run-exp-003) cover the form, dependencies and browser runner.
 
 ## Step 5 · Registration
 
-The [screen](../../../src/Sivas.Personalization.Blazor/SivasScreen.razor.cs) collects the current sections, groups and item reservations in a synchronous pass. A composed editor reserves its slot before passing it to the inner item. The screen closes the pass after render. It validates one screen-wide declaration in Core and distributes the result. Each [section outlet](../../../src/Sivas.Personalization.Blazor/SectionOutlet.razor) renders its own authorized fragments. The screen receives the complete result and each attached section handler receives only its local result.
+The [screen](../../../src/Sivas.Personalization.Blazor/SivasScreen.razor.cs) keeps a [registry](../../../src/Sivas.Personalization.Blazor/Registration.cs) of mounted sections, groups and items. A composed editor passes its metadata to its inner item. The item registers the fragment and unregisters on disposal. A local change requests a new pass. Each [section outlet](../../../src/Sivas.Personalization.Blazor/SectionOutlet.razor) renders its own authorized fragments. The screen receives the complete result and each attached section handler receives only its local result.
 
 The initial mixed declaration had seven fields, one declaration snapshot, one resolution and one callback for each of two sections. Reversing the first two fields, removing Reference while tightening Quantity, reinserting Reference and reversing back gave five snapshots and five resolutions in total. Switching to Outdated gave six resolutions but still five snapshots. Reapplying that JSON and changing read-only state left the counts unchanged. The unknown ID was reported once at screen level.
 
-An isolated section exercised a local access change without a parent page update. Cascading notifications initially reserved positions for obsolete subscribers before the updated markup ran. Disposing open reservations and taking final sibling order from the direct pass corrected the mixed-order and reinsertion cases. A local change after closure requests a new pass. Stale batches cannot invalidate a newer pass.
+The original per-render collection passed those checks. The audit exposed two assumptions. Blazor can skip an unchanged wrapper entirely, and parameter delivery order can differ from markup order. The revised screen keeps fixed cascading contexts alive across renders. A [browser helper](../../../src/Sivas.Personalization.Blazor/SivasScreen.razor.js) reads the relative positions of inert `template` markers after render and detects keyed moves without parameter updates. The screen accepts only a complete permutation from the current revision. Membership, parentage, permissions and constraints come from the server. Core still validates and resolves one combined declaration.
+
+The ordering check costs a browser round trip per collected pass, including unchanged host rerenders. Editor bindings that lose access are retired before that wait. Equivalent inputs reuse the previous resolution. A later layout can render while an earlier callback waits. Callback sets run in resolution order and stop on disposal.
 
 ## Step 6 · Native move and return
 
@@ -25,13 +27,13 @@ Use **Experiment controls** to choose the stock number comparison before editing
 | Back in details | Failed on the first move | 1.5, one error, mount 3 |
 | Invalid submit and correction | Failure reproduced separately | Submit blocked, then 12 committed once and submitted once |
 
-Before browser restoration the stock move also lost focus. With the browser observer, focus returned even for the stock control. The adapter keeps the native parser, records its rejected text and error in a field-owned validation store, and clears that store on correction, removal, revoked access or session replacement. Switching to the stock comparison starts a new edit session.
+Before browser restoration the stock move also lost focus. With the browser observer, focus returned even for the stock control. The adapter keeps Blazor’s `InputNumber<int>` parser, records its rejected text and error in a field-owned validation store, and clears that store on correction, removal, revoked access or session replacement. Switching to the stock comparison starts a new edit session.
 
 At a 1440 × 940 viewport the quantity wrapper measured 454.70 of 606.28 CSS pixels in Details (75%), 224.86 of 449.72 in Shipping (50%), then 454.70 back in Details. The measurement includes the field gutter. Labels, help, editor and validation moved inside the destination group.
 
 ## Step 7 · Browser evidence
 
-The [experiment page](../../../experiments/EXP-003/Components/Pages/Home.razor) owns the model, edit context and application permissions. It starts with the [Core fixture](EXP-003-core.md#dataset-results). The **Use Radzen for carrier** switch replaces the native text wrapper with [SivasTextBox](../../../experiments/EXP-003/Components/Vendor/SivasTextBox.razor) at the same declaration position. The number remains a native Blazor control in both runs. The Blazor library references only Core and the ASP.NET Core shared framework.
+The [experiment page](../../../experiments/EXP-003/Components/Pages/Home.razor) owns the model, edit context and application permissions. It starts with the [Core fixture](EXP-003-core.md#dataset-results). The **Use Radzen for carrier** switch replaces the native text wrapper with [SivasTextBox](../../../experiments/EXP-003/Components/Vendor/SivasTextBox.razor) at the same declaration position. Both runs use the same adapted Blazor number editor unless the stock comparison is selected. The Blazor library references only Core and the ASP.NET Core shared framework.
 
 | Requirement | Browser check and observed result |
 |---|---|
@@ -47,11 +49,26 @@ The [experiment page](../../../experiments/EXP-003/Components/Pages/Home.razor) 
 | WEB-012 | `ParseContinuity` moved and reset the rejected integer twice. Five mounts retained one error, zero value callbacks before correction and the original model. `HiddenDraft` also corrected back to 7 without a spurious value change. |
 | WEB-013 | `PendingText` and `DatasetSequence` verified the composed carrier's movement, width, validation and change forwarding. A committed edit triggered one binding update and one Radzen change. |
 
-These observations cover [Q-009 through Q-012](../acceptance-criteria.md#audit-cases) on the exercised paths. Chrome fired a change event even during a focused sibling permutation. A per-section layout revision now distinguishes removal during rendering from a user blur. The browser observer retains pending input locally, restores supported selection and commits a restored draft on real blur if the browser did not emit change. It does not move DOM nodes.
+These observations cover [Q-009 through Q-012](../acceptance-criteria.md#audit-cases) on the exercised paths. Chrome fired a change event even during a focused sibling permutation. A per-section layout revision now distinguishes removal during rendering from a user blur. The browser observer retains pending input locally, restores supported selection and commits a restored draft once on blur or before its form submits if the browser did not emit change. It does not move DOM nodes.
+
+## Layer 2 audit regressions
+
+The seven original cases failed against `9e4f632`. The [regression checks](../../../checks/EXP-003/audit.cjs) use the existing order form and a separate [registration fixture](../../../experiments/EXP-003/Components/Pages/RegistrationChecks.razor). The table records the corrected behavior.
+
+| Case | Check and observation |
+|---|---|
+| WEB-009, WEB-010 · Submit a restored draft | `RestoredSubmit` blocked `1.5` and submitted 12 and the edited carrier on Enter after moves. Reveal followed by submit without refocusing also blocked invalid input and submitted 17. Repeated submission produced no extra change callbacks. |
+| WEB-008, WEB-010 · Retained declarations | `RetainedSection` applied a 40% width inside a parameterless wrapper, then removed the field on local revocation. `RapidRegrant` discarded pending and rejected drafts when access returned before the order query completed. |
+| WEB-010 · Invalid nesting | `NestedDeclarations` rejected a group inside a denied group and a section inside a denied section. The fixture caught both developer errors before either prohibited editor appeared. |
+| WEB-009 · Incomplete numbers | `PartialNumber` preserved a lone minus sign across a move. Typing 2 yielded −2 and the application range check blocked submission. An incomplete `1e` also survived a move and remained invalid. |
+| WEB-002, WEB-008 · Markup order | `StableSiblingOrder` kept a direct field before a composed sibling with a constant ID through unchanged rerenders, insertion and removal. Removing the inner item dropped its registration. An independent keyed swap also changed the displayed order. |
+| WEB-008, WEB-011 · Delayed callbacks | `OrderedCallbacks` displayed the 40% layout while the 30% handler waited. Both section and screen notifications completed in 30%, 40% order. Removing the screen prevented remaining callbacks. |
+| WEB-009 · Backward selection | `BackwardSelection` preserved the selection direction and range 8–10. One more Shift+Left extended it to 7–10. |
 
 ## Limits and next comparison
 
-- This is a synchronous registration experiment. Independently delayed asynchronous declarations and arbitrary nesting have not been verified.
+- Interactive rendering requires JavaScript for declaration order. The experiment has not measured the added latency or tested independently delayed asynchronous declarations.
+- The adapted number editor uses `type="text"` with `inputmode="decimal"` because Chrome exposes an incomplete numeric edit as an empty value. Blazor parses on change and the form validates the model. The adapter gives up native spinners and browser enforcement of `min`, `max` and `step`. The stock input remains available for comparison.
 - One text or number input per field was exercised. The numeric adapter targets non-nullable value types and was tested with integers. Other controls, multi-input composites, nullable parsing, IME interaction and reconnects remain open.
 - The width rule uses typed CSS `attr()`. Desktop Chrome and a 390 × 844 phone-sized viewport were checked. Other engines, real mobile devices and screen readers remain unverified.
 - The Radzen wrapper lives in the experiment. No production SIVAS host integration, general vendor library, paired-page overhead measurement or performance claim follows from these checks. The [plain-page comparison](../verification-plan.md#implementation-overhead) is still pending.

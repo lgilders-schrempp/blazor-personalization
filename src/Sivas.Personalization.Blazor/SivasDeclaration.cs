@@ -5,51 +5,52 @@ namespace Sivas.Personalization.Blazor;
 
 public abstract class SivasDeclaration : ComponentBase, IDisposable
 {
-    private readonly string _privateKey = Guid.NewGuid().ToString("N");
+    private readonly string _anonymousKey = "_" + Guid.NewGuid().ToString("N");
 
     [Parameter] public string? Id { get; set; }
     [Parameter] public LayoutOptions? Layout { get; set; }
     [Parameter] public bool IsVisible { get; set; } = true;
     [Parameter] public bool IsAuthorized { get; set; } = true;
 
-    private ScreenBatch? _registered;
+    internal string Key => Id is null ? _anonymousKey : "id:" + Id;
+    internal ElementReference Marker { get; set; }
 
-    internal bool Stage(ScreenBatch batch)
+    private Action? _remove;
+
+    internal void Register<T>(ScreenRegistry registry, List<T> siblings, T entry)
     {
-        if (batch.Closed)
+        if (_remove == null)
         {
-            // A child can change eligibility independently of the screen's parent.
-            batch.Invalidate();
-            return false;
+            siblings.Add(entry);
+            _remove = () =>
+            {
+                siblings.Remove(entry);
+                registry.Invalidate();
+            };
         }
-        _registered = batch;
-        return true;
+        registry.Invalidate();
     }
-
-    internal ItemReservation? ActiveSlot { get; set; }
 
     public void Dispose()
     {
-        if (ActiveSlot is { } slot && !slot.Group.Section.Batch.Closed)
-            slot.Group.Items.Remove(slot);
-        _registered?.Invalidate();
+        _remove?.Invoke();
+        _remove = null;
     }
 
     internal LayoutNode Declare(LayoutKind kind, string? parent = null) =>
-        new(Id is null ? "_" + _privateKey : "id:" + Id, kind, parent, Id, Layout, IsAuthorized, IsVisible);
+        new(Key, kind, parent, Id, Layout, IsAuthorized, IsVisible);
 }
 
 // Derive a composed editor from this base and pass its reservation to SivasLayoutItem.
 public abstract class SivasEditor : SivasDeclaration
 {
-    [CascadingParameter] internal GroupRegistration? Group { get; set; }
+    [CascadingParameter] internal SivasGroup? Group { get; set; }
 
     protected ItemReservation Reservation { get; private set; } = default!;
 
     protected override void OnParametersSet()
     {
         var group = Group ?? throw new InvalidOperationException("Place this editor in a SivasGroup.");
-        if (Stage(group.Section.Batch))
-            Reservation = group.Reserve(this, Declare(LayoutKind.Item, group.Node.Key));
+        Reservation ??= new ItemReservation(group, this);
     }
 }

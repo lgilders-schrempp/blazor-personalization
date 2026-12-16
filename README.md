@@ -26,7 +26,9 @@ dotnet run --project experiments/EXP-003 --configuration Release --no-restore --
 
 Open [the layout playground](http://127.0.0.1:5187). Use Alt+1 through Alt+7 to change the dataset without clicking away from the editor. Select **Use Radzen for carrier** to compare the composed control. **Experiment controls** includes the stock integer editor and permission changes.
 
-The [browser checks](checks/EXP-003/browser.cjs) use Node.js and an existing Playwright installation. In a second terminal, run `node checks/EXP-003/browser.cjs`. Set `PLAYWRIGHT_MODULE` to an existing Playwright module directory if it is outside Node's search path. Set `CHROME_PATH` to an existing Chrome executable to use it instead of Playwright's browser. The runner defaults to the loopback address above. Pass a scenario name such as `PendingText` to run a single case on both paths.
+The [browser checks](checks/EXP-003/browser.cjs) use Node.js and an existing Playwright installation. In a second terminal, run `node checks/EXP-003/browser.cjs`. Set `PLAYWRIGHT_MODULE` to an existing Playwright module directory if it is outside Node's search path. Set `CHROME_PATH` to an existing Chrome executable to use it instead of Playwright's browser. The runner defaults to the loopback address above. Pass a scenario name such as `PendingText` to run a single editor case on both paths.
+
+The [audit checks](checks/EXP-003/audit.cjs) run with the same command. For example, `node checks/EXP-003/browser.cjs RestoredSubmit OrderedCallbacks` exercises both editor paths and the separate [registration page](http://127.0.0.1:5187/registration-checks). The `NestedDeclarations` case deliberately triggers two invalid nesting errors. The test page catches them and the server logs them.
 
 See the [Blazor results and limitations](docs/research/experiments/EXP-003-blazor.md) for the observed stock input failure and the tested adapter.
 

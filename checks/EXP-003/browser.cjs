@@ -5,6 +5,8 @@ const url = new URL(process.env.EXP_URL || 'http://127.0.0.1:5187');
 if (!['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))
     throw new Error('Use a loopback EXP-003 host.');
 
+const { editorChecks, registrationChecks } = require('./audit.cjs');
+
 const layouts = ['Default', 'Resized', 'Reordered', 'Relocated', 'Combined', 'Invalid', 'Outdated'];
 const initial = 'customerName quantity deliveryDate reference | carrier tracking | costCenter';
 const expected = [
@@ -61,20 +63,28 @@ async function exercise(browser, vendor, scenario) {
         document.getElementById(id)?.closest('[data-group]')?.dataset.group === target, [id, target]);
 
     try {
-        await page.goto(url.href);
-        await wait('resolutions', 1);
-        await carrier.waitFor();
-        if (vendor) {
-            await click('vendor');
-            await page.locator('#carrier.rz-textbox').waitFor();
+        if (vendor === null) {
+            await page.goto(new URL('/registration-checks', url).href);
+            await page.locator('#a').waitFor();
+        } else {
+            await page.goto(url.href);
+            await wait('resolutions', 1);
+            await carrier.waitFor();
+            if (vendor) {
+                await click('vendor');
+                await page.locator('#carrier.rz-textbox').waitFor();
+            }
+            assert.equal(await carrier.inputValue(), 'Nord Cargo');
         }
-        assert.equal(await carrier.inputValue(), 'Nord Cargo');
         await scenario({ page, vendor, read, click, wait, order, focus, codes, quantity, carrier, messages,
             apply, width, controls, group });
         assert.deepEqual(errors, []);
-        console.log('PASS', vendor ? 'Radzen' : 'Native', scenario.name);
+        console.log('PASS', vendor === null ? 'Registration' : vendor ? 'Radzen' : 'Native', scenario.name);
     } catch (error) {
-        console.error('FAIL', scenario.name, await page.locator('.metrics dd').allInnerTexts(), await order());
+        const details = vendor === null
+            ? await page.locator('#iteration, #count, #diagnostics, #trace').allInnerTexts()
+            : [await page.locator('.metrics dd').allInnerTexts(), await order()];
+        console.error('FAIL', vendor === null ? 'Registration' : vendor ? 'Radzen' : 'Native', scenario.name, details);
         throw error;
     } finally {
         await page.close();
@@ -464,17 +474,28 @@ async function NoLayoutChange(ctx) {
 async function main() {
     const scenarios = [Registration, DatasetSequence, KeyboardOrder, Restrictions,
         NoLayoutChange, ParseContinuity, HiddenDraft, BindingLifetime, PendingText, PendingEdits, SessionReplacement,
-        WidthAndSlotAudit, HiddenText];
+        WidthAndSlotAudit, HiddenText, ...editorChecks, ...registrationChecks];
     const names = process.argv.slice(2);
     const selected = scenarios.filter(test => !names.length || names.includes(test.name));
     assert.ok(selected.length && (!names.length || selected.length === names.length), 'Unknown browser check');
     const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH, headless: true });
     try {
         console.log('Chromium', browser.version());
-        for (const vendor of [false, true])
-            for (const scenario of selected)
-                await exercise(browser, vendor, scenario);
-        console.log('Passed:', selected.length * 2);
+        let passed = 0, failed = 0;
+        for (const vendor of [null, false, true]) {
+            for (const scenario of selected) {
+                if (registrationChecks.includes(scenario) !== (vendor === null)) continue;
+                try {
+                    await exercise(browser, vendor, scenario);
+                    passed++;
+                } catch (error) {
+                    failed++;
+                    console.error(error.message);
+                }
+            }
+        }
+        console.log('Passed:', passed, 'Failed:', failed);
+        if (failed) process.exitCode = 1;
     } finally {
         await browser.close();
     }

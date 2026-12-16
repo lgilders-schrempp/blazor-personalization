@@ -1,0 +1,43 @@
+@* An expected developer error must stop the invalid hierarchy before publication. *@
+<button id="try-group" @onclick="() => _group = true">Nest a group</button>
+<button id="try-section" @onclick="() => _section = true">Nest a section</button>
+@if (_group)
+{
+    <ErrorBoundary>
+        <ChildContent>
+            <SivasSection Id="root">
+                <SivasGroup Id="outer" IsAuthorized="false">
+                    <SivasGroup Id="inner">
+                        <SivasLayoutItem Id="nested-group"><input aria-label="Forbidden group field" /></SivasLayoutItem>
+                    </SivasGroup>
+                </SivasGroup>
+            </SivasSection>
+        </ChildContent>
+        <ErrorContent Context="error">
+            <output id="group-error">@error.Message</output>
+        </ErrorContent>
+    </ErrorBoundary>
+}
+@if (_section)
+{
+    <ErrorBoundary>
+        <ChildContent>
+            <SivasScreen>
+                <SivasSection Id="outerSection" IsAuthorized="false">
+                    <SivasSection Id="innerSection">
+                        <SivasGroup Id="child">
+                            <SivasLayoutItem Id="nested-section"><input aria-label="Forbidden section field" /></SivasLayoutItem>
+                        </SivasGroup>
+                    </SivasSection>
+                </SivasSection>
+            </SivasScreen>
+        </ChildContent>
+        <ErrorContent Context="error">
+            <output id="section-error">@error.Message</output>
+        </ErrorContent>
+    </ErrorBoundary>
+}
+
+@code {
+    private bool _group, _section;
+}

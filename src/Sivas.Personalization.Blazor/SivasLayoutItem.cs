@@ -1,23 +1,29 @@
 using Microsoft.AspNetCore.Components;
-using Sivas.Personalization.Core;
+using Microsoft.AspNetCore.Components.Rendering;
 
 namespace Sivas.Personalization.Blazor;
 
 // Register the fragment without mounting a second copy of the editor here.
 public sealed class SivasLayoutItem : SivasDeclaration
 {
-    [CascadingParameter] internal GroupRegistration? Group { get; set; }
+    [CascadingParameter] internal SivasGroup? Group { get; set; }
     [Parameter] public ItemReservation? Reservation { get; set; }
     [Parameter, EditorRequired] public RenderFragment ChildContent { get; set; } = default!;
+
+    internal SivasDeclaration Owner => Reservation?.Owner ?? this;
 
     protected override void OnParametersSet()
     {
         var group = Group ?? throw new InvalidOperationException("Place a SivasLayoutItem in a SivasGroup.");
-        if (!Stage(group.Section.Batch))
-            return;
-        var slot = Reservation ?? group.Reserve(this, Declare(LayoutKind.Item, group.Node.Key));
-        if (slot.Group != group)
-            return; // A cascading update can arrive before the new outer reservation.
-        slot.Content = ChildContent;
+        if (Reservation != null && Reservation.Group != group)
+            throw new InvalidOperationException("An editor reservation belongs to its declaring group.");
+        Register(group.Registry, group.Items, this);
+    }
+
+    protected override void BuildRenderTree(RenderTreeBuilder builder)
+    {
+        builder.OpenElement(0, "template");
+        builder.AddElementReferenceCapture(1, element => Marker = element);
+        builder.CloseElement();
     }
 }

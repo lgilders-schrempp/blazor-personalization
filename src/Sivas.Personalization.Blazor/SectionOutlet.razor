@@ -15,8 +15,9 @@
                 <div class="sivas-fields">
                     @foreach (var item in group.Items)
                     {
-                        var draft = _drafts[item.Key];
-                        <div @key="item.Key" data-sivas="@draft.BrowserKey" hidden="@(!item.IsVisible)"
+                        if (!_drafts.TryGetValue(item.Key, out var draft))
+                            continue;
+                        <div @key="draft.BrowserKey" data-sivas="@draft.BrowserKey" hidden="@(!item.IsVisible)"
                              class="sivas-item" data-item="@(item.IsVisible ? item.Id : null)"
                              data-order="@item.Order" data-width="@item.WidthPercent?.ToString(CultureInfo.InvariantCulture)">
                             @if (item.IsVisible)
@@ -40,20 +41,41 @@
     private long _revision;
     private ResolvedSection? _layout;
     private object? _session;
-    private Dictionary<string, GroupRegistration> _groups = [];
+    private Dictionary<string, SivasGroup> _groups = [];
     private Dictionary<string, RenderFragment> _content = [];
 
-    // Keep fragment refreshes separate from declaration collection and layout resolution.
-    internal void Show(SectionRegistration registration, ResolvedSection? layout, object? session)
+    // Retire a lost binding before a browser round trip can be superseded by a regrant.
+    // Temporary visibility and changes of destination keep their authorized source binding.
+    internal void PruneDrafts(SivasSection section)
     {
-        var eligible = layout?.Groups.SelectMany(g => g.Items).Select(i => i.Key).ToHashSet() ?? [];
-        foreach (var key in _drafts.Keys.ToArray())
+        if (_drafts.Count == 0)
+            return;
+        var eligible = section.Groups.Where(group => section.IsAuthorized && group.IsAuthorized)
+            .SelectMany(group => group.Items).Where(item => item.Owner.IsAuthorized)
+            .Select(item => item.Owner.Key).ToHashSet();
+        if (!RemoveDraftsExcept(eligible))
+            return;
+        _revision++;
+        StateHasChanged();
+    }
+
+    private bool RemoveDraftsExcept(HashSet<string> retained)
+    {
+        bool removed = false;
+        foreach (var key in _drafts.Keys.Except(retained).ToArray())
         {
-            if (Equals(_session, session) && eligible.Contains(key))
-                continue;
             _drafts[key].Clear();
             _drafts.Remove(key);
+            removed = true;
         }
+        return removed;
+    }
+
+    // Keep fragment refreshes separate from declaration collection and layout resolution.
+    internal void Show(SivasSection registration, ResolvedSection? layout, object? session)
+    {
+        var eligible = layout?.Groups.SelectMany(g => g.Items).Select(i => i.Key).ToHashSet() ?? [];
+        RemoveDraftsExcept(Equals(_session, session) ? eligible : []);
         foreach (var key in eligible)
             if (!_drafts.ContainsKey(key))
                 _drafts.Add(key, new EditorDraft());
@@ -63,9 +85,9 @@
         if (!ReferenceEquals(_layout, layout))
             _revision++;
         _layout = layout;
-        _groups = registration.Groups.ToDictionary(group => group.Node.Key);
+        _groups = registration.Groups.ToDictionary(group => group.Key);
         _content = registration.Groups.SelectMany(group => group.Items)
-            .Where(item => item.Node.IsAuthorized).ToDictionary(item => item.Node.Key, item => item.Content!);
+            .Where(item => eligible.Contains(item.Owner.Key)).ToDictionary(item => item.Owner.Key, item => item.ChildContent);
         StateHasChanged();
     }
 

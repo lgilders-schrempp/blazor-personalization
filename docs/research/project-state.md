@@ -10,7 +10,7 @@ Build a standalone personalization framework for SIVAS Web. A developer declares
 
 ## Next decision
 
-The [browser experiment](experiments/EXP-003-blazor.md) preserved drafts and validation with a number adapter and browser-level focus handling. Decide whether this per-editor integration cost is acceptable. The next comparison is to [extract the plain Blazor page](verification-plan.md#implementation-overhead) and measure the difference on the same form.
+The [browser experiment](experiments/EXP-003-blazor.md) passed the [Layer 2 audit regressions](experiments/EXP-003-blazor.md#layer-2-audit-regressions). Decide whether the integration cost is acceptable. The numeric adapter uses a text input with Blazor parsing to retain partial edits, and declaration ordering adds a browser round trip per collected pass. The next comparison is to [extract the plain Blazor page](verification-plan.md#implementation-overhead) and measure the difference on the same form.
 
 The [implementation plan](implementation-plan.md) covers layers 1 and 2. All four [audit decisions](open-questions.md#design-audit) are incorporated. The [independent audit](mvp-design-audit.md) preserves the original review. The [Core results](experiments/EXP-003-core.md) cover steps 1–4. The [Blazor results](experiments/EXP-003-blazor.md) cover steps 5–7 and the thin Radzen comparison.
 
