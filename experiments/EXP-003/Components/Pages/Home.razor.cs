@@ -207,7 +207,7 @@ public partial class Home : IAsyncDisposable
     {
         if (Locked || Busy || _requested != null || _nextRecord)
             return;
-        if (await TryLockCleanAsync())
+        if (await _layouts.TryLockForUpdateAsync())
             LoadNextRecord();
         else
             _nextRecord = true;
@@ -219,7 +219,7 @@ public partial class Home : IAsyncDisposable
     {
         if (Busy || _requested != null || _nextRecord)
             return;
-        if (_layouts.IsPreviewing || await TryLockCleanAsync())
+        if (_layouts.IsPreviewing || await _layouts.TryLockForUpdateAsync())
             change();
         else
             _status = "Finish editing the order before changing the example.";

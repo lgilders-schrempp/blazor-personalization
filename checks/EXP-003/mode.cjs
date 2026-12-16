@@ -214,6 +214,35 @@ async function DeferredLayout(ctx) {
     assert.equal(await read('notifications'), '4 / 4');
 }
 
+// Deliver a snapshot while the host is awaiting the clean-record check in the browser.
+async function DeferredDuringChange({ page, controls, read, group, wait }) {
+    await controls();
+    const receive = (action, incoming) => page.evaluate(([action, incoming]) => {
+        document.getElementById(action).click();
+        document.getElementById(incoming).click();
+    }, [action, incoming]);
+
+    const settled = async (layout, count) => {
+        await editing({ page, wait });
+        assert.equal(await read('active'), layout, 'A clean host change must drain the waiting layout');
+        assert.equal(await page.locator('#deferred').count(), 0);
+        assert.equal(await read('resolutions'), String(count));
+        assert.equal(await read('notifications'), count + ' / ' + count);
+        assert.equal(await read('submits'), '0 / 0');
+    };
+
+    await receive('next-record', 'external');
+    await page.locator('.inspector[data-record="2"][data-ready="1"]').waitFor();
+    await settled('Relocated', 1);
+    await group('quantity', 'shipping');
+    assert.equal(await read('model-quantity'), '9');
+
+    await receive('reverse', 'external-resize');
+    await wait('resolutions', 2);
+    await settled('Resized', 2);
+    await group('quantity', 'details');
+}
+
 async function KeyboardPreview(ctx) {
     const { page, wait, click, read, quantity, controls } = ctx;
     await quantity.focus();
@@ -264,4 +293,4 @@ async function SaveBoundary(ctx) {
     assert.equal(await read('model-quantity'), '15');
 }
 
-module.exports = [GuardedEntry, InvalidEntry, FixtureGuard, PreviewBarrier, ResetPreview, DeferredLayout, KeyboardPreview, SaveBoundary];
+module.exports = [GuardedEntry, InvalidEntry, FixtureGuard, PreviewBarrier, ResetPreview, DeferredLayout, DeferredDuringChange, KeyboardPreview, SaveBoundary];

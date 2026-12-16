@@ -35,17 +35,22 @@ public sealed class PersonalizationSession(PreferencesDocument initial, Func<Tas
 
     // Incoming complete snapshots supersede earlier pending snapshots. Never interrupt
     // either workflow. The next safe boundary applies the latest incoming preferences.
-    public async Task ReceiveAsync(PreferencesDocument layout)
+    public Task ReceiveAsync(PreferencesDocument layout)
     {
         Deferred = layout;
-        if (!IsPreviewing && await TryAcquireAsync())
-            ApplyDeferred();
+        return RetryDeferredAsync();
     }
 
-    public async Task RetryDeferredAsync()
+    public Task RetryDeferredAsync() => Deferred == null ? Task.CompletedTask : TryLockForUpdateAsync();
+
+    // A snapshot can arrive during the host's browser round trip. Consume it under
+    // the same lock before the host replaces the record or its declarations.
+    public async Task<bool> TryLockForUpdateAsync()
     {
-        if (Deferred != null && !IsPreviewing && await TryAcquireAsync())
-            ApplyDeferred();
+        if (IsPreviewing || !await TryAcquireAsync())
+            return false;
+        ApplyDeferred();
+        return true;
     }
 
     private void ApplyDeferred()
