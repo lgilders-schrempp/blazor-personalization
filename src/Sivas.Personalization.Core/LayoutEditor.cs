@@ -4,6 +4,8 @@ namespace Sivas.Personalization.Core;
 
 public static class LayoutEditor
 {
+    private const string RefusedMoveReason = "Reset the unavailable destination before setting a position.";
+
     // Pass the screen's current resolution to inspect a selection without resolving the screen again.
     public static FieldOptions? Inspect(LayoutDeclaration declaration, Personalization preferences, string id,
         ResolutionResult? current = null)
@@ -25,12 +27,14 @@ public static class LayoutEditor
         var diagnostics = ImmutableArray.CreateBuilder<LayoutDiagnostic>();
         var members = LayoutResolver.PlaceSection(declaration, preferences, home.ParentKey!, diagnostics).ToArray();
         var selected = members.First(member => member.Item.Key == item.Key);
+        // A refused move keeps its order tied to the requested group, never the fallback group.
+        bool refusedMove = request.Container != null && request.Container != group.Id;
 
         // Project only the receiving group, retaining declaration order for automatic arrivals and ties.
         DestinationOptions Preview(ResolvedGroup destination)
         {
             if (destination.Key == group.Key)
-                return Options(declaration, group, field, selected.CanReorder);
+                return Options(declaration, group, field, selected.CanReorder && !refusedMove);
 
             diagnostics.Clear();
             var proposed = request with { Container = destination.Id, Order = null };
@@ -54,7 +58,8 @@ public static class LayoutEditor
             field.WidthPercent, request, Math.Max(source.Minimum, target.Minimum), Math.Min(source.Maximum, target.Maximum),
             canResize, active.CanReorder, canMove, active.Positions, destinations,
             canResize ? null : "The field or group prohibits resizing.",
-            active.CanReorder ? null : "The field or group prohibits reordering.",
+            refusedMove ? RefusedMoveReason :
+                active.CanReorder ? null : "The field or group prohibits reordering.",
             canMove ? null : source.CanMove ? "No other group can receive this field." : "The field cannot move.");
     }
 
@@ -134,6 +139,8 @@ public static class LayoutEditor
             return Reject("The destination is unavailable.");
         if (destination.Error != null)
             return Reject(destination.Error);
+        if (slot.HasValue && group == field.Group && field.ReorderError is { } reason)
+            return Reject(reason);
         if (slot.HasValue && !destination.Positions.Contains(slot.Value))
             return Reject("The field cannot be placed in this position.");
 
@@ -152,7 +159,7 @@ public static class LayoutEditor
         var result = LayoutResolver.Resolve(declaration, candidate);
         var target = GroupOf(result, id);
         if (target.Id != group || request.Container != null && request.Container != target.Id)
-            return Reject("Reset the unavailable destination before setting a position.");
+            return Reject(RefusedMoveReason);
 
         // Resolve membership before insertion. Departures can compact fixed residents in the old group.
         var origin = GroupOf(current, id);

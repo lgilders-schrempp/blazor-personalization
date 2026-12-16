@@ -6,7 +6,7 @@ internal static class EditChecks
         InspectConstrainedWidth, RestoreAutomaticWidth, ReorderAfterEarlierSlotRequest,
         DropSupersededOrder, DropSupersededDefaultWithFixedAndHiddenSlots, ResolveChangedSlotWinner,
         RetainNecessarySlotReservation, ReserveFixedAndHiddenSlots, ResetIndependentRequests,
-        FieldResetRepairsDeparture, FieldResetPreservesNecessaryOrders,
+        FieldResetRepairsDeparture, FieldResetPreservesNecessaryOrders, RefusedMoveBlocksLocalReordering,
         MoveToEmptyGroup, MoveIntoOrderVeto, RejectProtectedAndUnavailableEdits
     ]);
 
@@ -245,6 +245,46 @@ internal static class EditChecks
              "T":{"widthPercent":60},"X":{"order":3}}
             """);
         Check.Equal("UnknownDestination", reset.Result.Diagnostics.Single().Code);
+    }
+
+    private static void RefusedMoveBlocksLocalReordering()
+    {
+        var screen = Screen("ABC", "X");
+        var entry = Requests("""{"B":{"container":"archive","order":1}}""");
+        var field = Inspect(screen, entry, "B");
+        Check.Equal(new ComponentPreference(null, "archive", 1), field.Requested);
+        Check.Equal(false, field.CanReorder);
+        Check.Equal(true, !string.IsNullOrWhiteSpace(field.ReorderError));
+        Check.Equal(0, field.Positions.Length);
+        var local = field.Destinations.Single(d => d.Group == "from");
+        Check.Equal(false, local.CanReorder);
+        Check.Equal(0, local.Positions.Length);
+        var before = LayoutResolver.Resolve(screen, entry);
+        var blocked = LayoutEditor.Apply(screen, entry, "B", new LayoutEdit.Position(1), before);
+        Check.Equal(field.ReorderError, blocked.Error);
+        Check.Equal(true, ReferenceEquals(entry, blocked.Preferences));
+        Check.Equal(true, ReferenceEquals(before, blocked.Result));
+        Reject(screen, entry, "B", new LayoutEdit.Position(2));
+        Reject(screen, entry, "B", new LayoutEdit.Move("from", 1));
+
+        var resized = Accept(screen, entry, "B", new LayoutEdit.Width(35));
+        ExpectPlacement(resized, "ABC|X", """{"B":{"container":"archive","order":1,"widthPercent":35}}""");
+        Check.Equal(entry.SourceJson, resized.Preferences.SourceJson);
+        var alternative = field.Destinations.Single(d => d.Group == "to");
+        Check.Equal(true, alternative.CanReorder);
+        Check.Equal("1,2", string.Join(",", alternative.Positions));
+        var moved = Accept(screen, resized.Preferences, "B", new LayoutEdit.Move("to", 1));
+        ExpectPlacement(moved, "AC|BX", """{"B":{"container":"to","order":1,"widthPercent":35}}""");
+        Check.Equal(0, moved.Result.Diagnostics.Length);
+
+        var cleared = Accept(screen, resized.Preferences, "B", new LayoutEdit.Move(null));
+        ExpectPlacement(cleared, "ABC|X", """{"B":{"widthPercent":35}}""");
+        Check.Equal(true, Inspect(screen, cleared.Preferences, "B").CanReorder);
+        var reordered = Accept(screen, cleared.Preferences, "B", new LayoutEdit.Position(1));
+        ExpectPlacement(reordered, "BAC|X", """{"B":{"widthPercent":35,"order":1}}""");
+        var reset = Accept(screen, resized.Preferences, "B", new LayoutEdit.Reset());
+        ExpectPlacement(reset, "ABC|X", "{}");
+        Check.Equal(0, reset.Result.Diagnostics.Length);
     }
 
     private static void MoveToEmptyGroup()

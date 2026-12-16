@@ -140,4 +140,30 @@ async function ResetFieldRepairsOrigin(ctx) {
     assert.deepEqual(await requests(page), {});
 }
 
-module.exports = [PendingAccessPruning, RemountRestoresExport, ResetFieldRepairsOrigin];
+async function StaleDestinationReorder(ctx) {
+    const { page, apply, codes, order, width } = ctx;
+    await apply('Outdated');
+    const quantity = await choose(page, 'quantity');
+    const position = quantity.locator('[data-edit=position]');
+    assert.ok((await codes()).includes('UnknownDestination'));
+    assert.ok(await position.isDisabled(), 'The obsolete destination blocks in-place ordering');
+    assert.ok((await quantity.locator('[data-reason=position]').innerText()).trim());
+
+    // A stale archive move blocks local placement without removing other legal destinations.
+    const handle = page.locator('button[data-move-item=quantity]');
+    assert.equal(await handle.getAttribute('data-positions'), '');
+    const destinations = JSON.parse(await handle.getAttribute('data-destinations'));
+    assert.ok(destinations.some(option => option.group === 'shipping' && !option.error));
+    assert.equal(await order(), defaultOrder);
+    await width('quantity', 50);
+
+    await changed(ctx, () => quantity.locator('[data-reset=group]').click());
+    assert.equal((await codes()).includes('UnknownDestination'), false);
+    assert.equal(await position.isDisabled(), false);
+    await changed(ctx, () => position.selectOption('1'));
+    assert.equal(await order(), 'quantity customerName deliveryDate reference | carrier tracking | costCenter');
+    await width('quantity', 50);
+    assert.deepEqual(await requests(page), { quantity: { widthPercent: 50, order: 1 } });
+}
+
+module.exports = [PendingAccessPruning, RemountRestoresExport, ResetFieldRepairsOrigin, StaleDestinationReorder];
