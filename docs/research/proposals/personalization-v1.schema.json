@@ -1,6 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "SIVAS Web personalization v1",
+  "description": "At most 64 nested objects or arrays, counting the root as depth 1. The reader enforces this limit even inside unknown properties.",
   "type": "object",
   "required": ["version", "components"],
   "properties": {
@@ -12,9 +13,19 @@
         "type": "object",
         "minProperties": 1,
         "properties": {
-          "widthPercent": { "type": "number", "exclusiveMinimum": 0, "maximum": 100 },
+          "widthPercent": {
+            "description": "A percentage exactly representable by a 96-bit unsigned coefficient and a decimal scale from 0 to 28. Validate without rounding.",
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 100,
+            "anyOf": [
+              { "multipleOf": 1e-26 },
+              { "multipleOf": 1e-27, "maximum": 79.228162514264337593543950335 },
+              { "multipleOf": 1e-28, "maximum": 7.9228162514264337593543950335 }
+            ]
+          },
           "container": { "$ref": "#/$defs/id" },
-          "order": { "type": "integer", "minimum": 1 }
+          "order": { "type": "integer", "minimum": 1, "maximum": 2147483647 }
         }
       }
     }

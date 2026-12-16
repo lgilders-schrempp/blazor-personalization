@@ -18,9 +18,17 @@ One document applies to one screen selected by the host. [Screen-wide coordinati
 
 | Optional property | Meaning when present | When omitted |
 |---|---|---|
-| `widthPercent` | [Percentage of the resolved container’s width](../scope-and-architecture.md#component-width), greater than 0 and at most 100. Respect the field’s declared bounds. | Start with the current default and apply the [width precedence rules](../mvp-design.md#width-precedence). |
+| `widthPercent` | [Percentage of the resolved container’s width](../scope-and-architecture.md#component-width), greater than 0 and at most 100. Apply the [v1 precision limit](#input-limits) and the field’s declared bounds. | Start with the current default and apply the [width precedence rules](../mvp-design.md#width-precedence). |
 | `container` | ID of an existing permitted destination. | Use the current default container. |
-| `order` | Positive integer requesting a one-based slot within the resolved destination. | Keep the default relative order. Place incoming fields after the remaining local fields in free slots. |
+| `order` | Integer from 1 through 2,147,483,647 requesting a one-based slot in the destination. | Keep the default relative order. Place incoming fields after the remaining local fields in free slots. |
+
+## Input limits
+
+- **Width precision.** The value must be exactly representable as a decimal with a 96-bit coefficient and a scale from 0 through 28. Equivalently, write it as `n / 10^s` with integer `n` from 1 through `79228162514264337593543950335` and integer `s` from 0 through 28. Trailing zeros and exponent notation do not change the value. For example, `1e-28` is valid and `1e-29` is too small. The reader rejects any width that would require rounding.
+- **Order.** The largest encodable slot is `2147483647`. The reader rejects `2147483648` as an invalid property. A valid slot beyond the resolved group size instead produces `OrderOutOfRange` during placement.
+- **Nesting.** Count the root object as depth 1. Each nested object or array adds one level, including inside unknown properties. Depth 64 is valid. At depth 65 the reader rejects the entire document with `InvalidDocument` and uses application defaults.
+
+A rejected width or order produces `InvalidProperty` for that property. Independent valid settings still apply. In every case the original input remains available.
 
 ## Resolving placement
 
@@ -42,9 +50,9 @@ Follow the [design rules](../mvp-design.md#resolution-rules) for permission inhe
 
 ## Evolution
 
-Add optional properties under version 1 only when older readers can safely ignore them. Skip unknown properties with a diagnostic and leave the input intact. Change the version when an existing property changes meaning or ignoring a new property would change required behavior.
+Add optional properties under version 1 only when older readers can safely ignore them. Within the [input limits](#input-limits), skip unknown properties with a diagnostic and leave the input intact. Change the version when an existing property changes meaning or ignoring a new property would change required behavior.
 
-Use the schema to check authored datasets. Runtime resolution can recover valid parts of a document that fails a property check. The current screen determines which IDs, destinations, positions and widths are allowed.
+Use the schema to check authored datasets. Its three width alternatives cover scales up to 26, 27 and 28 within the coefficient limit. Some validators round numbers before checking them. Pass the original JSON to the reader to verify exact precision and maximum nesting. Runtime resolution can recover valid parts of a document that fails a property check. The current screen determines which IDs, destinations, positions and widths are allowed.
 
 ## Ordering options
 

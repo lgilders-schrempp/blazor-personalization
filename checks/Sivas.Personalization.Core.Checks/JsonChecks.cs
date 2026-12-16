@@ -4,7 +4,8 @@ internal static class JsonChecks
 {
     public static void Register(List<Action> checks) => checks.AddRange([
         RoundTrip, ExportOnlyDeviations, UnreadableAndUnsupported, PartialRecovery,
-        UnknownProperties, UnavailableIds, DuplicateProperties, ExplicitSlotSurvivesExport, ExactNumbers
+        UnknownProperties, UnavailableIds, DuplicateProperties, ExplicitSlotSurvivesExport, ExactNumbers,
+        WidthPrecisionLimit, DocumentDepthLimit, OrderIntegerLimit
     ]);
 
     private static LayoutDeclaration Screen(bool available = true) => new([
@@ -132,6 +133,84 @@ internal static class JsonChecks
         Check.Equal("UnsupportedVersion", PersonalizationJson.Read("""
             {"version":1.00000000000000000000000000001,"components":{}}
             """).Diagnostics.Single().Code);
+    }
+
+    private static void WidthPrecisionLimit()
+    {
+        static Personalization ReadWidth(string number) => PersonalizationJson.Read(
+            """{"version":1,"components":{"name":{"container":"shipping","widthPercent":""" + number + "}}}");
+
+        // The largest 96-bit coefficient at scales 28 and 27, plus the smallest positive width.
+        foreach (var width in new[] { 1e-28m, 7.9228162514264337593543950335m, 79.228162514264337593543950335m })
+        {
+            var accepted = ReadWidth(Check.Snapshot(width));
+            Check.Equal(0, accepted.Diagnostics.Length);
+            Check.Equal(width, accepted.Components["name"].WidthPercent);
+        }
+
+        foreach (var number in new[]
+        {
+            "1e-29", "7.9228162514264337593543950336",
+            "79.228162514264337593543950336", "33.33333333333333333333333333333"
+        })
+        {
+            var preferences = ReadWidth(number);
+            Check.Equal(new ComponentPreference(Container: "shipping"), preferences.Components["name"]);
+            var result = LayoutResolver.Resolve(Screen(), preferences);
+            var issue = result.Diagnostics.Single();
+            Check.Equal("InvalidProperty", issue.Code);
+            Check.Equal("widthPercent", issue.Property);
+            var moved = result.Layout.Sections.Single().Groups[1].Items.Single();
+            Check.Equal("name", moved.Id);
+            Check.Equal(75m, moved.WidthPercent);
+        }
+    }
+
+    private static void DocumentDepthLimit()
+    {
+        // The root counts as one level even when the remaining containers belong to an extension.
+        static string Document(int depth) =>
+            """{"version":1,"components":{"name":{"widthPercent":40}},"future":""" +
+            new string('[', depth - 1) + "0" + new string(']', depth - 1) + "}";
+
+        var screen = Screen();
+        var accepted = LayoutResolver.Resolve(screen, PersonalizationJson.Read(Document(64)));
+        Check.Equal("UnknownProperty", accepted.Diagnostics.Single().Code);
+        Check.Equal(40m, accepted.Layout.Sections.Single().Groups[0].Items[0].WidthPercent);
+
+        var source = Document(65);
+        var rejected = PersonalizationJson.Read(source);
+        Check.Equal(source, rejected.SourceJson);
+        Check.Equal(0, rejected.Components.Count);
+        var result = LayoutResolver.Resolve(screen, rejected);
+        var issue = result.Diagnostics.Single();
+        Check.Equal("InvalidDocument", issue.Code);
+        Check.Equal(DiagnosticSeverity.Error, issue.Severity);
+        Check.Equal(null, issue.SectionKey);
+        Check.Equal(Check.Snapshot(LayoutResolver.Resolve(screen, Personalization.Empty).Layout),
+            Check.Snapshot(result.Layout));
+    }
+
+    private static void OrderIntegerLimit()
+    {
+        var largest = PersonalizationJson.Read("""
+            {"version":1,"components":{"name":{"order":2147483647,"widthPercent":40}}}
+            """);
+        Check.Equal(0, largest.Diagnostics.Length);
+        Check.Equal(int.MaxValue, largest.Components["name"].Order);
+        var result = LayoutResolver.Resolve(Screen(), largest);
+        Check.Equal("OrderOutOfRange", result.Diagnostics.Single().Code);
+
+        var overflow = PersonalizationJson.Read("""
+            {"version":1,"components":{"name":{"order":2147483648,"widthPercent":40}}}
+            """);
+        Check.Equal(new ComponentPreference(40), overflow.Components["name"]);
+        var issue = overflow.Diagnostics.Single();
+        Check.Equal("InvalidProperty", issue.Code);
+        Check.Equal("order", issue.Property);
+        var recovered = LayoutResolver.Resolve(Screen(), overflow);
+        Check.Equal(Check.Snapshot(result.Layout), Check.Snapshot(recovered.Layout));
+        Check.Equal(40m, recovered.Layout.Sections.Single().Groups[0].Items[0].WidthPercent);
     }
 
     private static void DuplicateProperties()
