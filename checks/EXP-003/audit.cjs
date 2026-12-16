@@ -176,7 +176,66 @@ async function IndependentConfigurators({ page, click }) {
     assert.deepEqual(await page.locator('[data-fixture-resolutions]').allInnerTexts(), ['1', '1']);
 }
 
+async function UnnamedDestinations({ page, click }) {
+    await click('mount-unnamed-destinations');
+    const fixture = page.locator('[data-unnamed-destinations]');
+    const group = title => fixture.locator('.sivas-group').filter({ has: page.locator('h2', { hasText: title }) });
+    const home = group('Original unnamed group');
+    const named = group('Named destination');
+    const other = group('Other unnamed group');
+    const field = '[data-item=unnamed-destination-field]';
+    const handle = fixture.locator('button[data-move-item=unnamed-destination-field]');
+    const controls = fixture.locator('.property-panel[data-field=unnamed-destination-field] fieldset');
+    const generated = async () => JSON.parse(await fixture.locator('[data-unnamed-export]').textContent());
+
+    async function movePointer(locator) {
+        await locator.scrollIntoViewIfNeeded();
+        const box = await locator.boundingBox();
+        assert.ok(box, 'The drag handle or destination is visible');
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    }
+
+    async function beginDrag(target) {
+        await movePointer(handle);
+        await page.mouse.down();
+        await controls.and(page.locator('[disabled]')).waitFor();
+        await movePointer(target.locator('h2'));
+    }
+
+    async function releaseDrag() {
+        await page.mouse.up();
+        await controls.and(page.locator(':not([disabled])')).waitFor();
+        assert.equal(await fixture.locator(field).count(), 1);
+    }
+
+    await home.locator(field).waitFor();
+    await beginDrag(named);
+    await named.and(page.locator('.is-allowed-target')).waitFor();
+    await releaseDrag();
+    await named.locator(field).waitFor();
+    const moved = { version: 1, components: { 'unnamed-destination-field': { container: 'named-destination' } } };
+    assert.deepEqual(await generated(), moved);
+
+    await beginDrag(other);
+    await other.and(page.locator('.is-denied-target, .is-allowed-target')).waitFor();
+    const otherTarget = await other.evaluate(group => ({
+        allowed: group.classList.contains('is-allowed-target'),
+        denied: group.classList.contains('is-denied-target')
+    }));
+    await releaseDrag();
+    assert.equal(await named.locator(field).count(), 1, 'Dropping on another unnamed group must leave the field in its current group');
+    assert.deepEqual(otherTarget, { allowed: false, denied: true });
+    assert.deepEqual(await generated(), moved);
+
+    await beginDrag(home);
+    await home.and(page.locator('.is-allowed-target')).waitFor();
+    await releaseDrag();
+    await home.locator(field).waitFor();
+    assert.equal(await other.locator(field).count(), 0);
+    assert.deepEqual(await generated(), { version: 1, components: {} });
+}
+
 module.exports = {
     editorChecks: [RapidRegrant],
-    registrationChecks: [RetainedSection, NestedDeclarations, StableSiblingOrder, OrderedCallbacks, EmptyDocumentTransition, EditableHostGuard, IndependentConfigurators]
+    registrationChecks: [RetainedSection, NestedDeclarations, StableSiblingOrder, OrderedCallbacks, EmptyDocumentTransition, EditableHostGuard, IndependentConfigurators, UnnamedDestinations]
 };

@@ -69,6 +69,10 @@ internal sealed class ConfiguratorState
         Changed?.Invoke();
     }
 
+    internal string? UnnamedHomeGroupKey(string fieldId) =>
+        _options.TryGetValue(fieldId, out var field) && field.DefaultGroup == null
+            ? _screen?.HomeGroupKey(fieldId) : null;
+
     internal void Present(SivasScreen screen, ResolutionResult result)
     {
         if (!_preview || screen.LayoutSession != _session)

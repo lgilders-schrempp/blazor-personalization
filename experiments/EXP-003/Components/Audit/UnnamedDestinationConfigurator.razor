@@ -1,0 +1,32 @@
+<section data-unnamed-destinations>
+    <h3>Unnamed group destinations</h3>
+
+    <SivasConfigurator Session="_session">
+        <fieldset disabled inert>
+            <SivasScreen @ref="_screen" LayoutSession="_session" OnResolved="Published">
+                <SivasSection Id="unnamed-destination-section">
+                    <SivasGroup Title="Original unnamed group">
+                        <SivasLayoutItem Id="unnamed-destination-field" Layout="@(new LayoutOptions(CanMove: true))"><input aria-label="Movable field" /></SivasLayoutItem>
+                    </SivasGroup>
+                    <SivasGroup Id="named-destination" Title="Named destination">
+                        <SivasLayoutItem Id="named-resident"><input aria-label="Named group resident" /></SivasLayoutItem>
+                    </SivasGroup>
+                    <SivasGroup Title="Other unnamed group">
+                        <SivasLayoutItem Id="other-unnamed-resident"><input aria-label="Other unnamed group resident" /></SivasLayoutItem>
+                    </SivasGroup>
+                </SivasSection>
+            </SivasScreen>
+        </fieldset>
+    </SivasConfigurator>
+    <output data-unnamed-export>@_generated</output>
+</section>
+
+@code {
+    private readonly PersonalizationSession _session = new(Personalization.Empty, () => Task.FromResult(true));
+    private SivasScreen? _screen;
+    private string? _generated;
+
+    protected override Task OnInitializedAsync() => _session.TryPreviewAsync(_session.Accepted);
+
+    private void Published(ResolutionResult _) => _generated = _screen?.ExportJson();
+}

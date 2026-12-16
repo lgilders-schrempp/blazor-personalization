@@ -43,6 +43,12 @@
         <IndependentConfigurator Name="Left" />
         <IndependentConfigurator Name="Right" />
     }
+    <button type="button" id="mount-unnamed-destinations" disabled="@_mountUnnamedDestinations"
+            @onclick="() => _mountUnnamedDestinations = true">Mount unnamed destination fixture</button>
+    @if (_mountUnnamedDestinations)
+    {
+        <UnnamedDestinationConfigurator />
+    }
 </main>
 
 @code {
@@ -51,7 +57,7 @@
         """);
     private SivasScreen? _screen;
     private Personalization _preferences = Personalization.Empty;
-    private bool _insert, _reversed, _mountConfigurators;
+    private bool _insert, _reversed, _mountConfigurators, _mountUnnamedDestinations;
     private int _iteration, _count;
     private string _diagnostics = "";
 

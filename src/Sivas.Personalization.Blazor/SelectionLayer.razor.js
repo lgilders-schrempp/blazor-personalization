@@ -183,7 +183,7 @@ function connectGestures(overlay, bridge, getItem, getGroups, refresh) {
                 .map(destination => [destination.group ?? null, destination]));
             const sourceGroup = item.closest('.sivas-group');
             if (!sourceGroup || (!slots.positions.includes(slots.order) && !destinations.size)) return;
-            details = { ...slots, sourceGroup, destinations };
+            details = { ...slots, sourceGroup, destinations, unnamedHomeKey: handle.dataset.unnamedHomeKey };
         } else {
             details = resizeOptions(handle, item, container);
             if (!details) return;
@@ -223,8 +223,13 @@ function connectGestures(overlay, bridge, getItem, getGroups, refresh) {
     }
 
     function destinationFor(gesture, group) {
-        if (group.parentElement === gesture.sourceGroup.parentElement) {
-            return gesture.destinations.get(group.dataset.group ?? null);
+        if (group.parentElement !== gesture.sourceGroup.parentElement) return;
+        const id = group.dataset.group;
+        if (id !== undefined) return gesture.destinations.get(id);
+
+        // Only the declaration's actual unnamed home maps to the return-home destination.
+        if (gesture.unnamedHomeKey && group.dataset.unnamedGroupKey === gesture.unnamedHomeKey) {
+            return gesture.destinations.get(null);
         }
     }
 
@@ -234,7 +239,6 @@ function connectGestures(overlay, bridge, getItem, getGroups, refresh) {
             for (const group of getGroups()) {
                 if (group === gesture.sourceGroup) continue;
                 const destination = destinationFor(gesture, group);
-                if (!destination && !group.hasAttribute('data-group')) continue;
                 next.set(group, destination && !destination.error ? allowedClass : deniedClass);
             }
         }

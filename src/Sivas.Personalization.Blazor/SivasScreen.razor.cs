@@ -32,6 +32,9 @@ public partial class SivasScreen : IAsyncDisposable
     public string? ExportJson() => _disposed || _exportSuspended || _declaration == null || _applied == null
         ? null : PersonalizationJson.Write(_declaration, _applied);
 
+    internal string? HomeGroupKey(string fieldId) =>
+        _declaration?.Entries.FirstOrDefault(node => node.Id == fieldId)?.ParentKey;
+
     internal FieldOptions? Inspect(string id) =>
         LayoutEditor.Inspect(_declaration!, _applied!, id, _result);
 

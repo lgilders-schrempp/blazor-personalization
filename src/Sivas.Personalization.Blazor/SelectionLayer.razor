@@ -21,6 +21,7 @@
                 <button type="button" class="move-handle" data-move-item="@id"
                         data-order="@field.Order" data-positions="@string.Join(',', field.Positions)"
                         data-destinations="@JsonSerializer.Serialize(field.Destinations, JsonSerializerOptions.Web)"
+                        data-unnamed-home-key="@State.UnnamedHomeGroupKey(id)"
                         aria-label="Move @id" tabindex="-1" title="@(reorder ? "Drag to move or use Alt + Up / Down to reorder" : "Drag to another group")"></button>
             }
             @if (field.CanResize)

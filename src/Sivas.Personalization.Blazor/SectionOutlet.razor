@@ -5,7 +5,8 @@
         {
             if (!_groups.TryGetValue(group.Key, out var declaration))
                 continue;
-            <section @key="group.Key" class="sivas-group" data-group="@group.Id">
+            <section @key="group.Key" class="sivas-group" data-group="@group.Id"
+                     data-unnamed-group-key="@(group.Id == null ? group.Key : null)">
                 @if (declaration.Title is { } title)
                 {
                     <h2>@title</h2>
