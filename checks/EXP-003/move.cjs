@@ -97,6 +97,31 @@ async function deniedDrop(ctx, target) {
     assert.deepEqual(await documentRequests(page), requests);
 }
 
+async function MovePastFixedField(ctx) {
+    const { page, order, width } = ctx;
+    await preview(ctx);
+    await begin(page, 'quantity');
+
+    // Carrier accepts an insertion before it. Its trailing edge skips fixed Tracking.
+    const carrier = item(page, 'carrier');
+    await hover(page, carrier, 0.15);
+    await showTarget(page, 'shipping', 1, 50);
+    const before = await insertion(page).boundingBox();
+    assert.ok(Math.abs(before.x + before.width / 2 - (await carrier.boundingBox()).x) < 1);
+
+    await hover(page, carrier, 0.85);
+    await showTarget(page, 'shipping', 3, 50);
+    const marker = await insertion(page).boundingBox();
+    const fixed = await item(page, 'tracking').boundingBox();
+    assert.ok(Math.abs(marker.x + marker.width / 2 - (fixed.x + fixed.width)) < 1,
+        'Position 3 must be marked after Tracking');
+    assert.ok(Math.abs(marker.y - fixed.y) < 1);
+    assert.ok(Math.abs(marker.height - fixed.height) < 1);
+    await drop(ctx, 'quantity', 'shipping');
+    assert.equal(await order(), 'customerName deliveryDate reference | carrier tracking quantity | costCenter');
+    await width('quantity', 50);
+}
+
 async function MoveRoundTrip(ctx) {
     const { page, click, read, wait, order, group, carrier, quantity, width, messages, vendor } = ctx;
     await page.setViewportSize({ width: 820, height: 980 });
@@ -267,4 +292,4 @@ async function MoveUnavailableTarget(ctx) {
     assert.deepEqual(await documentRequests(page), {});
 }
 
-module.exports = [MoveRoundTrip, MoveRestrictions, MoveUnavailableTarget];
+module.exports = [MoveRoundTrip, MovePastFixedField, MoveRestrictions, MoveUnavailableTarget];

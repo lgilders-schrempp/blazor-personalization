@@ -304,16 +304,17 @@ function connectGestures(overlay, bridge, getItem, getGroups, refresh) {
         const displayPosition = position ?? destination.order;
         const label = 'Position ' + displayPosition + ' · ' + (destination.width == null ? 'Auto' : destination.width + '%');
 
-        if (position !== undefined) {
+        if (position !== undefined && position === edge.boundary) {
             return { group: group.dataset.group ?? '', position, label, bounds: edge.bounds, left: edge.left };
         }
 
-        // Anchor an automatic drop to the next visible wrapper, or the end of the last row.
+        // A fixed resident can move the legal slot past the hovered edge.
+        // Anchor that slot and automatic drops to the next visible field or row end.
         const next = members.find(member => member.order >= displayPosition);
         const anchor = next ?? members.at(-1);
         const bounds = anchor?.bounds ?? groupBounds;
         const left = next ? bounds.left : anchor ? bounds.right : container?.getBoundingClientRect().left ?? bounds.left;
-        return { group: group.dataset.group ?? '', label, bounds, left };
+        return { group: group.dataset.group ?? '', position, label, bounds, left };
     }
 
     function moveTarget(gesture) {
