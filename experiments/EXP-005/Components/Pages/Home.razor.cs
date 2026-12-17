@@ -126,8 +126,24 @@ public partial class Home : IDisposable
         StateHasChanged();
     }
 
-    private void LoadNextRecord()
+    // Hold the application callback across renders to exercise asynchronous navigation.
+    private bool _pauseLoad;
+    private TaskCompletionSource? _pendingLoad;
+
+    private async Task LoadNextRecord()
     {
+        if (_pauseLoad)
+        {
+            _pendingLoad = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            try
+            {
+                await _pendingLoad.Task;
+            }
+            finally
+            {
+                _pendingLoad = null;
+            }
+        }
         _record++;
         _saved = new Order { Quantity = 7 + _record, Carrier = $"Carrier {_record}" };
         RestartEditing();
@@ -185,6 +201,7 @@ public partial class Home : IDisposable
     public void Dispose()
     {
         _disposed = true;
+        _pendingLoad?.TrySetCanceled();
         _pendingSave?.TrySetResult();
     }
 

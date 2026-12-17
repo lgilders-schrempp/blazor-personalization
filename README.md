@@ -41,6 +41,7 @@ node checks/EXP-005/decisions.cjs
 node checks/EXP-005/batch.cjs
 node checks/EXP-005/block.cjs
 node checks/EXP-005/stale.cjs
+node checks/EXP-005/navigation.cjs
 ```
 
 ## Run EXP-004

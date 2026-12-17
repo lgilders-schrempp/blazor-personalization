@@ -151,6 +151,12 @@
                 }
                 <details>
                     <summary>Experiment controls</summary>
+                    <label><input id="@_form.DomId("pause-load")" type="checkbox" @bind="_pauseLoad" /> Pause record load</label>
+                    @if (_pendingLoad != null)
+                    {
+                        <button class="secondary" id="@_form.DomId("complete-load")" @onclick="() => _pendingLoad?.TrySetResult()">Complete load</button>
+                        <button class="secondary" id="@_form.DomId("cancel-load")" @onclick="() => _pendingLoad?.TrySetCanceled()">Cancel load</button>
+                    }
                     <label><input id="@_form.DomId("fail-save")" type="checkbox" @bind="_failSave" /> Simulate failed save</label>
                     <label><input id="@_form.DomId("pause-save")" type="checkbox" @bind="_pauseSave" /> Pause business save</label>
                     @if (_pendingSave != null)

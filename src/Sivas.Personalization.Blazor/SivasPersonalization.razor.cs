@@ -183,8 +183,11 @@ public partial class SivasPersonalization : IAsyncDisposable
         if (_disposed || generation != _generation)
             return;
         if (ready && request.Change.HasDelegate)
-            await request.Change.InvokeAsync();
-        else if (!ready && !Busy && !NavigationPending)
+        {
+            await ChangeRecordAsync(request.Change);
+            return;
+        }
+        if (!ready && !Busy && !NavigationPending)
         {
             if (!ResolveDirty.HasDelegate && !Save.HasDelegate && !Discard.HasDelegate)
             {
@@ -200,6 +203,30 @@ public partial class SivasPersonalization : IAsyncDisposable
         }
         if (!_disposed)
             StateHasChanged();
+    }
+
+    // Parent renders during a load must not release the acquired record lock.
+    private async Task ChangeRecordAsync(EventCallback change)
+    {
+        var generation = _generation;
+        _working = true;
+        try
+        {
+            StateHasChanged();
+            await change.InvokeAsync();
+        }
+        catch (OperationCanceledException)
+        {
+            // Keep the original record and any already confirmed business outcome.
+        }
+        finally
+        {
+            if (!_disposed && generation == _generation)
+            {
+                _working = false;
+                StateHasChanged();
+            }
+        }
     }
 
     // Stamp both prompt types before displaying them. A later edit invalidates
@@ -469,9 +496,11 @@ public partial class SivasPersonalization : IAsyncDisposable
             {
                 _committed = true;
                 if (decision.Request is { Change.HasDelegate: true } change)
-                    await change.Change.InvokeAsync();
-                else
-                    Session.Resume(decision.Request?.Layout);
+                {
+                    await ChangeRecordAsync(change.Change);
+                    return;
+                }
+                Session.Resume(decision.Request?.Layout);
                 if (!_disposed)
                     StateHasChanged();
                 return;
