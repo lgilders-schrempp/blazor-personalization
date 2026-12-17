@@ -12,8 +12,11 @@ public partial class Checklist : IAsyncDisposable
     private const string RecordId = "RC-1042";
     private SivasForm _form = default!;
 
-    // A complete incoming layout for the deferred-update check.
+    // Distinct snapshots let the checks detect a replay of an older delivery.
     private int _delivery;
+    private static readonly Personalization NarrowerNote = PersonalizationJson.Read("""
+        {"version":1,"components":{"checklist-note-1":{"widthPercent":25}}}
+        """);
     private static readonly Personalization WiderNote = PersonalizationJson.Read("""
         {"version":1,"components":{"checklist-note-1":{"widthPercent":75}}}
         """);

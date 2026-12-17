@@ -31,6 +31,8 @@ public partial class SivasPersonalization : IAsyncDisposable
     private bool Busy => IsSaving?.Invoke() == true;
     internal bool InputBlocked { get; private set; }
     internal bool EntryBlocked { get; private set; }
+    internal bool SavingLayout => _pendingLayoutSave != null;
+    private object? _pendingLayoutSave;
     internal bool ShowPrompt => Pending && _stamp != null && _custom == null;
     public bool IsPreviewing => Session.IsPreviewing;
     public bool Pending => _requested != null;
@@ -76,6 +78,7 @@ public partial class SivasPersonalization : IAsyncDisposable
                 CloseRequest();
                 EntryBlocked = false;
                 _confirmed = null;
+                _pendingLayoutSave = null;
                 InputBlocked = false;
                 _working = false;
                 if (IsPreviewing)
@@ -182,6 +185,8 @@ public partial class SivasPersonalization : IAsyncDisposable
             : await Session.TryLockForUpdateAsync();
         if (_disposed || generation != _generation)
             return;
+        if (ready && request.Layout != null)
+            _pendingLayoutSave = null;
         if (ready && request.Change.HasDelegate)
         {
             await ChangeRecordAsync(request.Change);
@@ -302,9 +307,25 @@ public partial class SivasPersonalization : IAsyncDisposable
         string? json = null;
         if (save && LayoutSaved.HasDelegate)
         {
-            if (Screen is not { ReadyForInput: true } screen || (json = screen.ExportJson()) == null)
+            if (SavingLayout || Screen is not { } screen)
+                return;
+            if (!screen.ReadyForInput)
+            {
+                // A structural refresh withdraws the export. Wait for the latest
+                // declaration, unless Cancel or a new preview supersedes this Save.
+                var pending = _pendingLayoutSave = new object();
+                StateHasChanged();
+                await screen.WaitForPresentationAsync();
+                if (_disposed || _pendingLayoutSave != pending)
+                    return;
+                _pendingLayoutSave = null;
+                if (!IsPreviewing || IsBusy || Screen != screen || Current != local)
+                    return;
+            }
+            if (!screen.ReadyForInput || (json = screen.ExportJson()) == null)
                 return;
         }
+        _pendingLayoutSave = null;
         Session.FinishPreview(save);
         _release = true;
         StateHasChanged();

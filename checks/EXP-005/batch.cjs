@@ -67,19 +67,44 @@ async function parentCommit(ctx, result) {
     assert.equal(await field('checklist-attempts').innerText(), '1');
 }
 
-async function deferredDuringReview(ctx) {
+async function deferredDuringReview(ctx, duringPreview) {
     const { click, field, wait, page } = ctx;
+    // Count actual preview transitions and visible widths across the keyed form replacement.
+    await field(note).waitFor();
+    await page.evaluate(() => {
+        let preview = false;
+        const observed = window.layoutChanges = { entries: 0, widths: [] };
+        const sample = () => {
+            const active = !!document.getElementById('save-layout');
+            if (active && !preview) observed.entries++;
+            preview = active;
+            const width = document.querySelector('[data-item="checklist-note-1"]')?.dataset.width;
+            if (width && observed.widths.at(-1) !== width) observed.widths.push(width);
+        };
+        sample();
+        new MutationObserver(sample).observe(document.body, {
+            subtree: true, childList: true, attributes: true, attributeFilter: ['data-width']
+        });
+    });
+    const deliver = async () => {
+        await click('checklist-narrow');
+        await click('checklist-external');
+        await wait('checklist-deliveries', '2');
+        await field('deferred').waitFor();
+        assert.equal(await page.locator('[data-item="' + note + '"]').getAttribute('data-width'), '50');
+    };
     await review(ctx);
-    await click('checklist-external');
-    await field('deferred').waitFor();
-    assert.equal(await page.locator('[data-item="' + note + '"]').getAttribute('data-width'), '50');
+    if (!duringPreview) await deliver();
     await click('review-save');
     await field('save-layout').waitFor();
-    assert.equal(await page.locator('[data-item="' + note + '"]').getAttribute('data-width'), '50');
-    await click('cancel-layout');
+    if (duringPreview) await deliver();
+    await click(duringPreview ? 'save-layout' : 'cancel-layout');
     await page.locator('[data-item="' + note + '"][data-width="75"]').waitFor();
+    await page.waitForFunction(() => !document.querySelector('fieldset.business').inert);
     await wait('checklist-batches', '1');
     assert.equal(await field('review-count').innerText(), '1');
+    assert.equal(await field('checklist-attempts').innerText(), '1');
+    assert.deepEqual(await page.evaluate(() => window.layoutChanges), { entries: 1, widths: ['50', '75'] });
 }
 
 run([
@@ -87,5 +112,6 @@ run([
     ['Custom review waits for a successful parent commit', ctx => parentCommit(ctx, 'confirm')],
     ['Custom review preserves a rejected batch', ctx => parentCommit(ctx, 'reject')],
     ['Newer staged changes prevent preview after confirmation', ctx => parentCommit(ctx, 'late')],
-    ['External layout waits through the custom decision and preview', deferredDuringReview]
+    ['Latest delivery during custom review waits for Cancel', ctx => deferredDuringReview(ctx, false)],
+    ['Latest delivery during custom preview waits for Save', ctx => deferredDuringReview(ctx, true)]
 ].map(([name, test]) => [name, '/checklist/custom', test]));

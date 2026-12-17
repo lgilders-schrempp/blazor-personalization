@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const run = require('../EXP-004/business.cjs');
+const { observeReads } = require('../EXP-003/order.cjs');
 
 async function layoutContract({ page, click, field, wait }) {
     const customer = page.locator('[data-item="customer"]');
@@ -76,7 +77,57 @@ async function simultaneousDelivery({ page, click, field, wait }) {
     assert.equal(await field('submits').innerText(), '0 / 0');
 }
 
+async function delayedSave({ page, click, field, wait }, outcome) {
+    await observeReads(page);
+    await page.reload();
+    await wait('resolutions', '1');
+    await page.getByText('Experiment controls', { exact: true }).click();
+    await click('width-only');
+    await wait('mode', 'Preview');
+    const local = { version: 1, components: { quantity: { widthPercent: 40 } } };
+    await page.locator('[data-item="quantity"][data-width="40"]').waitFor();
+    assert.deepEqual(JSON.parse(await field('generated-json').inputValue()), local);
+
+    await page.evaluate(() => { orderProbe.hold = true; });
+    await click('empty-group');
+    await page.waitForFunction(() => !!orderProbe.release);
+    try {
+        await click('save-layout');
+        if (outcome === 'revoke') await click('revoke');
+        await click('external');
+        await wait('external-deliveries', '1');
+        assert.equal(await field('layout-writes').innerText(), '0');
+        assert.equal(await field('generated-json').inputValue(), '');
+        assert.equal(await field('save-layout').isDisabled(), true);
+        assert.equal(await field('cancel-layout').isEnabled(), true);
+        assert.equal(await field('reference').isDisabled(), true);
+        if (outcome === 'cancel') {
+            await click('cancel-layout');
+            await wait('mode', 'Editing');
+        }
+    } finally {
+        await page.evaluate(() => orderProbe.release());
+    }
+    await wait('active', 'Relocated');
+    await page.waitForFunction(() => {
+        const region = document.querySelector('fieldset[data-sivas-record]');
+        return !region.disabled && !region.inert;
+    });
+    await click('external-echo');
+    await wait('external-deliveries', '2');
+    assert.equal(await field('mode').innerText(), 'Editing');
+    assert.equal(await field('submits').innerText(), '0 / 0');
+    assert.equal(await field('layout-writes').innerText(), outcome === 'cancel' ? '0' : '1');
+    if (outcome !== 'cancel') {
+        assert.deepEqual(JSON.parse(await field('layout-writes').getAttribute('data-json')),
+            outcome === 'revoke' ? { version: 1, components: {} } : local);
+    }
+}
+
 run([
+    ['Save waits for presentation and writes once', '/', ctx => delayedSave(ctx, 'save')],
+    ['Waiting Save respects revoked access', '/', ctx => delayedSave(ctx, 'revoke')],
+    ['Cancel withdraws a waiting Save', '/', ctx => delayedSave(ctx, 'cancel')],
     ['Save reports the local JSON once before deferred replay', '/', simultaneousDelivery],
     ['Target markup loads preferences and publishes only accepted JSON', '/target', layoutContract],
     ['Target form keeps business Save and Discard independent of layout Save', '/target', businessContract]

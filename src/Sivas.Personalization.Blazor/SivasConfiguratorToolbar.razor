@@ -1,7 +1,8 @@
 @if (Session.IsPreviewing)
 {
     <button type="button" class="secondary" id="@(Owner?.IdPrefix)cancel-layout" @onclick="() => OnExit.InvokeAsync(false)">Cancel</button>
-    <button type="button" class="primary" id="@(Owner?.IdPrefix)save-layout" @onclick="() => OnExit.InvokeAsync(true)">Save layout</button>
+    <button type="button" class="primary" id="@(Owner?.IdPrefix)save-layout" disabled="@(Owner?.SavingLayout == true)"
+            @onclick="() => OnExit.InvokeAsync(true)">@(Owner?.SavingLayout == true ? "Saving…" : "Save layout")</button>
 }
 else
 {
