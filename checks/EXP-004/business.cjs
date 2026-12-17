@@ -38,7 +38,7 @@ async function order({ page, field, click, wait }, vendor) {
     await wait('submits', '1 / 1');
     await wait('changes', '1 / 1');
     if (vendor) await wait('vendor-changes', '1');
-    await page.locator('.inspector summary').click();
+    await page.getByText('Experiment controls', { exact: true }).click();
     await click('fail-save');
     await field('quantity').fill('16');
     await click('next-record');

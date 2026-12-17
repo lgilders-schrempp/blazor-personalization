@@ -78,7 +78,7 @@ Run the shared workflow with native Blazor editors and again with the composed R
 
 ### Application integration
 
-**WEB-051 through WEB-059 · Pending verification in [EXP-004](proposals/EXP-004-application-integration.md).** Run the full Core checks and exercise the [browser scenarios](verification-plan.md#implementation-sequence) against the migrated order form with native editors and the composed Radzen Carrier. The [EXP-003 results](experiments/EXP-003-live-configurator.md) establish the behavior to preserve.
+**WEB-051 through WEB-059 · [Verified on the EXP-004 forms](experiments/EXP-004-application-integration.md#verification-and-limits).** Run the full Core checks and exercise the [browser scenarios](verification-plan.md#implementation-sequence) against the migrated order form with native editors and the composed Radzen Carrier. The [EXP-003 results](experiments/EXP-003-live-configurator.md) establish the behavior to preserve.
 
 | Exercise | Pass condition |
 |---|---|

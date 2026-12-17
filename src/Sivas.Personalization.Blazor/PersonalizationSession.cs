@@ -23,6 +23,15 @@ public sealed class PersonalizationSession(PreferencesDocument initial, Func<Tas
         return true;
     }
 
+    // Called only while the screen still holds the confirmed business-save lease.
+    internal void Resume(PreferencesDocument? request)
+    {
+        if (request != null)
+            _preview = request;
+        else
+            ApplyDeferred();
+    }
+
     public void FinishPreview(bool save)
     {
         if (_preview == null)

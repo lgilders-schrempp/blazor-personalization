@@ -11,7 +11,9 @@ public partial class SivasScreen : IAsyncDisposable
 {
     [Parameter] public PreferencesDocument? Preferences { get; set; }
     [Parameter] public PersonalizationSession? LayoutSession { get; set; }
+    internal PersonalizationSession? Session => Owner?.Session ?? LayoutSession;
     [CascadingParameter] internal ConfiguratorState? Configurator { get; set; }
+    [CascadingParameter(Name = "BusinessRegion")] private SivasPersonalization? Owner { get; set; }
     [CascadingParameter] private EditContext? Form { get; set; }
     [Parameter] public object? EditSession { get; set; }
     [Parameter] public EventCallback<ResolutionResult> OnResolved { get; set; }
@@ -26,7 +28,7 @@ public partial class SivasScreen : IAsyncDisposable
             _applied.Components.SequenceEqual(preferences.Components));
 
     internal bool ReadyForInput => !_disposed && _presentedRevision == _registry.Revision &&
-        LayoutSession != null && Displays(LayoutSession.Current);
+        Session != null && Displays(Session.Current);
 
     // Null withdraws a previous download while its declaration is being replaced.
     public string? ExportJson() => _disposed || _exportSuspended || _declaration == null || _applied == null
@@ -44,7 +46,7 @@ public partial class SivasScreen : IAsyncDisposable
         var outcome = LayoutEditor.Apply(_declaration!, _applied!, id, edit, _result);
         if (outcome.Error != null || Displays(outcome.Preferences))
             return outcome.Error;
-        if (LayoutSession?.IsPreviewing != true || !await LayoutSession.TryPreviewAsync(outcome.Preferences))
+        if (Session?.IsPreviewing != true || !await Session.TryPreviewAsync(outcome.Preferences))
             return "The layout is no longer being edited.";
         _registry.Invalidate();
         return null;
@@ -81,18 +83,20 @@ public partial class SivasScreen : IAsyncDisposable
 
     protected override void OnParametersSet()
     {
-        if (LayoutSession != null && Preferences != null)
+        if (Session != null && Preferences != null)
             throw new InvalidOperationException("Supply either LayoutSession or Preferences on a screen.");
         // A replacement session would let an editable host bypass the clean-entry guard.
         if (Form != null && Form == _boundForm)
         {
-            if (LayoutSession != _boundSession)
+            if (Session != _boundSession)
                 throw new InvalidOperationException("Keep the same LayoutSession for the lifetime of an EditContext.");
-            if (LayoutSession == null && _applied != null && !Displays(Preferences ?? PreferencesDocument.Empty))
+            if (Session == null && _applied != null && !Displays(Preferences ?? PreferencesDocument.Empty))
                 throw new InvalidOperationException("Use a guarded LayoutSession to change preferences in an EditForm.");
         }
+        if (Owner != null)
+            Owner.Screen = this;
         _boundForm = Form;
-        _boundSession = LayoutSession;
+        _boundSession = Session;
         _registry.Begin();
     }
 
@@ -120,6 +124,8 @@ public partial class SivasScreen : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         _disposed = true;
+        if (Owner?.Screen == this)
+            Owner.Screen = null;
         Configurator?.Detach(this);
         _presentation?.TrySetResult();
         _notifications.Clear();
@@ -211,7 +217,7 @@ public partial class SivasScreen : IAsyncDisposable
             DeclarationCount++;
         }
 
-        var preferences = LayoutSession?.Current ?? Preferences ?? PreferencesDocument.Empty;
+        var preferences = Session?.Current ?? Preferences ?? PreferencesDocument.Empty;
         bool resolve = changed || _result == null || !Displays(preferences);
         if (resolve)
         {

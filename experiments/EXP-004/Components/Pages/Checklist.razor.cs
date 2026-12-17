@@ -1,9 +1,20 @@
 using Microsoft.AspNetCore.Components.Forms;
+using Sivas.Personalization.Blazor;
+using Sivas.Personalization.Core;
 
 namespace Experiment.Components.Pages;
 
 public partial class Checklist : IAsyncDisposable
 {
+    private const string RecordId = "RC-1042";
+    private SivasPersonalization _owner = default!;
+
+    // A complete incoming layout for the deferred-update check.
+    private int _delivery;
+    private static readonly Personalization WiderNote = PersonalizationJson.Read("""
+        {"version":1,"components":{"checklist-note-1":{"widthPercent":75}}}
+        """);
+
     private ChecklistItem[] _saved =
     [
         new(1, "Packaging condition") { Note = "Outer cartons intact", Quantity = 12, DueDate = new DateOnly(2026, 12, 21) },
@@ -69,7 +80,7 @@ public partial class Checklist : IAsyncDisposable
         return !_context.GetValidationMessages().Any();
     }
 
-    private async Task SaveAsync()
+    private async Task SaveAsync(RecordOperation operation)
     {
         if (_saving)
         {
@@ -88,6 +99,7 @@ public partial class Checklist : IAsyncDisposable
         {
             _context.MarkAsUnmodified();
             _status = "No changes to save.";
+            operation.Accept();
             return;
         }
 
@@ -105,6 +117,7 @@ public partial class Checklist : IAsyncDisposable
                 {
                     _context.MarkAsUnmodified();
                     _status = "Checklist saved.";
+                    operation.Accept();
                 }
             }
             else
@@ -147,7 +160,7 @@ public partial class Checklist : IAsyncDisposable
 
     private void CompleteSave() => _pendingSave?.TrySetResult();
 
-    private void Discard()
+    private void Discard(RecordOperation operation)
     {
         if (_saving)
         {
@@ -156,6 +169,7 @@ public partial class Checklist : IAsyncDisposable
 
         ResetWorkingCopy();
         _status = "Checklist changes discarded.";
+        operation.Accept();
     }
 
     public ValueTask DisposeAsync()

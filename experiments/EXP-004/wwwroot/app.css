@@ -126,7 +126,6 @@ kbd {
 }
 .notice p { margin: 2px 0 0; }
 .business:disabled input { color: var(--muted); }
-.datasets #reset { margin-left: auto; }
 
 .workspace {
     display: grid;
@@ -151,8 +150,7 @@ kbd {
     box-shadow: 0 1px 2px #14283e0d;
 }
 
-.sivas-fields { display: flex; flex-wrap: wrap; margin: -6px; align-items: flex-start; }
-.sivas-item { min-width: 0; max-width: 100%; padding: 6px; }
+.sivas-item { min-width: 0; }
 .sivas-item label, .sivas-item small, .validation-message {
     display: block;
     overflow-wrap: anywhere;
@@ -187,6 +185,21 @@ kbd {
 }
 .metrics dt { color: var(--muted); }
 .metrics dd { max-width: 125px; margin: 0; overflow-wrap: anywhere; font-weight: 700; text-align: right; }
+.export { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; margin-bottom: 14px; }
+.export label { font-weight: 650; }
+.export a { color: var(--teal); font-size: .88rem; }
+.inspector textarea {
+    display: block;
+    width: 100%;
+    margin-top: 6px;
+    resize: vertical;
+    border-radius: 6px;
+    border: 1px solid var(--line);
+    background: var(--canvas);
+    color: var(--ink);
+    padding: 8px;
+    font: 12px/1.45 ui-monospace, monospace;
+}
 .issues { margin: 0 0 12px; padding-left: 18px; color: var(--danger); overflow-wrap: anywhere; }
 .success { color: var(--teal); }
 details { border-top: 1px solid var(--line); padding-top: 10px; }

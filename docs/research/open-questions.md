@@ -51,13 +51,13 @@ These candidates inform [future planning](project-state.md#investigation-candida
 
 ## Application integration
 
-Use the [EXP-004 gates](proposals/EXP-004-application-integration.md#migration-and-verification) to resolve these questions.
+The [EXP-004 results](experiments/EXP-004-application-integration.md) address the tested forms. The remaining limits guide further work.
 
-| ID | Question | Discriminating check |
+| ID | Question | Findings and remaining work |
 |---|---|---|
-| Q-022 | Where does native pending-input detection need an editor adapter? | Compare an empty optional field, an incomplete number, composition and a buffered control with a popup outside the form. Verify that only the owning screen waits. |
-| Q-023 | Can one business contract support both an editable record and a parent-owned batch? | Delay a save, remount the same record, then replace it. Verify exactly one continuation on the same record and none on a replacement, even if its key is later reused. |
-| Q-024 | Can the default controls handle both forms without page-specific synchronization? | Compare the conditional markup and coordination code that survive the two paired diffs. Check that unavailable actions never appear and business navigation stays independent. |
+| Q-022 | Where does native pending-input detection need an editor adapter? | The [guard and checklist](experiments/EXP-004-application-integration.md#stage-3--reuse) handled optional fields, partial numbers, composition and buffered native text. A popup outside the form remains untested. |
+| Q-023 | Can one business contract support both an editable record and a parent-owned batch? | Yes for both [tested forms](experiments/EXP-004-application-integration.md#stage-2--decisions-and-layout-delivery). Late decisions could not resume on a replacement. A staged batch waited for simulated acceptance. |
+| Q-024 | Can the default controls handle both forms without page-specific synchronization? | Both use the same controls. Order navigation stays in the application. Review [remaining wiring](experiments/EXP-004-application-integration.md#integration-cost) before deciding whether more can be shared. |
 
 ## Preference compatibility
 
@@ -69,7 +69,7 @@ The [compatibility rules](scope-and-architecture.md#preference-compatibility) ar
 |---|---|---|
 | Q-001 | How can edits, focus and validation survive reparenting? | Historical for layout changes. [EXP-003](experiments/EXP-003-blazor.md#research-baseline) preserved tested text and integer drafts with an adapter and browser handling. The current workflow settles edits before entry. See [Q-013](#personalization-mode). |
 | Q-002 | Can the agreed registration phase capture defaults, constraints and content without mounting a second editor? | [EXP-003 registration](experiments/EXP-003-blazor.md#step-5--registration) passed the synchronous direct and composed cases. Asynchronous registration remains open. |
-| Q-003 | Can a SIVAS screen declare each field once without a separate layout definition or rendering switch? | [EXP-003](experiments/EXP-003-live-configurator.md#integration-observations) kept the seven declarations and identified recurring workflow overhead. [EXP-004](proposals/EXP-004-application-integration.md) tests reuse on a second form. |
+| Q-003 | Can a SIVAS screen declare each field once without a separate layout definition or rendering switch? | [EXP-003](experiments/EXP-003-live-configurator.md#integration-observations) kept the seven declarations and identified recurring workflow overhead. [EXP-004](experiments/EXP-004-application-integration.md#integration-cost) measured the recurring cost on two forms. |
 | Q-004 | What overhead does the engine add to initial rendering and normal interaction? | No performance budget or measured comparison is available. |
 | Q-005 | How well do preferences and integrations survive changes to SIVAS screens, components and vendor versions? | [Core results](experiments/EXP-003-core.md#dataset-results) cover removed fields and groups, a new field and tighter bounds. The [demo fixture](../../archive/attribute-demo/Demo/Datasets/outdated.json) covers obsolete IDs. |
 | Q-006 | Do keyboard navigation, focus, reading order and responsive behavior remain consistent after layout changes? | [EXP-001](experiments/EXP-001-dataset-switching.md) covers viewport checks. [EXP-002](experiments/EXP-002-existing-form-integration.md) demonstrates the difference between visual and keyboard order. [EXP-003](experiments/EXP-003-blazor.md) verified DOM and keyboard order in Chrome. |

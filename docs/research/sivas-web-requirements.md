@@ -112,7 +112,7 @@ A screen author declares each field once. In personalization mode the user can p
 
 ## Integration requirements
 
-**FEAT-007 · Agreed refinement, pending verification.** [EXP-004](proposals/EXP-004-application-integration.md) targets WEB-051 through WEB-059. A screen author declares each field once and supplies business behavior. The [integration checks](live-configurator-acceptance.md#application-integration) extend the [tested configurator](experiments/EXP-003-live-configurator.md). Keep JSON v1 and the existing [clean-record workflow](#personalization-mode).
+**FEAT-007 · [EXP-004 results](experiments/EXP-004-application-integration.md) for WEB-051 through WEB-059.** A screen author declares each field once and supplies business behavior. The [integration checks](live-configurator-acceptance.md#application-integration) extend the [tested configurator](experiments/EXP-003-live-configurator.md). Keep JSON v1 and the existing [clean-record workflow](#personalization-mode).
 
 | ID | Agreed behavior |
 |---|---|

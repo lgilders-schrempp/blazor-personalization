@@ -8,7 +8,7 @@ The [MVP design](mvp-design.md) defines declarations, resolution and rendering. 
 
 ## Three layers
 
-The application integrates three framework layers. [EXP-004](proposals/EXP-004-application-integration.md) keeps the default UI inside the Blazor library while separating its responsibilities from the session. The [Radzen comparison](implementation-plan.md#radzen-boundary) continues to use one composed editor.
+The application integrates three framework layers. [EXP-004](experiments/EXP-004-application-integration.md) keeps the default UI inside the Blazor library while separating its responsibilities from the session. The [Radzen comparison](implementation-plan.md#radzen-boundary) continues to use one composed editor.
 
 | Layer or consumer | Responsibility | Boundary |
 |---|---|---|

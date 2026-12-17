@@ -1,0 +1,13 @@
+<SivasConfigurator Session="Owner.Session">
+    <fieldset class="business" @ref="Owner.Fields" data-sivas-record="@Owner.Generation" disabled="@(!Owner.Ready || Owner.Locked)" aria-label="@Label">
+        <CascadingValue Name="BusinessRegion" Value="Owner" IsFixed="true">
+            @ChildContent
+        </CascadingValue>
+    </fieldset>
+</SivasConfigurator>
+
+@code {
+    [CascadingParameter] private SivasPersonalization Owner { get; set; } = default!;
+    [Parameter] public string? Label { get; set; }
+    [Parameter, EditorRequired] public RenderFragment ChildContent { get; set; } = default!;
+}

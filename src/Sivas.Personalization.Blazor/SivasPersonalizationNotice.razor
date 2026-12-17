@@ -1,0 +1,64 @@
+@{
+    // A delayed acknowledgement can run after the session changed again.
+    _renderedPreview = Owner.IsPreviewing && !Owner.Pending;
+}
+@if (ChildContent != null)
+{
+    <nav class="datasets" @ref="_presets" tabindex="-1" aria-label="Layout preview" @onmousedown:preventDefault>
+        @ChildContent
+    </nav>
+}
+@if (Owner.Pending)
+{
+    <div class="notice pending" role="alert" id="entry-prompt">
+        <div><strong>Finish editing @RecordLabel</strong>
+            <p>Finish your changes before changing the layout.</p>
+        </div>
+        <div class="actions">
+            <button type="button" id="stay" disabled="@Owner.IsBusy" @onmousedown:preventDefault @onclick="Owner.Stay">Keep editing</button>
+            @if (Owner.Discard.HasDelegate)
+            {
+                <button type="button" id="discard" disabled="@Owner.IsBusy" @onclick="Owner.DiscardAsync">Discard changes</button>
+            }
+            @if (Owner.Save.HasDelegate)
+            {
+                <button type="button" id="@SaveButtonId" class="primary" disabled="@Owner.IsBusy" @onclick="Owner.SaveAsync">@SaveLabel</button>
+            }
+        </div>
+    </div>
+}
+else if (_renderedPreview)
+{
+    <div class="notice" role="status" @ref="_notice" tabindex="-1"><strong>Layout preview</strong>
+        Click a field to edit its properties. Drag the field to move it or its right edge to resize it.
+        <small>Use Alt + ↑ / ↓ to reorder, Alt + ← / → to resize and Escape to stop dragging. Fields stay locked until Save or Cancel.</small></div>
+}
+@if (Owner.InputBlocked)
+{
+    <p role="alert" data-input-blocked>Finish or correct the current input before saving.</p>
+}
+@if (Owner.Deferred is { } waiting)
+{
+    <p id="deferred" role="status">The latest external layout @(LayoutName == null ? "" : $"({LayoutName(waiting)})") will take effect when editing and preview finish.</p>
+}
+
+@code {
+    [CascadingParameter] private SivasPersonalization Owner { get; set; } = default!;
+    [Parameter] public string RecordLabel { get; set; } = "this record";
+    [Parameter] public string SaveLabel { get; set; } = "Save changes";
+    [Parameter] public string SaveButtonId { get; set; } = "save-record";
+    [Parameter] public Func<PreferencesDocument, string>? LayoutName { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private ElementReference _presets, _notice;
+    private bool _preview, _renderedPreview;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_preview == _renderedPreview)
+            return;
+        _preview = _renderedPreview;
+        if (_preview && Owner.IsPreviewing)
+            await (ChildContent == null ? _notice : _presets).FocusAsync(preventScroll: true);
+    }
+}

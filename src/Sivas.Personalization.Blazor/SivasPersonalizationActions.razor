@@ -1,0 +1,7 @@
+<SivasConfiguratorToolbar Session="Owner.Session" Busy="@(Owner.IsBusy || Owner.Pending || Owner.NavigationPending)"
+                          OnEnter="() => Owner.PreviewAsync(Owner.Accepted)" OnExit="Owner.FinishAsync"
+                          OnReset="() => Owner.PreviewAsync(Owner.Defaults)" />
+
+@code {
+    [CascadingParameter] private SivasPersonalization Owner { get; set; } = default!;
+}

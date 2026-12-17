@@ -1,6 +1,5 @@
 @page "/"
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
-@using Radzen.Blazor
 
 <header class="masthead">
     <div class="shell">
@@ -17,16 +16,30 @@
         <small class="exp">EXP-004</small>
     </div>
 </header>
-<main class="shell">
+<SivasPersonalization @ref="_owner" Defaults="Library[DefaultName]" Initial="Library[Preset]" RecordKey="_record" Form="_context" IsDirty="() => _order != _saved"
+                      IsSaving="() => _saving" NavigationPending="_nextRecord" Save="SaveAsync" Discard="Discard">
+<main class="shell" @onkeydown="Shortcut">
     <div class="intro">
         <div>
             <p class="eyebrow">Order entry · @RecordName</p>
-            <h1>Sales order</h1>
+            <h1>Layout playground</h1>
         </div>
         <div class="actions">
-            <button type="button" class="secondary" id="next-record" disabled="@Busy" @onclick="NextRecord">New record</button>
+            @if (!_owner.IsPreviewing)
+            {
+                <button type="button" class="secondary" id="next-record" disabled="@(Busy || _owner.Pending)" @onclick="NextRecord">New record</button>
+            }
+            <SivasPersonalizationActions />
         </div>
     </div>
+    <SivasPersonalizationNotice RecordLabel="@RecordName" SaveLabel="Save order" SaveButtonId="save-order" LayoutName="Name">
+        @{ int index = 0; }
+        @foreach (var name in Library.Names)
+        {
+            <button type="button" data-dataset="@name" aria-pressed="@(Name(_owner.Current) == name ? "true" : "false")"
+                    @onclick="() => Select(name)">@name <kbd>@(++index)</kbd></button>
+        }
+    </SivasPersonalizationNotice>
     @if (_nextRecord)
     {
         <div class="notice pending" role="alert" id="entry-prompt">
@@ -34,100 +47,88 @@
                 <p>Save or discard your order changes before opening a new record.</p>
             </div>
             <div class="actions">
-                <button id="stay" disabled="@Busy" @onmousedown:preventDefault @onclick="Stay">Keep editing</button>
-                <button id="discard" disabled="@Busy" @onclick="Discard">Discard changes</button>
-                <button id="save-order" class="primary" disabled="@Busy" @onclick="SaveAsync">Save order</button>
+                <button id="stay" disabled="@Busy" @onmousedown:preventDefault @onclick="() => _nextRecord = false">Keep editing</button>
+                <button id="discard" disabled="@Busy" @onclick="_owner.DiscardAsync">Discard changes</button>
+                <button id="save-order" class="primary" disabled="@Busy" @onclick="_owner.SaveAsync">Save order</button>
             </div>
         </div>
     }
     <div class="workspace">
         <div class="editor">
-            <fieldset class="business" disabled="@_saving" aria-label="Order fields">
-                <EditForm EditContext="_context" @key="_context" OnSubmit="SaveAsync" novalidate>
+            <SivasBusinessRegion Label="Order fields">
+                <EditForm EditContext="_context" @key="_context" OnSubmit="_owner.SaveAsync" novalidate>
                     <DataAnnotationsValidator />
-                    <div class="sivas-section" data-section="order">
-                        <section class="sivas-group">
-                            <h2>Order details</h2>
-                            <div class="sivas-fields">
-                                @if (!_hideCustomer)
-                                {
-                                    <div class="sivas-item" style="width: 100%">
-                                        <label for="customerName">Customer name</label>
-                                        <InputText id="customerName" @bind-Value="_order.CustomerName" />
-                                        <ValidationMessage For="@(() => _order.CustomerName)" />
-                                    </div>
-                                }
-                                @if (!_hidden && !_revoked)
-                                {
-                                    <div class="sivas-item" style="width: 75%">
-                                        <label for="quantity">Quantity</label>
-                                        <InputNumber @ref="NumberEditor" id="quantity" @bind-Value="_order.Quantity" @bind-Value:after="QuantityChanged"
-                                                     readonly="@_readOnly" aria-describedby="unit" />
-                                        <small id="unit">Whole units</small>
-                                        <ValidationMessage For="@(() => _order.Quantity)" />
-                                    </div>
-                                }
-                                <div class="sivas-item" style="width: 50%">
+                    <SivasScreen @ref="_screen" EditSession="_context" OnResolved="Published"
+                                 OnExportChanged="json => _generated = json">
+                        <SivasSection Id="order" OnResolved="OrderResolved">
+                            <SivasGroup Id="details" Title="Order details">
+                                @if (!_reverse) { @Customer }
+                                @if (!_defaultShipping && !_removed) { @Quantity }
+                                @if (_reverse) { @Customer }
+                                <SivasLayoutItem Id="deliveryDate" Layout="@(new LayoutOptions(50, 25, 75))">
                                     <label for="deliveryDate">Delivery date</label>
                                     <InputDate id="deliveryDate" @bind-Value="_order.DeliveryDate" />
-                                </div>
-                                <div class="sivas-item">
-                                    <label for="reference">Reference</label>
-                                    <InputText id="reference" @bind-Value="_order.Reference" />
-                                </div>
-                            </div>
-                        </section>
-                        <section class="sivas-group">
-                            <h2>Shipping</h2>
-                            <div class="sivas-fields">
-                                @if (!_hideCarrier && !_denyCarrier)
+                                </SivasLayoutItem>
+                                @if (!_compact)
                                 {
-                                    <div class="sivas-item" style="width: 50%">
-                                        <label for="carrier">Carrier</label>
-                                        @if (_vendor)
-                                        {
-                                            <RadzenTextBox id="carrier" Name="carrier" ReadOnly="_readOnly"
-                                                           @bind-Value="_order.Carrier" @bind-Value:after="CarrierChanged" Change="VendorChanged" />
-                                        }
-                                        else
-                                        {
-                                            <InputText id="carrier" readonly="@_readOnly"
-                                                       @bind-Value="_order.Carrier" @bind-Value:after="CarrierChanged" />
-                                        }
-                                        <ValidationMessage For="@(() => _order.Carrier)" />
-                                    </div>
+                                    <SivasLayoutItem Id="reference">
+                                        <label for="reference">Reference</label>
+                                        <InputText id="reference" @bind-Value="_order.Reference" />
+                                    </SivasLayoutItem>
                                 }
-                                <div class="sivas-item" style="width: 25%">
+                            </SivasGroup>
+                            <SivasGroup Id="shipping" Title="Shipping" Layout="ShippingRules">
+                                @if (_vendor)
+                                {
+                                    <SivasTextBox Id="carrier" Label="Carrier" Layout="CarrierRules" ReadOnly="_readOnly"
+                                                  IsVisible="@(!_hideCarrier)" IsAuthorized="@(!_denyCarrier)"
+                                                  @bind-Value="_order.Carrier" @bind-Value:after="CarrierChanged" Change="VendorChanged" />
+                                }
+                                else
+                                {
+                                    <NativeText Id="carrier" Label="Carrier" Layout="CarrierRules" ReadOnly="_readOnly"
+                                                IsVisible="@(!_hideCarrier)" IsAuthorized="@(!_denyCarrier)"
+                                                @bind-Value="_order.Carrier" @bind-Value:after="CarrierChanged" />
+                                }
+                                <SivasLayoutItem Id="tracking" Layout="@(new LayoutOptions(25, CanResize: false, CanReorder: false))">
                                     <label for="tracking">Tracking</label>
                                     <InputText id="tracking" @bind-Value="_order.Tracking" />
-                                </div>
-                            </div>
-                        </section>
-                    </div>
-                    <div class="sivas-section" data-section="accounts">
-                        <section class="sivas-group">
-                            <h2>Billing</h2>
-                            <div class="sivas-fields">
-                                <div class="sivas-item" style="width: 100%">
+                                </SivasLayoutItem>
+                                @if (_defaultShipping && !_removed) { @Quantity }
+                            </SivasGroup>
+                            @if (_extra)
+                            {
+                                <SivasGroup Id="extra" Title="Additional fields" IsAuthorized="@(!_denyExtra)"><ChildContent /></SivasGroup>
+                            }
+                        </SivasSection>
+                        <SivasSection Id="accounts" OnResolved="AccountsResolved">
+                            <SivasGroup Id="billing" Title="Billing">
+                                <SivasLayoutItem Id="costCenter" Layout="@(new LayoutOptions(100))">
                                     <label for="costCenter">Cost center</label>
                                     <InputText id="costCenter" @bind-Value="_order.CostCenter" />
-                                </div>
-                            </div>
-                        </section>
-                    </div>
+                                </SivasLayoutItem>
+                            </SivasGroup>
+                        </SivasSection>
+                    </SivasScreen>
                     <div class="form-footer">
                         <span id="status" role="status">@_status</span>
                         <button class="primary" id="submit" type="submit">Submit order</button>
                     </div>
                 </EditForm>
-            </fieldset>
+            </SivasBusinessRegion>
         </div>
-        <aside class="inspector" data-record="@_record" data-reference="@_order.Reference">
+        <aside class="inspector" data-ready="@_published" data-record="@_record" data-reference="@_order.Reference">
             <h2>Live state</h2>
             <label><input id="vendor" type="checkbox" @bind:get="_vendor"
-                    @bind:set="value => ChangeFixture(() => _vendor = value)" /> Use Radzen for carrier</label>
+                    @bind:set="value => ChangeFixtureAsync(() => _vendor = value)" /> Use Radzen for carrier</label>
             <dl class="metrics">
                 <div><dt>Mode</dt><dd id="mode">@Mode</dd></div>
+                <div><dt>Dataset</dt><dd id="active">@Name(_owner.Current)</dd></div>
+                <div><dt>Accepted</dt><dd id="accepted">@Name(_owner.Accepted)</dd></div>
+                <div><dt>Declarations</dt><dd id="declarations">@_screen?.DeclarationCount</dd></div>
+                <div><dt>Registered fields</dt><dd id="registered">@_screen?.RegisteredItems</dd></div>
+                <div><dt>Resolutions</dt><dd id="resolutions">@_screen?.ResolutionCount</dd></div>
+                <div><dt>Section callbacks</dt><dd id="notifications">@_orderCalls / @_accountCalls</dd></div>
                 <div><dt>Quantity · model</dt><dd id="model-quantity">@_order.Quantity</dd></div>
                 <div><dt>Carrier · model</dt><dd id="model-carrier">@_order.Carrier</dd></div>
                 <div><dt>Number mounts</dt><dd id="mounts">@_numberMounts</dd></div>
@@ -135,6 +136,28 @@
                 @if (_vendor) { <div><dt>Radzen change</dt><dd id="vendor-changes">@_vendorChanges</dd></div> }
                 <div><dt>Submitted / blocked</dt><dd id="submits">@_submitted / @_blocked</dd></div>
             </dl>
+            <div class="export">
+                <label for="generated-json">Generated JSON</label>
+                @if (_generated != null)
+                {
+                    <a href="@("data:application/json;charset=utf-8," + Uri.EscapeDataString(_generated))"
+                       download="order-layout.json">Download</a>
+                }
+                <textarea id="generated-json" spellcheck="false" readonly rows="4" value="@_generated"></textarea>
+            </div>
+            <h3>Diagnostics</h3>
+            @if (_issues.Count == 0) { <p class="success">No layout issues</p> }
+            else
+            {
+                <ul class="issues">
+                    @foreach (var issue in _issues)
+                    {
+                        <li data-code="@issue.Code" data-owner="@(issue.SectionKey ?? "screen")">
+                            <strong>@(issue.ComponentId ?? "Document")</strong> @issue.Message
+                        </li>
+                    }
+                </ul>
+            }
             <details>
                 <summary>Experiment controls</summary>
                 <label><input id="fail-save" type="checkbox" @bind="_failSave" /> Simulate failed save</label>
@@ -143,16 +166,90 @@
                 {
                     <button class="secondary" id="complete-save" @onclick="() => _pendingSave?.TrySetResult()">Complete save</button>
                 }
+                <button class="secondary" id="external" @onmousedown:preventDefault @onclick="ExternalMove">Receive Relocated layout</button>
+                <button class="secondary" id="external-resize" @onmousedown:preventDefault @onclick="ExternalResize">Receive Resized layout</button>
+                <button class="secondary" id="external-stale" @onclick="() => ReceiveExternalAsync(Library[ResizedName], 0)">Replay old revision</button>
+                <button class="secondary" id="external-echo" @onclick="() => ReceiveExternalAsync(_owner.Accepted, _revision)">Echo current revision</button>
+                <output id="external-deliveries">@_deliveries</output>
+                <label><input id="reverse" type="checkbox" @bind:get="_reverse"
+                    @bind:set="value => ChangeFixtureAsync(() => _reverse = value)" /> Reverse first two fields</label>
+                <label><input id="compact" type="checkbox" @bind:get="_compact"
+                    @bind:set="value => ChangeFixtureAsync(() => _compact = value)" /> Remove reference and cap quantity</label>
                 <label><input id="hide" type="checkbox" @bind:get="_hidden"
-                    @bind:set="value => ChangeFixture(() => _hidden = value)" /> Hide quantity</label>
+                    @bind:set="value => ChangeFixtureAsync(() => _hidden = value)" /> Hide quantity</label>
                 <label><input id="hide-customer" type="checkbox" @bind:get="_hideCustomer"
-                    @bind:set="value => ChangeFixture(() => _hideCustomer = value)" /> Hide customer</label>
+                    @bind:set="value => ChangeFixtureAsync(() => _hideCustomer = value)" /> Hide customer</label>
                 <label><input id="hide-carrier" type="checkbox" @bind:get="_hideCarrier"
-                    @bind:set="value => ChangeFixture(() => _hideCarrier = value)" /> Hide carrier</label>
+                    @bind:set="value => ChangeFixtureAsync(() => _hideCarrier = value)" /> Hide carrier</label>
                 <label><input id="deny-carrier" type="checkbox" @bind="_denyCarrier" /> Revoke carrier access</label>
+                <label><input id="remove-quantity" type="checkbox" @bind:get="_removed"
+                    @bind:set="value => ChangeFixtureAsync(() => _removed = value)" /> Remove quantity</label>
                 <label><input id="revoke" type="checkbox" @bind="_revoked" /> Revoke quantity access</label>
                 <label><input id="readonly" type="checkbox" @bind="_readOnly" /> Read-only quantity and carrier</label>
+                <label><input id="empty-group" type="checkbox" @bind:get="_extra"
+                    @bind:set="value => ChangeFixtureAsync(() => _extra = value)" /> Include empty group</label>
+                <label><input id="deny-extra" type="checkbox" @bind="_denyExtra" /> Revoke additional group access</label>
+                <label><input id="deny" type="checkbox" @bind:get="_deny"
+                    @bind:set="value => ChangeFixtureAsync(() => _deny = value)" /> Block shipping arrivals</label>
+                <label><input id="parent" type="checkbox" @bind:get="_defaultShipping"
+                    @bind:set="value => ChangeFixtureAsync(() => _defaultShipping = value)" /> Start quantity in shipping</label>
+                <label>Quantity restrictions
+                    <select id="rule" @bind:get="_rule"
+                    @bind:set="value => ChangeFixtureAsync(() => _rule = value)" disabled="@_defaultShipping">
+                        <option value="">Normal</option>
+                        <option value="no-resize">No resize at destination</option>
+                        <option value="veto-45">No resize, 45% default</option>
+                        <option value="allow-45">Allow resize, 45% default</option>
+                        <option value="fractional">Fractional limits, 25.5–60.25%</option>
+                        <option value="automatic">Automatic width</option>
+                        <option value="guarantee">Automatic, 25–45%</option>
+                        <option value="disjoint">Minimum 60%</option>
+                        <option value="no-order">Fixed order</option>
+                        <option value="no-target">No allowed destinations</option>
+                    </select>
+                </label>
+                <button class="secondary" id="width-only" @onclick="WidthOnly">Width only</button>
+                <button class="secondary" id="first" @onclick="ReferenceFirst">Reference first</button>
+                <button class="secondary" id="arrive" @onclick="MoveFirst">Move to first</button>
+                <button class="secondary" id="reapply" @onclick="Reapply">Reapply dataset</button>
+                <button class="secondary" id="unreadable" @onclick="Unreadable">Malformed JSON</button>
+                <button class="secondary" id="unsupported" @onclick="Unsupported">Unsupported version</button>
             </details>
+            <details>
+                <summary>Isolated section</summary>
+                <fieldset class="business" disabled="@_owner.Locked" aria-label="Isolated example">
+                    <SivasSection Id="standalone" Preferences="_owner.Current">
+                        <SivasGroup Id="local">
+                            <LocalFields />
+                        </SivasGroup>
+                    </SivasSection>
+                </fieldset>
+            </details>
+            <details>
+                <summary>Import JSON</summary>
+                <textarea id="load-json" spellcheck="false" aria-label="Layout JSON" rows="5"
+                          placeholder="Paste a v1 layout" @bind="_import"></textarea>
+                <button type="button" class="secondary" id="apply-json" disabled="@Busy" @onclick="ImportAsync">Load JSON</button>
+            </details>
+            <details><summary>Source JSON</summary><pre>@_owner.Current.SourceJson</pre></details>
+            <p>Use Alt + 1–7 to request a layout preview.</p>
         </aside>
     </div>
 </main>
+</SivasPersonalization>
+
+@code {
+    [Parameter] public string Preset { get; set; } = DefaultName;
+
+    private RenderFragment Customer => @<NativeText Id="customerName" Label="Customer name"
+        Layout="@(new LayoutOptions(100, 25))" IsVisible="@(!_hideCustomer)" @bind-Value="_order.CustomerName" />;
+
+    private RenderFragment Quantity => @<SivasLayoutItem Id="quantity" Layout="QuantityRules"
+        IsAuthorized="@(!_revoked)" IsVisible="@(!_hidden)">
+        <label for="quantity">Quantity</label>
+        <InputNumber @ref="NumberEditor" id="quantity" @bind-Value="_order.Quantity" @bind-Value:after="QuantityChanged"
+                     readonly="@_readOnly" aria-describedby="unit" />
+        <small id="unit">Whole units</small>
+        <ValidationMessage For="@(() => _order.Quantity)" />
+    </SivasLayoutItem>;
+}

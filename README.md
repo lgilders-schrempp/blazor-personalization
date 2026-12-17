@@ -1,10 +1,33 @@
 # SIVAS Web personalization
 
-**MVP 01 · Live form layout** — EXP-003 lets users resize, reorder and move existing fields, then export or reapply JSON v1. See the [design](docs/research/mvp-design.md), [Web requirements](docs/research/sivas-web-requirements.md) and [verification plan](docs/research/verification-plan.md).
+**MVP 01 · Live form layout** — EXP-004 applies the personalization workflow to sales orders and a receiving checklist. EXP-003 preserves the first working layout editor. See the [design](docs/research/mvp-design.md), [Web requirements](docs/research/sivas-web-requirements.md) and [verification plan](docs/research/verification-plan.md).
 
-[EXP-003 closeout](docs/research/experiments/EXP-003-live-configurator.md#closeout) · [EXP-004 integration proposal](docs/research/proposals/EXP-004-application-integration.md) · [Acceptance criteria](docs/research/live-configurator-acceptance.md) · [Configurator implementation plan](docs/research/live-configurator-plan.md)
+[EXP-003 closeout](docs/research/experiments/EXP-003-live-configurator.md#closeout) · [EXP-004 results and integration cost](docs/research/experiments/EXP-004-application-integration.md) · [Acceptance criteria](docs/research/live-configurator-acceptance.md) · [Configurator implementation plan](docs/research/live-configurator-plan.md)
 
 [Project state](docs/research/project-state.md) · [Open questions](docs/research/open-questions.md) · [Native SIVAS requirements](docs/reference/sivas-personalization-requirements.md)
+
+## Run EXP-004
+
+Use .NET 10 and the same locally cached Radzen dependencies as EXP-003. The plain EXP-004 commit is `995e4b1`. See the [integration results](docs/research/experiments/EXP-004-application-integration.md) for the page diff and remaining overhead.
+
+```powershell
+dotnet restore experiments/EXP-004 --source "$env:USERPROFILE\.nuget\packages" -p:NuGetAudit=false
+dotnet build experiments/EXP-004 -c Release --no-restore
+dotnet run --project experiments/EXP-004 -c Release --no-build -- --environment Development --urls http://127.0.0.1:5188
+```
+
+Open [the order form](http://127.0.0.1:5188/) or [the receiving checklist](http://127.0.0.1:5188/checklist). The [paired screens](http://127.0.0.1:5188/paired) and [two-order fixture](http://127.0.0.1:5188/isolation) exercise separate sessions. In the checklist, change a note, pause the business save in Experiment controls, then request Personalize and Save checklist. Preview must wait for Complete save.
+
+Run these in a second terminal with the existing Chrome and Playwright setup described under [EXP-003](#run-exp-003). The last command deliberately runs the unmodified EXP-003 scenarios against EXP-004.
+
+```powershell
+$env:EXP_URL = "http://127.0.0.1:5188"
+node checks/EXP-004/business.cjs
+node checks/EXP-004/guard.cjs
+node checks/EXP-004/workflow.cjs
+node checks/EXP-004/checklist.cjs
+node checks/EXP-003/browser.cjs
+```
 
 ## Run the Core checks
 

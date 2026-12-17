@@ -11,53 +11,60 @@
     </div>
 </header>
 
+<SivasPersonalization @ref="_owner" RecordKey="@RecordId" Form="_context" IsDirty="() => ChangedItems.Any()"
+                      IsSaving="() => _saving" Save="SaveAsync" Discard="Discard">
 <main class="shell">
     <div class="intro">
         <div>
-            <p class="eyebrow">Warehouse receiving · RC-1042</p>
+            <p class="eyebrow">Warehouse receiving · @RecordId</p>
             <h1>Receiving checklist</h1>
         </div>
-        <a id="checklist-order" href="/">Sales order</a>
+        <div class="actions">
+            <a id="checklist-order" href="/">Sales order</a>
+            <SivasPersonalizationActions />
+        </div>
     </div>
+    <SivasPersonalizationNotice RecordLabel="@RecordId" SaveLabel="Save checklist" />
     <div class="workspace">
         <div class="editor">
-            <fieldset class="business" disabled="@_saving" aria-label="Checklist items">
-                <EditForm EditContext="_context" @key="_context" OnSubmit="SaveAsync">
-                    @foreach (var item in _workingCopy)
-                    {
-                        <section class="sivas-group" @key="item.Id" data-staged="@(_saved.Single(saved => saved.Id == item.Id) != item)">
-                            <h2>@item.Name</h2>
-                            <div class="sivas-fields">
-                                <div class="sivas-item">
+            <SivasBusinessRegion Label="Checklist items">
+                <EditForm EditContext="_context" @key="_context" OnSubmit="_owner.SaveAsync">
+                    <SivasScreen EditSession="_context">
+                        <SivasSection Id="receiving">
+                        @foreach (var item in _workingCopy)
+                        {
+                            <SivasGroup @key="item.Id" Id="@($"inspection-{item.Id}")" Title="@item.Name">
+                                <SivasLayoutItem Id="@($"checklist-note-{item.Id}")" Layout="@(new LayoutOptions(50))">
                                     <label for="@($"checklist-note-{item.Id}")">Inspection note</label>
                                     <InputText id="@($"checklist-note-{item.Id}")" @bind-Value="item.Note" />
                                     <ValidationMessage For="@(() => item.Note)" />
-                                </div>
-                                <div class="sivas-item">
+                                </SivasLayoutItem>
+                                <SivasLayoutItem Id="@($"checklist-quantity-{item.Id}")" Layout="@(new LayoutOptions(50))">
                                     <label for="@($"checklist-quantity-{item.Id}")">Units inspected</label>
                                     <InputNumber id="@($"checklist-quantity-{item.Id}")" @bind-Value="item.Quantity" />
                                     <ValidationMessage For="@(() => item.Quantity)" />
-                                </div>
-                                <div class="sivas-item">
+                                </SivasLayoutItem>
+                                <SivasLayoutItem Id="@($"checklist-due-{item.Id}")" Layout="@(new LayoutOptions(50))">
                                     <label for="@($"checklist-due-{item.Id}")">Follow-up due</label>
                                     <InputDate id="@($"checklist-due-{item.Id}")" @bind-Value="item.DueDate" />
                                     <ValidationMessage For="@(() => item.DueDate)" />
-                                </div>
-                                <div class="sivas-item">
+                                </SivasLayoutItem>
+                                <SivasLayoutItem Id="@($"checklist-done-{item.Id}")" Layout="@(new LayoutOptions(50))">
                                     <label><InputCheckbox id="@($"checklist-done-{item.Id}")" @bind-Value="item.Done" /> Complete</label>
-                                </div>
-                            </div>
-                        </section>
-                    }
+                                </SivasLayoutItem>
+                            </SivasGroup>
+                        }
+                        </SivasSection>
+                    </SivasScreen>
                     <div class="form-footer">
                         <span id="checklist-status" role="status">@_status</span>
                         <div class="actions">
-                            <button type="button" class="secondary" id="checklist-discard" @onclick="Discard">Discard changes</button>
+                            <button type="button" class="secondary" id="checklist-discard" @onclick="_owner.DiscardAsync">Discard changes</button>
                             <button type="submit" class="primary" id="checklist-save">Save checklist</button>
                         </div>
                     </div>
                 </EditForm>
-            </fieldset>
+            </SivasBusinessRegion>
         </div>
         <aside class="inspector">
             <h2>Checklist state</h2>
@@ -83,6 +90,8 @@
             </dl>
             <details>
                 <summary>Experiment controls</summary>
+                <button type="button" class="secondary" id="checklist-external" @onmousedown:preventDefault
+                        @onclick="() => _owner.ReceiveAsync(WiderNote, ++_delivery)">Receive wider note layout</button>
                 <label><input id="checklist-pause-save" type="checkbox" @bind="_pauseSave" /> Pause business save</label>
                 <label><input id="checklist-fail-save" type="checkbox" @bind="_failSave" /> Simulate rejected save</label>
                 @if (_pendingSave is not null)
@@ -93,3 +102,4 @@
         </aside>
     </div>
 </main>
+</SivasPersonalization>

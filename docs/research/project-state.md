@@ -1,16 +1,16 @@
 # Project state
 
-**17 December 2026 · Research · MVP 01 · EXP-003 closed · EXP-004 in planning**
+**17 December 2026 · Research · MVP 01 · EXP-004 · Integration review**
 
 ## Current decision
 
 [EXP-003](experiments/EXP-003-live-configurator.md#closeout) is the comparison baseline. Its [integration costs](experiments/EXP-003-live-configurator.md#integration-observations) make session and rendering coordination the first work to move into Layer 2.
 
-For [WEB-051 through WEB-059](sivas-web-requirements.md#integration-requirements), keep the working configurator and move browser protection, session lifetime, transitions and configuration updates out of the page. Screen authors supply declarations, business behavior and authority. Preserve the [clean-record workflow](sivas-web-requirements.md#personalization-mode) and JSON v1.
+[EXP-004](experiments/EXP-004-application-integration.md) moved browser protection, session lifetime, transitions and configuration updates into Layer 2 for [WEB-051 through WEB-059](sivas-web-requirements.md#integration-requirements). Screen authors supply declarations, business behavior and authority. Preserve the [clean-record workflow](sivas-web-requirements.md#personalization-mode) and JSON v1.
 
 ## Next step
 
-The [EXP-004 proposal](proposals/EXP-004-application-integration.md) starts with the order form and a screen-scoped input guard. Verify [application integration](live-configurator-acceptance.md#application-integration) on native and Radzen paths, then on a second form with different save semantics. Repeat the [overhead comparison](verification-plan.md#implementation-overhead) for each.
+Review the [paired diffs and remaining wiring](experiments/EXP-004-application-integration.md#integration-cost) against the plain EXP-004 commit `995e4b1`. Both forms passed the functional checks. The order added 35 wiring lines and the checklist added 20. Both missed the provisional target of fewer than 20. Decide whether to simplify the repeated screen declarations and business acknowledgements before expanding scope.
 
 ## Investigation candidates
 

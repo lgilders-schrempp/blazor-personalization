@@ -75,7 +75,7 @@ internal sealed class ConfiguratorState
 
     internal void Present(SivasScreen screen, ResolutionResult result)
     {
-        if (!_preview || screen.LayoutSession != _session)
+        if (!_preview || screen.Session != _session)
             return;
         if (_screen == screen && _record == screen.EditSession && _result == result)
             return;
