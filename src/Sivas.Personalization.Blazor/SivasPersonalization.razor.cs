@@ -45,6 +45,7 @@ public partial class SivasPersonalization : IAsyncDisposable
     internal ElementReference Fields { get; set; }
     internal SivasScreen? Screen { get; set; }
     private IJSObjectReference? _guard;
+    private DotNetObjectReference<SivasPersonalization>? _reference;
     private object? _record;
     private EditContext? _context;
     private long _generation, _revision, _sequence, _lease, _incomingRevision = -1;
@@ -57,7 +58,8 @@ public partial class SivasPersonalization : IAsyncDisposable
     private DirtyResolution? _custom;
     private long _requestRevision;
     private EditStamp? _stamp;
-    private sealed record EditStamp(long Revision, bool Buffered);
+    private bool _deliveringChange;
+    private sealed record EditStamp(long Revision);
     private (long Revision, EntryRequest? Request)? _confirmed;
     internal long Generation => _generation;
     private bool CanCheckRecord => Ready && !_working && !Pending && !NavigationPending && Clean;
@@ -92,6 +94,23 @@ public partial class SivasPersonalization : IAsyncDisposable
     }
 
     private void Edited(object? sender, FieldChangedEventArgs args) => _revision++;
+
+    // A native blur can deliver the edit that opened the prompt. Only advance
+    // the baseline for one notification inside that specific change event.
+    [JSInvokable]
+    public void BufferedChange(long requestId, bool starting)
+    {
+        if (_disposed || !Pending || requestId != RequestId)
+            return;
+        if (starting)
+            _deliveringChange = _requestRevision == _revision;
+        else
+        {
+            if (_deliveringChange && _revision == _requestRevision + 1)
+                _requestRevision = _revision;
+            _deliveringChange = false;
+        }
+    }
 
     private async Task<bool> TryLockCleanAsync()
     {
@@ -190,7 +209,7 @@ public partial class SivasPersonalization : IAsyncDisposable
         _requestRevision = _revision;
         try
         {
-            var stamp = await _guard!.InvokeAsync<EditStamp?>("editStamp", Fields);
+            var stamp = await _guard!.InvokeAsync<EditStamp?>("editStamp", Fields, false, requestId);
             if (_disposed || RequestId != requestId || !Pending)
                 return;
             if (stamp == null || Busy || NavigationPending)
@@ -230,6 +249,7 @@ public partial class SivasPersonalization : IAsyncDisposable
     {
         _custom?.Close();
         _custom = null;
+        _deliveringChange = false;
         _stamp = null;
         _requested = null;
     }
@@ -334,9 +354,7 @@ public partial class SivasPersonalization : IAsyncDisposable
         var revision = _revision;
         var request = _requested;
         var stamp = _stamp;
-        // A dialog can blur the original input, delivering one buffered change.
-        // The atomic browser check below still rejects any newly typed text.
-        if (stamp != null && _revision != _requestRevision && !(stamp.Buffered && _revision == _requestRevision + 1))
+        if (stamp != null && _revision != _requestRevision)
         {
             CloseRequest();
             StateHasChanged();
@@ -428,7 +446,8 @@ public partial class SivasPersonalization : IAsyncDisposable
                 return;
             }
             _guard = module;
-            await module.InvokeVoidAsync("watch", Fields);
+            _reference = DotNetObjectReference.Create(this);
+            await module.InvokeVoidAsync("watch", Fields, _reference);
             if (Screen is { } initial)
                 await initial.WaitForPresentationAsync();
             if (_disposed)
@@ -520,6 +539,10 @@ public partial class SivasPersonalization : IAsyncDisposable
         catch (JSDisconnectedException)
         {
             // The browser also detaches listeners when the region leaves the DOM.
+        }
+        finally
+        {
+            _reference?.Dispose();
         }
     }
 }

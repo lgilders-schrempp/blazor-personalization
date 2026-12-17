@@ -69,7 +69,52 @@ async function delayedRestore({ page, click, field, wait }, firstCall) {
     assert.equal(await field('submits').innerText(), '0 / 0');
 }
 
+async function unrelatedChange({ page, click, field, wait }, custom, partial) {
+    await page.getByText('Experiment controls', { exact: true }).click();
+    const units = field('checklist-quantity-1');
+    const note = field('checklist-note-1');
+    // 012 can send a native change on blur without changing the model value 12.
+    await units.focus();
+    await page.keyboard.press('Control+a');
+    await page.keyboard.type(partial ? '-' : '012');
+    await click('personalize');
+    const prompt = field(custom ? 'batch-review' : 'entry-prompt');
+    await prompt.waitFor();
+    await click('checklist-newer');
+    await wait('checklist-staged', '1');
+    assert.equal(await units.evaluate(input => input.validity.badInput), partial);
+    assert.equal(await note.inputValue(), 'Late inspection');
+    await click(custom ? 'review-discard' : 'discard');
+    await prompt.waitFor({ state: 'detached' });
+    assert.equal(await note.inputValue(), 'Late inspection');
+    assert.equal(await field('checklist-staged').innerText(), '1');
+    assert.equal(await field('checklist-status').innerText(), 'Ready to edit');
+    assert.equal(await field('save-layout').count(), 0);
+
+    await click('personalize');
+    await click(custom ? 'review-discard' : 'discard');
+    await field('save-layout').waitFor();
+    assert.equal(await note.inputValue(), 'Outer cartons intact');
+    assert.equal(await units.inputValue(), '12');
+    assert.equal(await field('checklist-attempts').innerText(), '0');
+}
+
+async function originalBlur({ field, click, wait }) {
+    await field('reference').fill('Still focused');
+    await click('personalize');
+    await field('entry-prompt').waitFor();
+    assert.equal(await field('reference').evaluate(input => input === document.activeElement), true);
+    await click('save-order');
+    await wait('mode', 'Preview');
+    assert.equal(await field('reference').inputValue(), 'Still focused');
+    assert.equal(await field('submits').innerText(), '1 / 0');
+}
+
 run([
+    ['Partial number cannot authorize another field change', '/checklist', ctx => unrelatedChange(ctx, false, true)],
+    ['Custom review preserves unrelated changes', '/checklist/custom', ctx => unrelatedChange(ctx, true, true)],
+    ['Equivalent number cannot authorize another field change', '/checklist', ctx => unrelatedChange(ctx, false, false)],
+    ['Original blur still authorizes Save', '/', originalBlur],
     ['Restore preserves edits before its first round trip', '/order/block', ctx => delayedRestore(ctx, true)],
     ['Restore preserves edits before locking', '/order/block', ctx => delayedRestore(ctx, false)],
     ['Old discard preserves later input', '/', ctx => lateChoice(ctx, 'personalize', 'discard', true)],

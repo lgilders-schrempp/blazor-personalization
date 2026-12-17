@@ -103,9 +103,12 @@
                             @onclick="() => _form.ReceiveAsync(WiderNote, ++_delivery)">Receive wider note layout</button>
                     <label><input id="checklist-pause-save" type="checkbox" @bind="_pauseSave" /> Pause business save</label>
                     <label><input id="checklist-fail-save" type="checkbox" @bind="_failSave" /> Simulate rejected save</label>
+                    @if (_pendingSave is not null || _form.Pending)
+                    {
+                        <button id="checklist-newer" @onmousedown:preventDefault @onclick="StageNewerEdit">Stage later change</button>
+                    }
                     @if (_pendingSave is not null)
                     {
-                        <button id="checklist-newer" @onclick="StageNewerEdit">Stage later change</button>
                         <button id="checklist-complete-save" class="secondary" type="button" @onclick="CompleteSave">Complete save</button>
                     }
                 </details>

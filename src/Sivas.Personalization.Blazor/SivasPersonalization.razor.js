@@ -8,9 +8,26 @@ const events = [
 let listeners;
 let removalObserver;
 
-export function watch(root) {
+// Bracket only the original buffered change around Blazor's document listener.
+// A missing boundary (teardown or stopped propagation) cannot authorize an edit.
+const deliveries = new WeakMap();
+function markDelivery(decision, starting) {
+    decision.owner.invokeMethodAsync('BufferedChange', decision.requestId, starting)
+        .catch(() => { /* The owner may have disconnected. */ });
+}
+
+function afterChange(event) {
+    const decision = deliveries.get(event);
+    if (decision) {
+        deliveries.delete(event);
+        markDelivery(decision, false);
+    }
+}
+
+export function watch(root, owner) {
     if (!root?.isConnected || regions.has(root)) return;
     regions.set(root, {
+        owner,
         generation: root.dataset.sivasRecord,
         edited: false,
         revision: 0,
@@ -30,6 +47,7 @@ export function watch(root) {
         window.addEventListener(name, onEvent, { capture: true, signal: listeners.signal });
     }
 
+    window.addEventListener('change', afterChange, { signal: listeners.signal });
     removalObserver = new MutationObserver(removeDetachedElements);
     removalObserver.observe(document, { childList: true, subtree: true });
 }
@@ -41,6 +59,7 @@ function syncRecord(root, region) {
     region.generation = root.dataset.sivasRecord;
     region.edited = false;
     region.actionRevision = null;
+    region.decision = null;
     region.pending.clear();
     region.rejected.clear();
     region.composing.clear();
@@ -92,6 +111,12 @@ function onEvent(event) {
                 event.stopImmediatePropagation();
                 break;
             }
+            const decision = owner.decision;
+            owner.decision = null;
+            if (decision && decision.revision === owner.revision && owner.pending.has(target)) {
+                deliveries.set(event, decision);
+                markDelivery(decision, true);
+            }
             owner.rejected.delete(target);
             owner.pending.delete(target);
             break;
@@ -117,13 +142,15 @@ function onEvent(event) {
 }
 
 // Capture edits that have not reached the EditContext, without reading values.
-export function editStamp(root, ordinaryDiscard = false) {
+export function editStamp(root, ordinaryDiscard = false, requestId = null) {
     const region = regions.get(root);
     if (!region || !root.isConnected) return null;
     syncRecord(root, region);
     const revision = ordinaryDiscard ? region.actionRevision ?? region.revision : region.revision;
     region.actionRevision = null;
-    return { revision, buffered: region.pending.size > 0 };
+    region.decision = requestId != null && region.pending.size === 1
+        ? { owner: region.owner, requestId, revision } : null;
+    return { revision };
 }
 
 function settled(root, region) {
