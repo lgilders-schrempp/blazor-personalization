@@ -132,4 +132,137 @@ async function LateDrop({ page, click, wait, order, read }) {
     assert.equal(await read('submits'), '0 / 0');
 }
 
-module.exports = { observe, checks: [FractionalResize, CaptureLoss, LateDrop] };
+// Use the rendered field rectangle to exercise the actual pointer targets.
+async function FieldHitbox({ page, click, wait, read, order, width }) {
+    await click('personalize');
+    await wait('mode', 'Preview');
+    const original = await order();
+    const body = page.locator('[data-select-item=quantity]');
+    const edge = page.locator('[data-resize-item=quantity]');
+    await body.waitFor();
+    const field = await page.locator('form [data-item=quantity]').boundingBox();
+    const right = Math.floor(field.x + field.width);
+    const y = Math.floor(field.y + field.height / 2);
+    const panel = page.locator('.property-panel[data-field=quantity] fieldset');
+    const calls = () => page.evaluate(() => gestureProbe.calls);
+    const appearance = control => control.evaluate(button => {
+        const css = getComputedStyle(button);
+        return { cursor: css.cursor, outline: css.borderTopColor, background: css.backgroundColor, shadow: css.boxShadow };
+    });
+
+    assert.equal(await body.getAttribute('data-move-item'), 'quantity');
+    const idle = await appearance(body);
+    const idleEdge = await appearance(edge);
+    assert.equal(idleEdge.background, 'rgba(0, 0, 0, 0)');
+    assert.equal(idleEdge.shadow, 'none');
+    for (const row of [Math.ceil(field.y) + 2, y, Math.floor(field.y + field.height) - 2]) {
+        await page.mouse.move(right - 9, row);
+        const hover = await appearance(body);
+        assert.equal(hover.cursor, 'grab');
+        assert.notEqual(hover.outline, idle.outline);
+        assert.equal((await appearance(edge)).shadow, idleEdge.shadow);
+        await page.mouse.move(right - 3, row);
+        assert.equal((await appearance(edge)).cursor, 'ew-resize');
+        assert.notEqual((await appearance(edge)).shadow, idleEdge.shadow);
+    }
+
+    // Slight movement on the edge is still selection, even if released over the body.
+    await page.mouse.move(right - 6, y);
+    await page.mouse.down();
+    await page.mouse.move(right - 10, y);
+    await page.mouse.up();
+    await panel.waitFor();
+    assert.equal(await body.getAttribute('aria-pressed'), 'true');
+    assert.deepEqual(await calls(), []);
+
+    await page.locator('[data-select-item=carrier]').click();
+    await page.locator('.property-panel[data-field=carrier]').waitFor();
+    const x = Math.floor(field.x + field.width / 3);
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 4, y);
+    await page.mouse.up();
+    await panel.waitFor();
+    assert.deepEqual(await calls(), []);
+    assert.equal(await read('resolutions'), '1');
+
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 4, y);
+    assert.deepEqual(await calls(), []);
+    assert.ok(await panel.isEnabled());
+    await page.mouse.move(x + 5, y);
+    await page.locator('form [data-group=shipping].is-allowed-target').waitFor();
+    assert.deepEqual(await calls(), ['BeginGesture']);
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+    await page.waitForFunction(() => gestureProbe.cancelled && !document.querySelector('.property-panel fieldset').disabled);
+
+    // The full height of the edge is active. The threshold counts from pointer-down.
+    const top = Math.ceil(field.y) + 3;
+    await page.mouse.move(right - 4, top);
+    await page.mouse.down();
+    await page.mouse.move(right - 8, top);
+    assert.deepEqual(await calls(), ['BeginGesture', 'CancelGesture']);
+    await page.mouse.move(right - 9, top);
+    await panel.and(page.locator('[disabled]')).waitFor();
+    assert.deepEqual(await calls(), ['BeginGesture', 'CancelGesture', 'BeginGesture']);
+    await page.mouse.move(right - 4 - field.width / 3, top);
+    await page.locator('[data-feedback]:visible').waitFor();
+    await width('quantity', 50);
+    await page.mouse.up();
+    await wait('notifications', '2 / 2');
+    assert.equal(await order(), original);
+    assert.equal(await read('changes'), '0 / 0');
+    assert.equal(await read('submits'), '0 / 0');
+}
+
+async function PendingPress({ page, click, wait, read, order, controls }) {
+    await controls();
+    await click('personalize');
+    await wait('mode', 'Preview');
+    const body = page.locator('[data-select-item=quantity]');
+    await body.waitFor();
+    const original = await order();
+    const box = await body.boundingBox();
+    const x = Math.round(box.x + box.width / 2);
+    const y = Math.round(box.y + box.height / 2);
+    for (const reason of ['escape', 'change']) {
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x + 3, y);
+        if (reason === 'escape') {
+            await page.keyboard.press('Escape');
+        } else {
+            await page.locator('#rule').evaluate(rule => {
+                rule.value = 'no-resize';
+                rule.dispatchEvent(new Event('change', { bubbles: true }));
+            });
+            await wait('notifications', '2 / 2');
+        }
+        await page.mouse.move(x + 18, y);
+        await page.mouse.up();
+        assert.deepEqual(await page.evaluate(() => gestureProbe.calls), []);
+        assert.equal(await body.getAttribute('aria-pressed'), 'false');
+        assert.equal(await order(), original);
+        await wait('mode', 'Preview');
+    }
+
+    // A group veto removes just the resize zone. Its last pixels still move the field.
+    const carrier = page.locator('[data-select-item=carrier]');
+    assert.equal(await page.locator('[data-resize-item=carrier]').count(), 0);
+    const target = await carrier.boundingBox();
+    await page.mouse.move(target.x + target.width - 3, target.y + target.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(target.x + target.width - 15, target.y + target.height / 2);
+    await page.locator('.property-panel[data-field=carrier] fieldset[disabled]').waitFor();
+    assert.deepEqual(await page.evaluate(() => gestureProbe.calls), ['BeginGesture']);
+    await page.mouse.up();
+    await page.waitForFunction(() => gestureProbe.cancelled);
+    await body.click();
+    await page.locator('.property-panel[data-field=quantity]').waitFor();
+    assert.equal(await read('resolutions'), '2');
+    assert.equal(await order(), original);
+}
+
+module.exports = { observe, checks: [FieldHitbox, PendingPress, FractionalResize, CaptureLoss, LateDrop] };

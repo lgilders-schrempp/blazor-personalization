@@ -191,15 +191,15 @@ async function UnnamedDestinations({ page, click }) {
     async function movePointer(locator) {
         await locator.scrollIntoViewIfNeeded();
         const box = await locator.boundingBox();
-        assert.ok(box, 'The drag handle or destination is visible');
+        assert.ok(box, 'The draggable field or destination is visible');
         await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     }
 
     async function beginDrag(target) {
         await movePointer(handle);
         await page.mouse.down();
-        await controls.and(page.locator('[disabled]')).waitFor();
         await movePointer(target.locator('h2'));
+        await controls.and(page.locator('[disabled]')).waitFor();
     }
 
     async function releaseDrag() {

@@ -9,26 +9,25 @@
     {
         var id = field.Id;
         bool reorder = field.CanReorder && field.Positions.Length > 1;
+        bool movable = reorder || field.CanMove;
         string shortcuts = (field.CanResize ? "Alt+ArrowLeft Alt+ArrowRight " : "") +
             (reorder ? "Alt+ArrowUp Alt+ArrowDown" : "");
         <div @key="id" class="target" data-target="@id">
             <button type="button" class="select-field" data-select-item="@id"
+                    data-move-item="@(movable ? id : null)"
+                    data-order="@(movable ? field.Order : (int?)null)"
+                    data-positions="@(movable ? string.Join(',', field.Positions) : null)"
+                    data-destinations="@(movable ? JsonSerializer.Serialize(field.Destinations, JsonSerializerOptions.Web) : null)"
+                    data-unnamed-home-key="@(movable ? State.UnnamedHomeGroupKey(id) : null)"
                     aria-keyshortcuts="@(shortcuts.Length > 0 ? shortcuts.Trim() : null)"
                     aria-label="Select @id" aria-pressed="@(State.Selected == id ? "true" : "false")"
                     @onclick="() => State.Select(id, version)"></button>
-            @if (reorder || field.CanMove)
-            {
-                <button type="button" class="move-handle" data-move-item="@id"
-                        data-order="@field.Order" data-positions="@string.Join(',', field.Positions)"
-                        data-destinations="@JsonSerializer.Serialize(field.Destinations, JsonSerializerOptions.Web)"
-                        data-unnamed-home-key="@State.UnnamedHomeGroupKey(id)"
-                        aria-label="Move @id" tabindex="-1" title="@(reorder ? "Drag to move or use Alt + Up / Down to reorder" : "Drag to another group")"></button>
-            }
             @if (field.CanResize)
             {
-                <button type="button" class="resize-handle" data-resize-item="@id"
+                <button type="button" class="resize-edge" data-resize-item="@id"
                         data-min="@Format(field.Minimum)" data-max="@Format(field.Maximum)" data-width="@Format(field.Width)"
-                        aria-label="Resize @id" tabindex="-1" title="Drag to resize or use Alt + Left / Right"></button>
+                        aria-label="Resize @id" tabindex="-1"
+                        @onclick="() => State.Select(id, version)"></button>
             }
         </div>
     }

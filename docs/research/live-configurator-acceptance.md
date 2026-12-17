@@ -2,7 +2,7 @@
 
 **FEAT-002 through FEAT-007 · Agreed behavior · [EXP-003 results](experiments/EXP-003-live-configurator.md)**
 
-A user can personalize the running order form, inspect the result, and reproduce it from JSON. These checks extend the [FEAT-001 baseline](acceptance-criteria.md). The [implementation plan](live-configurator-plan.md) gives the build order. The experiment records evidence for both editor paths by stage.
+A user can personalize the running order form, inspect the result, and reproduce it from JSON. These checks extend the [FEAT-001 baseline](acceptance-criteria.md). The [implementation plan](live-configurator-plan.md) gives the build order. The experiment records evidence for both editor paths by stage, including the [field body and resize edge checks](experiments/EXP-003-live-configurator.md#field-body-and-resize-edge).
 
 Run the shared workflow with native Blazor editors and again with the composed Radzen Carrier. Exercise the actual Carrier as well as Quantity. Start each independent case with a clean record and known preferences unless stated otherwise. Compare business values, callbacks and submit counts before and after each interaction. Use the same declarations for export and replay.
 
@@ -12,13 +12,13 @@ Run the shared workflow with native Blazor editors and again with the composed R
 
 | Exercise | Pass condition |
 |---|---|
-| Inspect the form before and after entering personalization mode. Try Tracking with resizing prohibited and a field under a group veto. | Handles appear on the right edge of eligible fields only during configuration. A veto blocks both the handle and the panel action. |
-| Drag Quantity from 75% to 40%. Use the arrow keys to reach 41% and return. Change the group’s rendered width. | The field follows the pointer with a live percentage. Each key step changes one percentage point. At 40% the field occupies 40% of its current group at both sizes. |
+| Inspect the form before and after entering personalization mode. Hover inside and just outside the rightmost 8 CSS px at the top, middle and bottom of an eligible field. Try Tracking with resizing prohibited and a field under a group veto. | The eligible strip blends into the field at rest. In personalization mode it shows a visible edge highlight and an `ew-resize` cursor on hover. Outside that strip the edge highlight and resize cursor are absent. A veto blocks both edge resizing and the panel action. |
+| From Quantity’s right edge, move 4 CSS px, then reach 5 CSS px and drag from 75% to 40%. Use the resize arrow-key shortcut to reach 41% and return. Change the group’s rendered width. | The width preview starts at 5 CSS px, follows the pointer and shows a live percentage. Each key step changes one percentage point. At 40% the field occupies 40% of its current group at both sizes. |
 | Drag past a 25% minimum and a 50% destination maximum. Repeat using the keyboard. | The preview and accepted width stop at the respective boundary. No out-of-range request is produced. |
-| Start with an automatically sized field. Start and cancel a drag, then resize and reset its width. | The handle starts at the rendered width without a jump. Cancel preserves automatic sizing. A completed resize sets an explicit percentage. Reset removes the override and restores automatic sizing within current limits. |
+| Start with an automatically sized field. Start and cancel a drag, then resize and reset its width. | The resize starts at the rendered width without a jump. Cancel preserves automatic sizing. A completed resize sets an explicit percentage. Reset removes the override and restores automatic sizing within current limits. |
 | Enlarge a field until its neighbor wraps, then shrink it. | The other fields retain their configured widths and logical order throughout. |
 | Complete one resize, start another and press Escape. Then test layout Cancel and Save in separate sessions. | Escape restores the width at gesture start and stays in the configurator. Cancel restores the entry preferences. Save keeps the completed change, which survives export and reapplication. |
-| Repeat 100 complete resize cycles between two known widths. Revoke resize permission during a separate drag. | No drift, duplicate editors, orphan handles or business callbacks. Revocation aborts the gesture. A late release cannot reapply it. |
+| Repeat 100 complete resize cycles between two known widths. Revoke resize permission during a separate drag. | No drift, duplicate editors, orphan gesture indicators or business callbacks. Revocation aborts the gesture. A late release cannot reapply it. |
 
 ## FEAT-003 · Interactive reordering
 
@@ -26,7 +26,7 @@ Run the shared workflow with native Blazor editors and again with the composed R
 
 | Exercise | Pass condition |
 |---|---|
-| Start with A B C D. Drag D before B. Repeat by keyboard from the same starting layout. | The indicator shows slot 2. Both paths yield A D B C. After Save, DOM order, visible order, Tab and Shift+Tab agree. Reloading the export gives the same order. |
+| Start with A B C D. From D’s body, move 4 CSS px, then reach 5 CSS px and drag D before B. Repeat from D’s right edge with resizing prohibited and by keyboard from the same starting layout. | The pointer gesture starts at 5 CSS px. The right edge acts as part of the body when resizing is prohibited. The indicator shows slot 2 and each path yields A D B C. After Save, DOM order, visible order, Tab and Shift+Tab agree. Reloading the export gives the same order. |
 | Fix B at slot 2 and move C first. Try reordering B and targeting its occupied slot. | The result is C B A D. B cannot initiate a reorder or be displaced. An invalid attempt leaves the previous preview intact. |
 | From A B C D, temporarily hide A through the application. Place D in logical slot 2 and show A again. | The visible sequence is D B C while A is hidden, then A D B C. No user visibility preference is generated. |
 | Move the indicator across several positions, then cancel before dropping. | The prior sequence and preferences remain intact. The indicator disappears. |
@@ -37,7 +37,7 @@ Run the shared workflow with native Blazor editors and again with the composed R
 
 | Exercise | Pass condition |
 |---|---|
-| Move Quantity with its 75% default from Details to Shipping, capped at 50%. Move it back without explicitly resizing. | The destination preview shows placement and 50%. The drop renders one complete field there. Returning restores 75%. The temporary cap never becomes a width override. |
+| Drag Quantity by its body with its 75% default from Details to Shipping, capped at 50%. Move it back without explicitly resizing. | The destination preview shows placement and 50%. The drop renders one complete field there. Returning restores 75%. The temporary cap never becomes a width override. |
 | With resizing prohibited at the destination, repeat at 75% and then with a 45% default. Try disjoint width ranges. | Reject 75% and disjoint ranges without changing the preview. Accept 45% at its protected default. |
 | Try a different section, a group that rejects arrivals, an excluded target and a permitted empty group. | Prohibited targets are distinguishable and cannot accept a drop. The empty group accepts the field at slot 1. Unauthorized groups are never exposed. |
 | Allow movement but prohibit reordering. Move B to a group containing D E. | The destination resolves to D E B. The user cannot force a position. |
@@ -49,7 +49,7 @@ Run the shared workflow with native Blazor editors and again with the composed R
 
 | Exercise | Pass condition |
 |---|---|
-| Select Quantity, change its width, select Carrier and return. | The selected field and its group are highlighted. Defaults and effective values match the current declaration and preview. Selection changes retain edits. |
+| Hover over Quantity’s body and edge. Click the edge without dragging, change its width, click Carrier’s body and return to Quantity with less than 5 CSS px of pointer travel. | Hover outlines the field. Both the body and edge select the field and highlight its group. A click or movement below the threshold makes no layout change. Defaults and effective values match the current declaration and preview. Selection changes retain edits. |
 | Set width, position and destination from the panel. Repeat the same operations through direct manipulation. | Each valid change updates the form and panel together. Equivalent operations produce the same resolved layout. A constrained destination shows the effective width. |
 | Inspect a field with independent resize, reorder or movement restrictions. Attempt a prohibited or invalid value. | The panel explains disabled actions. No invalid change replaces the last valid preview. Other permitted actions still work. |
 | Start with Combined. Reset the width of Quantity, then reset Quantity as a whole. | The first reset keeps Shipping and its position, showing the default limited to 50%. The second removes Quantity’s requests. Carrier and other independent requests survive. |

@@ -31,7 +31,7 @@ dotnet run --project experiments/EXP-003 --configuration Release --no-restore --
 Open [the layout playground](http://127.0.0.1:5187). Select **Use Radzen for carrier** to compare the composed control.
 
 1. Edit a value and request **Personalize**, a dataset, **Reset layout** or Alt+1 through Alt+7. Pending edits require **Save order**, **Discard changes** or **Keep editing**. Invalid or failed saves leave the form editable.
-2. In preview, click a field or use Tab and Enter. Change a property in the panel, drag the right edge to resize or drag the left grip to reorder or move between groups. Drop on a group heading for automatic placement. Alt + Left or Right resizes by one point. Alt + Up or Down reorders. Escape abandons a drag.
+2. In preview, click a field or use Tab and Enter. Change a property in the panel, drag the field to reorder or move between groups, or drag its right edge to resize. Drop on a group heading for automatic placement. Alt + Left or Right resizes by one point. Alt + Up or Down reorders. Escape abandons a drag.
 3. **Download** saves the generated JSON. To reapply it, paste it into **Import JSON** and choose **Load JSON**. **Reset layout** previews application defaults. **Save layout** accepts the preview in memory. **Cancel** restores the entry preferences under current rules.
 4. Use **Experiment controls** to simulate a failed or paused order save, permission changes and external layouts. A waiting layout applies after the order is settled and preview ends. Reloading starts a fresh experiment.
 

@@ -14,7 +14,7 @@ Extend the [EXP-003 order form](../../experiments/EXP-003/Components/Pages/Home.
 |---|---|
 | Core | Keep v1, the [resolver](../../src/Sivas.Personalization.Core/LayoutResolver.cs) and its conflict rules authoritative. Supply a small immutable operation for editing known requests and a way to inspect effective constraints. Keep UI state and pointer geometry in Blazor. |
 | Blazor screen and session | Reuse [SivasScreen](../../src/Sivas.Personalization.Blazor/SivasScreen.razor.cs) and [PersonalizationSession](../../src/Sivas.Personalization.Blazor/PersonalizationSession.cs). Coordinate the entry preferences, current requests, resolved result, selected ID and at most one active gesture per screen. |
-| Blazor configurator | Supply mode actions, selection highlights, handles, drop indicators and the property panel. Both panel and gestures use the same edit operations. |
+| Blazor configurator | Supply mode actions, selection highlights, field and edge hit areas, drop indicators and the property panel. Both panel and gestures use the same edit operations. |
 | Application | Confirm and lock a clean record, handle business Save or Discard, enforce access and validation, and resume editing after presentation. Supply sample layouts and the experiment’s live JSON view. Keep the existing Radzen wrapper. |
 
 ### Component arrangement
@@ -146,7 +146,7 @@ Only one gesture may be active. On Escape, pointer cancellation, lost capture, i
 
 [FEAT-002](live-configurator-acceptance.md#feat-002--interactive-resizing) · WEB-014–022
 
-1. Connect the right-edge handle and arrow keys to the panel’s width operation. Measure the wrapper and its current field container using the same boxes as the [width checks](../../checks/EXP-003/browser.cjs). Start automatic sizing at the rendered width. A click without movement leaves the width request unchanged.
+1. Connect the right edge and arrow keys to the panel’s width operation. Measure the wrapper and its current field container using the same boxes as the [width checks](../../checks/EXP-003/browser.cjs). Start automatic sizing at the rendered width. A click without movement leaves the width request unchanged.
 2. Convert the change in width to percentage points of the current group. Apply one-point steps and clamp to the effective range, including fractional limits. Keep untouched decimal requests exact. Show the live value and allow natural reflow. Clear the temporary width when Blazor presents the accepted result or the gesture is cancelled.
 3. Check both the 75% default in Details and the narrower Shipping group. Reset after a move and confirm a temporary 50% cap does not become an explicit override.
 

@@ -23,18 +23,21 @@ async function editing({ page, wait }) {
 }
 
 async function begin(page, id, scroll = true) {
-    const grip = handle(page, id);
-    if (scroll) await grip.scrollIntoViewIfNeeded();
-    const box = await grip.boundingBox();
-    assert.ok(box, id + ' resize handle is visible');
+    const edge = handle(page, id);
+    if (scroll) await edge.scrollIntoViewIfNeeded();
+    const box = await edge.boundingBox();
+    assert.ok(box, id + ' has a resize zone');
     const x = box.x + box.width / 2;
     const y = box.y + box.height / 2;
     const field = await item(page, id).evaluate(el => {
         const rect = el.getBoundingClientRect();
         const scale = el.parentElement.getBoundingClientRect().width;
-        return { width: rect.width * 100 / scale, scale, right: rect.right };
+        return { width: rect.width * 100 / scale, scale, right: rect.right, top: rect.top, height: rect.height };
     });
-    assert.ok(Math.abs(x - field.right) <= 16, id + ' resize handle is on the right edge');
+    assert.equal(box.width, 8);
+    assert.ok(Math.abs(box.x + box.width - field.right) < 1, id + ' resize zone ends at the right edge');
+    assert.ok(Math.abs(box.y - field.top) < 1 && Math.abs(box.height - field.height) < 1,
+        id + ' resize zone spans the field height');
     await page.mouse.move(x, y);
     await page.mouse.down();
     return { x, y, ...field };

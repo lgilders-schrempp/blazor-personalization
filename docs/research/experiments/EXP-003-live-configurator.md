@@ -1,10 +1,24 @@
 # EXP-003 · Live configurator results
 
-Research on top of the [clean-entry baseline](EXP-003-personalization-mode.md). Follow the [build sequence](../live-configurator-plan.md) and [acceptance criteria](../live-configurator-acceptance.md). Browser checks use Chrome on the local Interactive Server experiment with native editors and the composed Radzen Carrier.
+**Closed 17 December 2026 · Research baseline for FEAT-001 through FEAT-007 up to WEB-050.**
+
+Research on top of the [clean-entry baseline](EXP-003-personalization-mode.md). See the [build sequence](../live-configurator-plan.md) and [acceptance criteria](../live-configurator-acceptance.md). Browser checks use Chrome on the local Interactive Server experiment with native editors and the composed Radzen Carrier.
 
 ## Integrated verification
 
-The post-audit Release builds completed with zero warnings and errors. The [Core runner](../../../checks/Sivas.Personalization.Core.Checks/) passed all 63 checks with none skipped. The [browser matrix](../../../checks/EXP-003/browser.cjs) passed all 108 checks in Chrome 158, including 10 registration cases, 49 native editor cases and 49 with the composed Radzen Carrier. The initial implementation at `fe2f200` passed 60 Core and 97 browser checks.
+### Field body and resize edge
+
+[The two new pointer checks](../../../checks/EXP-003/gestures.cjs) failed with the separate grips and passed on both editor paths after the change. The Release build completed with zero warnings and errors. Running `node checks/EXP-003/browser.cjs` against EXP-003 passed 112 checks in Chrome 158, including 10 registration cases, 51 native cases and 51 Radzen cases.
+
+| Requirement | Evidence |
+|---|---|
+| Select by clicking the field or its right edge. | `FieldHitbox` verified the hover outline, the 8 px edge highlight at three heights and selection after 4 px of movement without a server gesture. At 5 px, body and edge drags each started one gesture. |
+| Move from the body and resize from the right edge. | `ReorderPointer`, `MoveRoundTrip` and `ResizePointer` checked placement, live widths and keyboard resizing. In a separate Chrome check, dragging the resize-restricted Carrier from its right edge to Details saved position 2 without a width override. |
+| Cancel safely and preserve keyboard interaction. | `PendingPress` verified Escape and a change to the layout rules before the drag threshold. `CaptureLoss`, `LateDrop`, `LockedSelection` and `ReorderKeyboardReplay` covered active cancellation, stale replies, focus and keyboard order. |
+
+### Audit baseline
+
+At `12b89c4`, the post-audit Release builds completed with zero warnings and errors. The [Core runner](../../../checks/Sivas.Personalization.Core.Checks/) passed all 63 checks with none skipped. The [browser matrix](../../../checks/EXP-003/browser.cjs) passed all 108 checks in Chrome 158, including 10 registration cases, 49 native editor cases and 49 with the composed Radzen Carrier. The initial implementation at `fe2f200` passed 60 Core and 97 browser checks.
 
 ### Audit regressions
 
@@ -64,4 +78,16 @@ Quantity and Carrier moved as complete fields. After Save, validation, correctio
 
 The host wraps the existing form once with [SivasConfigurator](../../../src/Sivas.Personalization.Blazor/SivasConfigurator.razor) and places [SivasConfiguratorToolbar](../../../src/Sivas.Personalization.Blazor/SivasConfiguratorToolbar.razor) by its order actions. All seven existing field declarations and the Radzen wrapper remain unchanged. The host still owns business checks, dataset shortcuts, the lock and the experiment inspector. The framework supplies the panel, overlay, permission checks and gesture handling.
 
-At `fe2f200`, the [page](../../../experiments/EXP-003/Components/Pages/Home.razor) and [code-behind](../../../experiments/EXP-003/Components/Pages/Home.razor.cs) together differed by +57/−19 lines from the dataset-driven form at `8c30d16` and +342/−79 from the plain form at `550eb66` using `git diff -w --numstat`. After the audit, the corresponding changes were +58/−20 and +342/−79. This includes the JSON inspector and optional restriction fixtures. Treat these as raw changes. Separating experimental controls from recurring integration work remains part of the [overhead review](../verification-plan.md#implementation-overhead).
+At `fe2f200`, the [page](../../../experiments/EXP-003/Components/Pages/Home.razor) and [code-behind](../../../experiments/EXP-003/Components/Pages/Home.razor.cs) together differed by +57/−19 lines from the dataset-driven form at `8c30d16` and +342/−79 from the plain form at `550eb66` using `git diff -w --numstat`. After the audit, the corresponding changes were +58/−20 and +342/−79. This includes the JSON inspector and optional restriction fixtures.
+
+**Integration baseline · 16 December 2026.** The field hitbox revision had the same raw page totals. Classifying the plain-to-live diff gave an estimated 69 additional recurring lines. Declarations and defaults accounted for +37/−46 and session coordination, toolbar, save, discard, external delivery and presentation for +91/−13. This excludes the JSON inspector, test controls, diagnostics, moved markup and blank lines. Both pages already used the same 48-line `Home.razor.js` guard.
+
+## Closeout
+
+The closing comparison used the plain form at `550eb66`, the dataset form at `8c30d16` and the tested field hitbox revision after `12b89c4`, each with native editors and with the composed Radzen Carrier. The hitbox revision was still in the working tree at evaluation.
+
+- At 1440 × 940 and 390 × 940, all 12 captures matched the plain editor order and rounded form-relative bounds for all seven fields. No page overflow was observed. Toolbar height and the form’s offset on the page were excluded.
+- All six combinations rejected an invalid quantity, accepted a correction and submitted once. A failed save preserved the record and draft. A paused retry kept the form locked and advanced one record on success. On the personalized forms, entry waited for business Save and Cancel preserved the saved value.
+- On both live paths, dragging a resize-restricted Quantity by its right edge reordered it without a width override. Tracking stayed fixed and keyboard order followed the saved layout.
+
+EXP-003 established the interaction baseline on one Interactive Server form in Chrome. It leaves reuse across screens, other editor types, physical touch, reconnect behavior, durable storage and performance unverified. Keep its page, guard and checks as comparison material.

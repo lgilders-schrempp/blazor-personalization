@@ -141,7 +141,10 @@ function connectGestures(overlay, bridge, getItem, getGroups, refresh) {
     const listeners = new AbortController();
     const options = { signal: listeners.signal };
     let serial = 0;
+    const dragThreshold = 5;
+    let pending;
     let active;
+    let suppressClick = false;
     let highlightedDestinations = new Map();
 
     async function invoke(method, ...args) {
@@ -168,7 +171,7 @@ function connectGestures(overlay, bridge, getItem, getGroups, refresh) {
     }
 
     function start(kind, handle, focus, pointer) {
-        if (active || handle.disabled) return;
+        if (active || pending || handle.disabled) return;
         const id = handleItem(handle, kind);
         const item = getItem(id);
         const container = item?.parentElement;
@@ -188,15 +191,19 @@ function connectGestures(overlay, bridge, getItem, getGroups, refresh) {
             details = resizeOptions(handle, item, container);
             if (!details) return;
         }
-        const gesture = active = {
+        const gesture = {
             ...details, serial: ++serial, generation, id, kind, handle, focus, item, container,
-            pointerId: pointer?.pointerId, startX: pointer?.clientX,
-            clientX: pointer?.clientX, clientY: pointer?.clientY
+            pointerId: pointer?.pointerId, startX: pointer?.clientX, startY: pointer?.clientY
         };
-        gesture.begun = invoke(beginMethod, gesture.serial, generation, id, kind);
-        void checkBegin(gesture);
-        if (kind === 'move' && pointer) refresh();
+        if (pointer) pending = gesture;
+        else begin(gesture);
         return gesture;
+    }
+
+    function begin(gesture) {
+        active = gesture;
+        gesture.begun = invoke(beginMethod, gesture.serial, gesture.generation, gesture.id, gesture.kind);
+        void checkBegin(gesture);
     }
 
     function resizeOptions(handle, item, container) {
@@ -362,6 +369,12 @@ function connectGestures(overlay, bridge, getItem, getGroups, refresh) {
     }
 
     async function cancel() {
+        if (pending) {
+            const press = pending;
+            pending = undefined;
+            clearPreview(press);
+            return;
+        }
         const gesture = active;
         if (!gesture || gesture.cancelled) return;
         gesture.cancelled = true;
@@ -399,12 +412,12 @@ function connectGestures(overlay, bridge, getItem, getGroups, refresh) {
         if (accepted && restoreFocus && overlay.isConnected && document.hasFocus() &&
             document.activeElement === document.body) {
             const target = overlay.querySelector('[data-target="' + CSS.escape(gesture.id) + '"]');
-            const control = gesture.focus === gesture.handle ? '[data-move-item]' : '[data-select-item]';
-            target?.querySelector(control)?.focus({ preventScroll: true });
+            target?.querySelector('[data-select-item]')?.focus({ preventScroll: true });
         }
     }
 
     function prepare() {
+        if (pending && !valid(pending)) void cancel();
         const gesture = active;
         if (!gesture || gesture.cancelled) return;
         if (!valid(gesture)) {
@@ -467,25 +480,54 @@ function connectGestures(overlay, bridge, getItem, getGroups, refresh) {
     }
 
     overlay.addEventListener('pointerdown', event => {
+        if (!event.isPrimary || event.button !== 0) return;
+        suppressClick = !!active || !!pending;
         const handle = event.target.closest('[data-resize-item], [data-move-item]');
-        if (!handle || !event.isPrimary || event.button !== 0 || active) return;
+        if (!handle || suppressClick) return;
         event.preventDefault();
         handle.focus({ preventScroll: true });
         const kind = handle.hasAttribute('data-move-item') ? 'move' : 'resize';
-        if (start(kind, handle, handle, event)) handle.setPointerCapture(event.pointerId);
+        if (start(kind, handle, handle, event)) {
+            suppressClick = true;
+            handle.setPointerCapture(event.pointerId);
+        }
     }, options);
 
-    overlay.addEventListener('pointermove', event => {
-        if (active?.pointerId !== event.pointerId || active.cancelled || active.finishing) return;
+    // Pointer capture keeps a short press on its starting control. Only a valid tap
+    // may reach Blazor's click handler. Keyboard activation has no click count.
+    overlay.addEventListener('click', event => {
+        if (suppressClick && event.detail) event.stopPropagation();
+    }, options);
+
+    function trackPointer(event) {
+        if (pending?.pointerId === event.pointerId) {
+            if (!valid(pending)) {
+                void cancel();
+                return false;
+            }
+            const distance = Math.hypot(event.clientX - pending.startX, event.clientY - pending.startY);
+            if (distance < dragThreshold) return false;
+            begin(pending);
+            pending = undefined;
+        }
+        if (active?.pointerId !== event.pointerId || active.cancelled || active.finishing) return false;
         active.clientX = event.clientX;
         active.clientY = event.clientY;
-        refresh();
+        return true;
+    }
+
+    overlay.addEventListener('pointermove', event => {
+        if (trackPointer(event)) refresh();
     }, options);
 
     overlay.addEventListener('pointerup', event => {
-        if (active?.pointerId !== event.pointerId || active.cancelled || active.finishing) return;
-        active.clientX = event.clientX;
-        active.clientY = event.clientY;
+        if (!trackPointer(event)) {
+            if (pending?.pointerId === event.pointerId) {
+                pending = undefined;
+                suppressClick = false;
+            }
+            return;
+        }
         if (active.kind === 'move') {
             void finish(active, moveTarget(active));
             return;
@@ -495,21 +537,21 @@ function connectGestures(overlay, bridge, getItem, getGroups, refresh) {
     }, options);
 
     function cancelPointer(event) {
-        if (active?.pointerId === event.pointerId && !active.finishing) void cancel();
+        const gesture = pending ?? active;
+        if (gesture?.pointerId === event.pointerId && !gesture.finishing) void cancel();
     }
     overlay.addEventListener('pointercancel', cancelPointer, options);
     overlay.addEventListener('lostpointercapture', cancelPointer, options);
 
     overlay.addEventListener('keydown', event => {
         const focus = event.target;
-        const moving = focus.matches('[data-move-item]');
         const vertical = event.key === 'ArrowUp' || event.key === 'ArrowDown';
         const horizontal = event.key === 'ArrowLeft' || event.key === 'ArrowRight';
         if (!vertical && !horizontal) return;
         const delta = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : -1;
-        if (moving || vertical) {
-            const handle = moving ? focus :
-                event.altKey && focus.matches('[data-select-item]') ?
+        if (vertical) {
+            const handle = focus.matches('[data-move-item]') ? focus :
+                event.altKey && focus.matches('[data-resize-item]') ?
                     focus.parentElement.querySelector('[data-move-item]') : null;
             if (!handle) return;
             event.preventDefault();
@@ -536,13 +578,13 @@ function connectGestures(overlay, bridge, getItem, getGroups, refresh) {
     }, options);
 
     window.addEventListener('keydown', event => {
-        if (event.key !== 'Escape' || !active || active.cancelled) return;
+        if (event.key !== 'Escape' || (!pending && !active) || active?.cancelled) return;
         event.preventDefault();
         event.stopPropagation();
         void cancel();
     }, { ...options, capture: true });
     overlay.addEventListener('focusout', event => {
-        if (event.target === active?.focus) void cancel();
+        if (event.target === (pending ?? active)?.focus) void cancel();
     }, options);
     window.addEventListener('blur', cancel, options);
 

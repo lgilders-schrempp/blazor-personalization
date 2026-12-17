@@ -15,12 +15,15 @@ async function preview({ page, click, wait }) {
 }
 
 async function begin(page, id) {
-    const grip = handle(page, id);
-    await grip.scrollIntoViewIfNeeded();
-    const box = await grip.boundingBox();
-    assert.ok(box, id + ' has a visible drag handle');
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    const body = handle(page, id);
+    await body.scrollIntoViewIfNeeded();
+    const box = await body.boundingBox();
+    assert.ok(box, id + ' is draggable');
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
     await page.mouse.down();
+    await page.mouse.move(x + 6, y);
     await page.waitForFunction(id => document.querySelector('.property-panel[data-field="' + id + '"] fieldset')
         ?.disabled === true, id);
 }

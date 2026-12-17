@@ -47,8 +47,8 @@ A screen author declares each field once. In personalization mode the user can p
 
 | ID | Agreed behavior |
 |---|---|
-| WEB-014 | Show a resize handle on the right edge of each eligible field only in personalization mode. |
-| WEB-015 | Support horizontal pointer dragging and keyboard arrow keys. |
+| WEB-014 | In personalization mode, reserve the full-height 8 CSS px strip at an eligible field’s right edge for resizing. The strip blends into the field at rest. Show a visible edge highlight and an `ew-resize` cursor when the pointer hovers over the strip. |
+| WEB-015 | Support horizontal resizing from the right edge and keyboard arrow keys. Start a pointer resize when movement from the initial press reaches 5 CSS px. |
 | WEB-016 | Preview the changing width live and show its percentage during the interaction. |
 | WEB-017 | Measure against the current group’s available width. Use one percentage point per interactive step. Preserve the [v1 precision](proposals/personalization-v1.md#input-limits) of untouched requests. |
 | WEB-018 | Enforce effective minimum, maximum and inherited resize permissions throughout the interaction, including restrictions at the current destination. |
@@ -61,7 +61,7 @@ A screen author declares each field once. In personalization mode the user can p
 
 | ID | Agreed behavior |
 |---|---|
-| WEB-023 | Show a drag handle for eligible fields in personalization mode. |
+| WEB-023 | In personalization mode, start an eligible reorder or move when pointer movement from the initial press on the field body reaches 5 CSS px. The body covers the entire field when resizing is unavailable and excludes the resize strip otherwise. |
 | WEB-024 | Support pointer and keyboard reordering within the current group. |
 | WEB-025 | Show a live insertion indicator at the intended position. |
 | WEB-026 | Honor inherited constraints, [fixed residents](mvp-design.md#fixed-residents) and the slots of temporarily hidden fields. |
@@ -81,8 +81,8 @@ A screen author declares each field once. In personalization mode the user can p
 
 | ID | Agreed behavior |
 |---|---|
-| WEB-033 | Select an eligible field directly on the form while configuring. |
-| WEB-034 | Highlight the selected field and its current group. |
+| WEB-033 | Click anywhere in an eligible field’s hitbox, including its right edge, to select it in personalization mode. |
+| WEB-034 | Outline the field on pointer hover. Highlight the selected field and its current group. |
 | WEB-035 | Show the application defaults and the current effective configuration of the selection. |
 | WEB-036 | Offer precise controls for percentage width, one-based position and destination group. |
 | WEB-037 | Disable prohibited settings and explain the applicable restrictions. |
