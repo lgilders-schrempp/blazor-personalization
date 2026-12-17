@@ -228,6 +228,37 @@ async function ExportReplay(ctx) {
     assert.equal(await read('submits'), '0 / 0');
 }
 
+async function PositionResetReplay(ctx) {
+    const { page, click, wait, order, read } = ctx;
+    await click('personalize');
+    await wait('mode', 'Preview');
+    async function position(id, slot) {
+        const panel = await selectField(page, id);
+        const next = Number(await read('resolutions')) + 1;
+        if (slot) await panel.locator('[data-edit=position]').selectOption(String(slot));
+        else await panel.locator('[data-reset=position]').click();
+        await wait('resolutions', next);
+    }
+
+    await position('deliveryDate', 1);
+    await position('quantity', 2);
+    await position('reference', 2);
+    await exported(page, { deliveryDate: { order: 1 }, quantity: { order: 3 }, reference: { order: 2 } });
+    await position('reference', null);
+    assert.equal(await order(), 'deliveryDate customerName quantity reference | carrier tracking | costCenter');
+    await click('save-layout');
+    await editing(ctx);
+    assert.deepEqual(JSON.parse(await generated(page).inputValue()), {
+        version: 1, components: { deliveryDate: { order: 1 } }
+    });
+
+    await click('personalize');
+    await wait('mode', 'Preview');
+    await position('deliveryDate', null);
+    await exported(page, {});
+    assert.equal(await order(), defaultOrder);
+}
+
 async function ImportIsolation(ctx) {
     const { page, click, wait, read } = ctx;
     const preset = await source(page);
@@ -244,4 +275,4 @@ async function ImportIsolation(ctx) {
     assert.equal(await read('submits'), '0 / 0');
 }
 
-module.exports = [ExportProjection, ExportReplay, ImportIsolation];
+module.exports = [ExportProjection, ExportReplay, PositionResetReplay, ImportIsolation];

@@ -115,12 +115,58 @@ public static class LayoutEditor
         if (candidate == preferences)
             return new(preferences, current, null);
 
+        if (field.Requested.Order.HasValue && request.Order == null)
+            candidate = TrimResetOrders(declaration, preferences, candidate, GroupOf(current, id), id);
+
         var result = LayoutResolver.Resolve(declaration, candidate);
         // An automatic reset may no longer fit the destination. Never silently relocate a field on resize.
         if (edit is LayoutEdit.Width && GroupOf(result, id).Key != GroupOf(current, id).Key)
             return Reject("The width change would also change the field’s group.");
 
         return new(candidate, result, null);
+    }
+
+    // A position reset leaves membership unchanged. Replay only this group's slots,
+    // including hidden residents, before resolving the edited screen once.
+    private static Personalization TrimResetOrders(LayoutDeclaration declaration, Personalization original,
+        Personalization candidate, ResolvedGroup group, string id)
+    {
+        var section = declaration.ByKey[group.Key].ParentKey!;
+        var diagnostics = ImmutableArray.CreateBuilder<LayoutDiagnostic>();
+        var before = LayoutResolver.PlaceSection(declaration, original, section, diagnostics)
+            .Where(member => member.GroupKey == group.Key).ToList();
+        var after = before.Select(member => member.Item.Id == id
+            ? member with { RequestedOrder = null } : member).ToList();
+
+        diagnostics.Clear();
+        var expected = LayoutResolver.OrderItems(after, section, diagnostics);
+        var warnings = diagnostics.ToImmutable();
+        for (int i = 0; i < after.Count; i++)
+        {
+            var member = after[i];
+            if (member.Item.Id is not { } key || member.RequestedOrder is not { } slot ||
+                slot > expected.Length || expected[slot - 1].Id != key)
+                continue;
+
+            // Preserve requests that were already redundant before this edit.
+            var without = member with { RequestedOrder = null };
+            var prior = before.ToList();
+            prior[i] = without;
+            diagnostics.Clear();
+            if (LayoutResolver.OrderItems(prior, section, diagnostics).SequenceEqual(group.Items))
+                continue;
+
+            // Keep each reduction only if later trials still reproduce the same
+            // layout and diagnostics, including the winner of any slot collision.
+            after[i] = without;
+            diagnostics.Clear();
+            if (LayoutResolver.OrderItems(after, section, diagnostics).SequenceEqual(expected) &&
+                diagnostics.SequenceEqual(warnings))
+                candidate = Set(candidate, key, candidate.Components[key] with { Order = null });
+            else
+                after[i] = member;
+        }
+        return candidate;
     }
 
     private static ResolvedGroup GroupOf(ResolutionResult result, string id) =>

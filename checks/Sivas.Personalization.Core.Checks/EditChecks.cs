@@ -6,6 +6,7 @@ internal static class EditChecks
         InspectConstrainedWidth, RestoreAutomaticWidth, ReorderAfterEarlierSlotRequest,
         DropSupersededOrder, DropSupersededDefaultWithFixedAndHiddenSlots, ResolveChangedSlotWinner,
         RetainNecessarySlotReservation, ReserveFixedAndHiddenSlots, ResetIndependentRequests,
+        PositionResetDropsRedundantOrder, FieldResetDropsHiddenRedundantOrder, ResetRetainsIndependentReservations,
         FieldResetRepairsDeparture, FieldResetPreservesNecessaryOrders, RefusedMoveBlocksLocalReordering,
         MoveToEmptyGroup, MoveIntoOrderVeto, RejectProtectedAndUnavailableEdits
     ]);
@@ -212,6 +213,55 @@ internal static class EditChecks
         ExpectPlacement(all, "ABCD|XY", """{"X":{"widthPercent":35}}""");
         Check.Equal(75m, Item(all, "C").WidthPercent);
         Check.Equal(35m, Item(all, "X").WidthPercent);
+    }
+
+    private static void PositionResetDropsRedundantOrder()
+    {
+        var screen = Screen();
+        var first = Accept(screen, Personalization.Empty, "C", new LayoutEdit.Position(1));
+        var second = Accept(screen, first.Preferences, "B", new LayoutEdit.Position(2));
+        var third = Accept(screen, second.Preferences, "D", new LayoutEdit.Position(2));
+        ExpectPlacement(third, "CDBA|", """{"B":{"order":3},"C":{"order":1},"D":{"order":2}}""");
+
+        // Resetting D restores the first layout. B must no longer be pinned at 3.
+        var reset = Accept(screen, third.Preferences, "D", new LayoutEdit.Position(null));
+        ExpectPlacement(reset, "CABD|", """{"C":{"order":1}}""");
+        var json = PersonalizationJson.Write(screen, reset.Preferences);
+        Check.Equal("""{"version":1,"components":{"C":{"order":1}}}""", json);
+        var replay = PersonalizationJson.Read(json);
+        Check.Equal(Check.Snapshot(first.Result.Layout), Check.Snapshot(LayoutResolver.Resolve(screen, replay).Layout));
+        ExpectPlacement(Accept(screen, replay, "C", new LayoutEdit.Position(null)), "ABCD|", "{}");
+    }
+
+    private static void FieldResetDropsHiddenRedundantOrder()
+    {
+        var screen = Screen(hidden: "B");
+        var entry = Requests("""{"B":{"order":3,"widthPercent":45},"C":{"order":1},"D":{"order":2,"widthPercent":60}}""");
+        var reset = Accept(screen, entry, "D", new LayoutEdit.Reset());
+        ExpectPlacement(reset, "CABD|", """{"B":{"widthPercent":45},"C":{"order":1}}""");
+        Check.Equal(false, Item(reset, "B").IsVisible);
+        Check.Equal(45m, Item(reset, "B").WidthPercent);
+        Check.Equal(75m, Item(reset, "D").WidthPercent);
+        Check.Equal(entry.SourceJson, reset.Preferences.SourceJson);
+        Check.Equal(3, entry.Components["B"].Order);
+    }
+
+    private static void ResetRetainsIndependentReservations()
+    {
+        var screen = Screen("ABCDEFG");
+        var entry = Requests("""
+            {"B":{"order":2},"C":{"order":1},"D":{"order":4,"widthPercent":45},
+             "E":{"order":5},"F":{"order":6},"G":{"order":6}}
+            """);
+        var reset = Accept(screen, entry, "D", new LayoutEdit.Position(null));
+        // B is necessary, E was already redundant at import, and F still wins the collision.
+        ExpectPlacement(reset, "CBADEFG|", """
+            {"B":{"order":2},"C":{"order":1},"D":{"widthPercent":45},
+             "E":{"order":5},"F":{"order":6},"G":{"order":6}}
+            """);
+        var warning = reset.Result.Diagnostics.Single();
+        Check.Equal("OrderConflict", warning.Code);
+        Check.Equal("G", warning.ComponentId);
     }
 
     private static void FieldResetRepairsDeparture()

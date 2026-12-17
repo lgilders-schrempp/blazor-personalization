@@ -70,6 +70,17 @@ At `1b619ad`, Chrome 158 passed all 187 EXP-005 cases and 29 compatibility cases
 
 The browser guard sends start and end notifications for ordinary button activations inside the protected region and for the original pending change during a prompt. It sends no field values. Programmatic Discard outside a button handler samples the browser when the operation reaches it. The cost of the additional notifications has not been measured.
 
+## Requirements review after `95e3db0`
+
+| Requirement | Regression and outcome |
+|---|---|
+| WEB-053, WEB-057 | A [paused order load](../../../checks/EXP-005/navigation.cjs) used to replace a newer draft. The application checks the captured edit context after loading. Both switching records and returning to the same key preserve later edits and allow fresh navigation. |
+| WEB-057, WEB-066 | Rebinding a draft on the same record previously left an old prompt active. [Standard and custom checks](../../../checks/EXP-005/decisions.cjs) now verify that the old choice loses authority. An acknowledged restoration can still rebuild the form and continue once. |
+| WEB-030 | The [drag marker](../../../checks/EXP-003/move.cjs) appeared before fixed Tracking even though the label and drop placed Quantity after it. The marker now follows the permitted slot on both editor paths. |
+| WEB-041, WEB-043 | The [Core reset checks](../../../checks/Sivas.Personalization.Core.Checks/EditChecks.cs) and [browser replay](../../../checks/EXP-003/export.cjs) cover a position retained after reversing an edit. Reset removes newly redundant orders in the affected group while preserving hidden fields, independent widths and imported reservations. |
+
+The Release solution built without warnings or errors. All 66 Core checks passed. Across the four changes, 93 distinct targeted EXP-005 browser cases and all 29 EXP-004 compatibility cases passed in Chrome 158. The full EXP-005 suite was not rerun.
+
 ## Integration cost
 
 The comparison and line ranges below describe `26d9fa1`, before the audit fixtures. The 26 and 19 line estimates exclude preference storage and use intermediate standard pages that were not committed separately. The final pages at that commit give reproducible counts of 28 and 21 under the same exclusions.
