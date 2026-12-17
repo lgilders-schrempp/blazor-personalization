@@ -37,7 +37,7 @@ A blocked attempt leaves no pending request. `OnSubmit` and `RunDiscardAsync` le
 - **WEB-064 through WEB-066.** A deliberately incorrect acknowledgement could enter preview with a partial number still present. A tenth decision case reproduced that gap. The owner now checks the rendered region under the same lock before entry. Invalid input prevents preview and a subsequent explicit restoration succeeds.
 - **Compatibility.** The EXP-004 test that delays lock acquisition now forwards all other guard exports. Its assertions are unchanged. The original host passed all 29 business, guard, workflow, checklist and audit checks against the updated library.
 
-### Final check matrix
+### Check matrix at `26d9fa1`
 
 The Release solution built with zero warnings and errors. The Core runner passed 63 checks with none skipped. On Chrome 158, the final EXP-005 build passed the following browser cases. Stage counts above describe earlier checkpoints and retries. They do not add to these totals.
 
@@ -53,7 +53,26 @@ The Release solution built with zero warnings and errors. The Core runner passed
 
 One earlier Radzen `SelectionTransitions` run reported two browser console errors. The runner did not capture their text. The case passed twice with diagnostics, then in the targeted guard checks and the final full run. The cause remains unconfirmed.
 
+## Audit regressions
+
+The independent review of `26d9fa1` found three ways to lose edits and one ignored layout Save. Each was reproduced before the change.
+
+| Requirement | Regression evidence |
+|---|---|
+| WEB-055, WEB-057 | [Ordinary Restore](../../../checks/EXP-005/stale.cjs) preserves unblurred input typed before the browser lock, even with another button activation. A fresh Restore succeeds. |
+| WEB-057, WEB-066 | [Standard and custom decisions](../../../checks/EXP-005/stale.cjs) reject an unrelated managed edit during a partial or equivalent numeric edit. The original buffered blur still permits Save. |
+| WEB-054, WEB-057 | [Paused navigation](../../../checks/EXP-005/navigation.cjs) keeps the record locked through clean and confirmed loads, defers incoming layouts and allows retry after cancellation. |
+| WEB-054, WEB-062 | [Layout Save](../../../checks/EXP-005/target.cjs) waits for the current declarations, exports the authorized local JSON once and then releases the record. Cancel withdraws the pending write. |
+
+The [custom review checks](../../../checks/EXP-005/batch.cjs) also deliver two distinct layouts during review or preview. Each case observes one preview entry and a direct transition from the original width to the latest width. The earlier delivery never appears.
+
+At `1b619ad`, Chrome 158 passed all 187 EXP-005 cases and 29 compatibility cases on the original EXP-004 host. Follow-up testing exposed another Restore race when a second button replaced the original activation before the guard sampled it. The framework now captures that revision inside the button event. The strengthened Restore check and affected suites passed on both hosts (66 EXP-005 and 12 EXP-004 cases). These are targeted reruns.
+
+The browser guard sends start and end notifications for ordinary button activations inside the protected region and for the original pending change during a prompt. It sends no field values. Programmatic Discard outside a button handler samples the browser when the operation reaches it. The cost of the additional notifications has not been measured.
+
 ## Integration cost
+
+The comparison and line ranges below describe `26d9fa1`, before the audit fixtures. The 26 and 19 line estimates exclude preference storage and use intermediate standard pages that were not committed separately. The final pages at that commit give reproducible counts of 28 and 21 under the same exclusions.
 
 Follow the [paired comparison rule](../verification-plan.md#implementation-overhead). The counts below are manual classifications of nonblank additions relative to the plain pages at `995e4b1`. The [original EXP-004 report](EXP-004-application-integration.md#integration-cost) measured 35 and 20 at `ea4fd1d`. Recounting the audited version at `cc34736` includes the revised prompt handlers and the browser ID prefix parameter.
 

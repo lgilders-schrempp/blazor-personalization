@@ -6,7 +6,9 @@
 
 [EXP-005](experiments/EXP-005-sivas-form.md) implements [`SivasForm` and three dirty-state workflows](sivas-web-requirements.md#sivasform-and-dirty-state) for FEAT-007. The default configurator comes with the form. Keep coordination and presentation separate [inside Layer 2](scope-and-architecture.md#personalizer-ui). Preserve the clean-record rule and JSON v1.
 
-The [paired comparison](experiments/EXP-005-sivas-form.md#integration-cost) puts the standard order at 26 recurring additions, down from 40 on audited EXP-004. The standard checklist dropped from 20 to 19. Only the checklist meets the provisional target of fewer than 20. Both forms use the same guard for ordinary and personalization-related business decisions.
+The [paired comparison](experiments/EXP-005-sivas-form.md#integration-cost) estimates 26 recurring additions for the standard order and 19 for the checklist, excluding preference storage. The committed pages at `26d9fa1` include workflow variants and count 28 and 21 respectively. Only the standard checklist estimate meets the provisional target of fewer than 20.
+
+[Audit regressions](experiments/EXP-005-sivas-form.md#audit-regressions) cover late edits during Restore and prompts, asynchronous record navigation and layout Save during a declaration refresh.
 
 ## Next step
 

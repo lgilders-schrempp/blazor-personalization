@@ -54,6 +54,16 @@ async function delayedRestore({ page, click, field, wait }, firstCall) {
     await click('restore');
     await page.waitForFunction(() => !!window.resumeRestore);
     await field('reference').fill('Typed after Restore');
+    if (firstCall) {
+        // A later click in the same form cannot overwrite the first action's stamp.
+        await field('restore').evaluate(restore => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            restore.after(button);
+            button.click();
+            button.remove();
+        });
+    }
     await page.evaluate(() => window.resumeRestore());
     await page.waitForFunction(() => window.lockResult !== undefined);
     assert.equal(await page.evaluate(() => window.lockResult), false);
@@ -115,7 +125,7 @@ run([
     ['Custom review preserves unrelated changes', '/checklist/custom', ctx => unrelatedChange(ctx, true, true)],
     ['Equivalent number cannot authorize another field change', '/checklist', ctx => unrelatedChange(ctx, false, false)],
     ['Original blur still authorizes Save', '/', originalBlur],
-    ['Restore preserves edits before its first round trip', '/order/block', ctx => delayedRestore(ctx, true)],
+    ['Another button cannot replace the Restore revision', '/order/block', ctx => delayedRestore(ctx, true)],
     ['Restore preserves edits before locking', '/order/block', ctx => delayedRestore(ctx, false)],
     ['Old discard preserves later input', '/', ctx => lateChoice(ctx, 'personalize', 'discard', true)],
     ['Old save cannot commit revised fields', '/', ctx => lateChoice(ctx, 'personalize', 'save-order', false)],

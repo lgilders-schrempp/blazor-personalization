@@ -8,26 +8,28 @@ const events = [
 let listeners;
 let removalObserver;
 
-// Bracket only the original buffered change around Blazor's document listener.
-// A missing boundary (teardown or stopped propagation) cannot authorize an edit.
+// Scope the revision or request ID to this event's delivery through Blazor.
+// A second click cannot replace the revision already taken by the first handler.
 const deliveries = new WeakMap();
-function markDelivery(decision, starting) {
-    decision.owner.invokeMethodAsync('BufferedChange', decision.requestId, starting)
+function beginDelivery(event, receiver, method, id) {
+    const mark = starting => receiver.invokeMethodAsync(method, id, starting)
         .catch(() => { /* The owner may have disconnected. */ });
+    deliveries.set(event, mark);
+    mark(true);
 }
 
-function afterChange(event) {
-    const decision = deliveries.get(event);
-    if (decision) {
+function endDelivery(event) {
+    const mark = deliveries.get(event);
+    if (mark) {
         deliveries.delete(event);
-        markDelivery(decision, false);
+        mark(false);
     }
 }
 
-export function watch(root, owner) {
+export function watch(root, receiver) {
     if (!root?.isConnected || regions.has(root)) return;
     regions.set(root, {
-        owner,
+        receiver,
         generation: root.dataset.sivasRecord,
         edited: false,
         revision: 0,
@@ -47,7 +49,8 @@ export function watch(root, owner) {
         window.addEventListener(name, onEvent, { capture: true, signal: listeners.signal });
     }
 
-    window.addEventListener('change', afterChange, { signal: listeners.signal });
+    window.addEventListener('change', endDelivery, { signal: listeners.signal });
+    window.addEventListener('click', endDelivery, { signal: listeners.signal });
     removalObserver = new MutationObserver(removeDetachedElements);
     removalObserver.observe(document, { childList: true, subtree: true });
 }
@@ -58,7 +61,6 @@ function syncRecord(root, region) {
     if (region.generation === root.dataset.sivasRecord) return;
     region.generation = root.dataset.sivasRecord;
     region.edited = false;
-    region.actionRevision = null;
     region.decision = null;
     region.pending.clear();
     region.rejected.clear();
@@ -87,10 +89,9 @@ function onEvent(event) {
 
     const target = event.target;
     if (!owner) return;
-    // The server can receive a Restore click after the user has resumed typing.
-    // Remember the revision at activation, including keyboard-activated buttons.
-    if (event.type === 'click' && target.closest?.('button[type=button], input[type=button]'))
-        owner.actionRevision = owner.revision;
+    // Keyboard activation of a button produces the same click event.
+    if (event.type === 'click' && owner.receiver && target.closest?.('button[type=button], input[type=button]'))
+        beginDelivery(event, owner.receiver, 'ButtonActivation', owner.revision);
     if (!target.matches?.('input, textarea, select')) return;
 
     switch (event.type) {
@@ -113,10 +114,8 @@ function onEvent(event) {
             }
             const decision = owner.decision;
             owner.decision = null;
-            if (decision && decision.revision === owner.revision && owner.pending.has(target)) {
-                deliveries.set(event, decision);
-                markDelivery(decision, true);
-            }
+            if (decision && decision.revision === owner.revision && owner.pending.has(target))
+                beginDelivery(event, owner.receiver, 'BufferedChange', decision.requestId);
             owner.rejected.delete(target);
             owner.pending.delete(target);
             break;
@@ -142,14 +141,13 @@ function onEvent(event) {
 }
 
 // Capture edits that have not reached the EditContext, without reading values.
-export function editStamp(root, ordinaryDiscard = false, requestId = null) {
+export function editStamp(root, requestId = null) {
     const region = regions.get(root);
     if (!region || !root.isConnected) return null;
     syncRecord(root, region);
-    const revision = ordinaryDiscard ? region.actionRevision ?? region.revision : region.revision;
-    region.actionRevision = null;
+    const revision = region.revision;
     region.decision = requestId != null && region.pending.size === 1
-        ? { owner: region.owner, requestId, revision } : null;
+        ? { requestId, revision } : null;
     return { revision };
 }
 

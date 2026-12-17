@@ -60,6 +60,7 @@ public partial class SivasPersonalization : IAsyncDisposable
     private DirtyResolution? _custom;
     private long _requestRevision;
     private EditStamp? _stamp;
+    private long? _buttonRevision;
     private bool _deliveringChange;
     private sealed record EditStamp(long Revision);
     private (long Revision, EntryRequest? Request)? _confirmed;
@@ -79,6 +80,7 @@ public partial class SivasPersonalization : IAsyncDisposable
                 EntryBlocked = false;
                 _confirmed = null;
                 _pendingLayoutSave = null;
+                _buttonRevision = null;
                 InputBlocked = false;
                 _working = false;
                 if (IsPreviewing)
@@ -97,6 +99,11 @@ public partial class SivasPersonalization : IAsyncDisposable
     }
 
     private void Edited(object? sender, FieldChangedEventArgs args) => _revision++;
+
+    // Sampled synchronously by the button handler before its first await.
+    [JSInvokable]
+    public void ButtonActivation(long revision, bool starting) =>
+        _buttonRevision = starting ? revision : null;
 
     // A native blur can deliver the edit that opened the prompt. Only advance
     // the baseline for one notification inside that specific change event.
@@ -138,11 +145,13 @@ public partial class SivasPersonalization : IAsyncDisposable
         _acquiring = true;
         try
         {
-            // An independent restore has no prompt stamp. Protect the interval
-            // from activation through lock acquisition, including programmatic calls.
+            // A prompt has its own stamp. For ordinary Restore use this click's
+            // revision, falling back to a fresh sample for programmatic calls.
+            if (mode == "discard")
+                browserRevision ??= _buttonRevision;
             if (mode == "discard" && browserRevision == null)
             {
-                var stamp = await _guard!.InvokeAsync<EditStamp?>("editStamp", Fields, true);
+                var stamp = await _guard!.InvokeAsync<EditStamp?>("editStamp", Fields);
                 if (stamp == null || _disposed || generation != _generation || revision != _revision || context != Form)
                     return false;
                 browserRevision = stamp.Revision;
@@ -241,7 +250,7 @@ public partial class SivasPersonalization : IAsyncDisposable
         _requestRevision = _revision;
         try
         {
-            var stamp = await _guard!.InvokeAsync<EditStamp?>("editStamp", Fields, false, requestId);
+            var stamp = await _guard!.InvokeAsync<EditStamp?>("editStamp", Fields, requestId);
             if (_disposed || RequestId != requestId || !Pending)
                 return;
             if (stamp == null || Busy || NavigationPending)
