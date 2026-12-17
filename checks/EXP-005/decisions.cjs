@@ -197,7 +197,36 @@ async function disposedEditor(ctx) {
     await wait('decision-counts', '2 / 2 / 0 / 1');
 }
 
+async function refreshedDraft(ctx, standard) {
+    const { click, field, wait } = ctx;
+    if (standard) await click('decision-standard');
+    await editDraft(ctx);
+    await click('personalize');
+    const prompt = field(standard ? 'entry-prompt' : 'decision-dialog');
+    await prompt.waitFor();
+    await click('decision-refresh');
+    await ctx.page.waitForFunction(id => document.getElementById(id)?.value === 'Refreshed draft', reference);
+    await expectEditing(ctx, 'Refreshed draft');
+    assert.equal(await field('decision-record').innerText(), 'A');
+    if (standard) {
+        assert.equal(await prompt.count(), 0, 'A draft replacement retires the old prompt');
+    } else {
+        // A custom dialog can still deliver a late answer after its request expires.
+        await click('decision-discard');
+        await prompt.waitFor({ state: 'detached' });
+    }
+    assert.equal(await field('decision-counts').innerText(), standard ? '0 / 0 / 0 / 0' : '1 / 1 / 0 / 0');
+    await expectEditing(ctx, 'Refreshed draft');
+    await click('personalize');
+    await click(standard ? 'discard' : 'decision-discard');
+    await field('save-layout').waitFor();
+    assert.equal(await field(reference).inputValue(), initial);
+    assert.equal(await field('decision-counts').innerText(), standard ? '0 / 0 / 0 / 1' : '2 / 2 / 0 / 1');
+}
+
 run([
+    ['Draft replacement retires the standard prompt', ctx => refreshedDraft(ctx, true)],
+    ['Draft replacement expires a custom decision', ctx => refreshedDraft(ctx, false)],
     ['An acknowledgement cannot override a partial browser value', uncorrectedBrowserInput],
     ['Clean entry bypasses the resolver', cleanEntry],
     ['Confirmed Save excludes competing actions', confirmedSave],

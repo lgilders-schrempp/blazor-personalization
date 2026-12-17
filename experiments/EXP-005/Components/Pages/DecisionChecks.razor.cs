@@ -15,6 +15,7 @@ public partial class DecisionChecks : IAsyncDisposable
     private OrderDraft _order = default!;
     private string _record = "A";
     private bool _mounted = true;
+    private bool _standard;
     private TaskCompletionSource<Choice>? _choice;
     private DirtyResolution? _lastRequest;
     private int _requests, _completed, _saveCalls, _discardCalls, _retries;
@@ -24,6 +25,13 @@ public partial class DecisionChecks : IAsyncDisposable
     private void RestoreOrder()
     {
         _order = _saved[_record] with { };
+        _context = new EditContext(_order);
+    }
+
+    // A parent may supply a new draft without a field event or a new record key.
+    private void RefreshDraft()
+    {
+        _order = _saved[_record] with { Reference = "Refreshed draft" };
         _context = new EditContext(_order);
     }
 

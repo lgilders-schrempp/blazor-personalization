@@ -63,6 +63,7 @@ public partial class SivasPersonalization : IAsyncDisposable
     private long? _buttonRevision;
     private bool _deliveringChange;
     private sealed record EditStamp(long Revision);
+    private RecordOperation? _operation;
     private (long Revision, EntryRequest? Request)? _confirmed;
     internal long Generation => _generation;
     private bool CanCheckRecord => Ready && !_working && !Pending && !NavigationPending && Clean;
@@ -72,11 +73,15 @@ public partial class SivasPersonalization : IAsyncDisposable
 
     protected override void OnParametersSet()
     {
-        if (!Equals(_record, RecordKey))
+        // A newly bound draft invalidates old decisions even if its key is unchanged.
+        // An acknowledged operation can itself rebuild the form during restoration.
+        var rebound = _context != null && _context != Form;
+        if (!Equals(_record, RecordKey) || (rebound && _operation?.Accepted != true))
         {
             if (_record != null)
             {
                 CloseRequest();
+                _operation = null;
                 EntryBlocked = false;
                 _confirmed = null;
                 _pendingLayoutSave = null;
@@ -92,6 +97,7 @@ public partial class SivasPersonalization : IAsyncDisposable
         }
         if (_context == Form)
             return;
+        _operation = null;
         if (_context != null)
             _context.OnFieldChanged -= Edited;
         _context = Form;
@@ -271,7 +277,10 @@ public partial class SivasPersonalization : IAsyncDisposable
             catch (OperationCanceledException)
             {
                 if (_custom == decision)
+                {
                     _confirmed = null;
+                    _operation = null;
+                }
             }
             finally
             {
@@ -442,6 +451,7 @@ public partial class SivasPersonalization : IAsyncDisposable
             if (Busy || !Matches(requestId))
                 return;
             StateHasChanged();
+            _operation = operation;
             await callback(operation);
             if (!_disposed && generation == _generation && Matches(requestId) && operation.Accepted)
                 _confirmed = (revision, request);
@@ -455,6 +465,8 @@ public partial class SivasPersonalization : IAsyncDisposable
             if (!_disposed && generation == _generation)
             {
                 _working = false;
+                if (_confirmed == null)
+                    _operation = null;
                 if (_custom == null)
                     CloseRequest();
                 _release = true;
@@ -521,6 +533,7 @@ public partial class SivasPersonalization : IAsyncDisposable
         // form and dirty state only after that render, retaining the original lease.
         if (_confirmed is { } decision && !_working)
         {
+            _operation = null;
             _confirmed = null;
             if (await VerifyBusinessResultAsync(decision.Revision))
             {

@@ -13,6 +13,8 @@
     </p>
     <div class="actions">
         <button id="decision-replace" type="button" @onclick="ReplaceRecord">Replace record</button>
+        <button id="decision-refresh" type="button" @onclick="RefreshDraft">Refresh draft</button>
+        <label><input id="decision-standard" type="checkbox" @bind="_standard" /> Use standard prompt</label>
         <button id="decision-toggle" type="button" @onclick="() => _mounted = !_mounted">
             @(_mounted ? "Close editor" : "Open editor")
         </button>
@@ -41,7 +43,7 @@
     @if (_mounted)
     {
         <SivasPersonalization @ref="_owner" RecordKey="@_record" Form="_context" IsDirty="() => _order != _saved[_record]"
-                              Save="SaveAsync" Discard="DiscardAsync" ResolveDirty="ResolveAsync">
+                              Save="SaveAsync" Discard="DiscardAsync" ResolveDirty="@(_standard ? default : EventCallback.Factory.Create<DirtyResolution>(this, ResolveAsync))">
             <div class="actions">
                 <SivasPersonalizationActions />
             </div>
