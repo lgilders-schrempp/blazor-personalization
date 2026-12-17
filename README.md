@@ -2,7 +2,7 @@
 
 **MVP 01 · Live form layout** — EXP-003 lets users resize, reorder and move existing fields, then export or reapply JSON v1. See the [design](docs/research/mvp-design.md), [Web requirements](docs/research/sivas-web-requirements.md) and [verification plan](docs/research/verification-plan.md).
 
-[Live configurator results](docs/research/experiments/EXP-003-live-configurator.md) · [Acceptance criteria](docs/research/live-configurator-acceptance.md) · [Implementation plan](docs/research/live-configurator-plan.md)
+[EXP-003 closeout](docs/research/experiments/EXP-003-live-configurator.md#closeout) · [EXP-004 integration proposal](docs/research/proposals/EXP-004-application-integration.md) · [Acceptance criteria](docs/research/live-configurator-acceptance.md) · [Configurator implementation plan](docs/research/live-configurator-plan.md)
 
 [Project state](docs/research/project-state.md) · [Open questions](docs/research/open-questions.md) · [Native SIVAS requirements](docs/reference/sivas-personalization-requirements.md)
 

@@ -1,23 +1,31 @@
 # SIVAS Web personalization
 
-**MVP 01 · Agreed research architecture · 16 December 2026**
+**MVP 01 · Agreed research architecture · 17 December 2026**
 
 SIVAS Web is the application target. Test a standalone framework for [declarative form layout](sivas-web-requirements.md) in a purpose-built application. The aim is to let developers declare each field once while minimizing recurring screen code.
 
-The [MVP design specification](mvp-design.md) defines the developer API, resolution rules and rendering lifecycle. The next [live configurator](live-configurator-plan.md) extends Layer 2 with field selection, a property panel and direct editing of the three v1 properties.
+The [MVP design](mvp-design.md) defines declarations, resolution and rendering. The [live configurator experiment](experiments/EXP-003-live-configurator.md) demonstrated field editing. The [integration requirements](sivas-web-requirements.md#integration-requirements) now define which work moves out of the application.
 
 ## Three layers
 
-The experiment integrates all three framework layers into a purpose-built Blazor application. The [Layer 2 implementation](implementation-plan.md#layer-2-simplification-plan) coordinates personalization mode with the host. The [Radzen comparison](implementation-plan.md#radzen-boundary) continues to use one composed editor.
+The application integrates three framework layers. [EXP-004](proposals/EXP-004-application-integration.md) keeps the default UI inside the Blazor library while separating its responsibilities from the session. The [Radzen comparison](implementation-plan.md#radzen-boundary) continues to use one composed editor.
 
-| Build order | Responsibility | Boundary |
+| Layer or consumer | Responsibility | Boundary |
 |---|---|---|
 | 1. Framework-independent core | Define the JSON preference format. Resolve requests against the current declarations, defaults and constraints. | Keep UI framework types, editor instances and vendor parameters out of the format and resolver. |
-| 2. Blazor framework | Coordinate [screen-wide resolution](mvp-design.md#screen-ownership), registration, preview and exit. Render each section’s part of the layout. Supply the reusable configurator for the next iteration. | Keep personalization state per screen and isolate preview from business input. Native Blazor components must work without Radzen. |
-| 3. Radzen integration | Connect Radzen editors to the same declarations, constraints and rendering mechanism. Translate component-specific parameters where necessary. | Keep Radzen details in reusable integration code. The framework owns layout personalization. |
-| 4. Application integration | Declare the form and eligible components, bindings, business rules, validation and access restrictions. Confirm safe entry, handle business Save or Discard, enforce action restrictions and supply experiment datasets. | The screen retains authority over application state. It has no second layout definition or per-component rendering switch. |
+| 2. Blazor framework | Register declarations, coordinate [screen-wide resolution](mvp-design.md#screen-ownership) and render each section. Own the session, input guard, focus, render timing and safe transitions. | Keep state per screen. Support native Blazor without Radzen and layout application without the personalizer UI. |
+| 3. Radzen integration | Adapt Radzen editors, parameters and input events to the shared framework contract. | Keep vendor-specific handling in reusable components. |
+| Application | Declare fields, layout options and bindings. Supply dirty state, validation, Save, Discard, access rules and configuration data. | Keep authority over business decisions. The screen needs no personalization scripts or lifecycle coordination. |
 
 For example, the screen declares where an editor may move. The core resolves the requested destination. Blazor renders the editor there with its label and validation message. The Radzen integration handles any editor-specific behavior. The screen still decides whether the value is required.
+
+## Personalizer UI
+
+**Current boundary.** The default UI presents toolbar actions, the field panel, the layout-entry prompt, busy and waiting states, selection, drag previews and keyboard gestures. Layer 2 decides which actions are safe, coordinates the record and layout, and owns the browser guard. The application owns record navigation, business prompts, validation and permissions. See the [migration proposal](proposals/EXP-004-application-integration.md#controls-and-prompts).
+
+**Deferred delivery goal · [WEB-060](sivas-web-requirements.md#personalizer-ui).** Package the default UI as an optional library that depends on the engine. Keep the engine independent of the UI so applications can apply a layout without loading gesture handling or configuration controls.
+
+The application-facing configuration and business contracts support screen authors. The [backlogged personalizer API](sivas-web-requirements.md#personalizer-api-backlog) serves authors of alternative UIs. Its exact types and signatures remain open.
 
 ## Preference format
 
@@ -58,7 +66,7 @@ The [earlier proposal](proposals/functional-specification.md#104-application-upd
 ## Scope boundaries
 
 - [Q-008](open-questions.md#core-contract) is settled for the MVP. Use the [existing rendering design](mvp-design.md#registration-and-rendering) and the [paired-page baseline](verification-plan.md#implementation-overhead) to assess the next iteration.
-- The [original EXP-003 proposal](proposals/EXP-003-sivas-field-layout.md) describes possible ways to supply field content. The [current plan](verification-plan.md) defines the experiment. Reparenting during preview may recreate disabled editors. Verify normal form behavior after exit.
+- The [original EXP-003 proposal](proposals/EXP-003-sivas-field-layout.md) describes possible ways to supply field content. The [verification plan](verification-plan.md) describes the completed comparison. Reparenting during preview may recreate disabled editors. Verify normal form behavior after exit.
 - The framework targets SIVAS Web. Portability to other UI frameworks, arbitrary vendor support and retrofitting existing forms are outside this experiment. Production architecture remains undecided.
 
 ## Research history

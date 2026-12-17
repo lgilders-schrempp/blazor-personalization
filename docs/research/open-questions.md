@@ -1,6 +1,6 @@
 # Open questions
 
-The [live configurator plan](live-configurator-plan.md) extends the [EXP-003 baseline](verification-plan.md). Earlier evidence comes from the [archived demo](../../archive/attribute-demo/README.md).
+[EXP-004](proposals/EXP-004-application-integration.md) follows the [EXP-003 comparison](experiments/EXP-003-live-configurator.md#closeout). Earlier evidence comes from the [archived demo](../../archive/attribute-demo/README.md).
 
 ## Core contract
 
@@ -38,6 +38,27 @@ The [experiment](experiments/EXP-003-live-configurator.md) resolved these questi
 | Q-016 | Can repeated moves and resets be expressed as sparse requests without disturbing earlier edits? | [Panel and replay checks](experiments/EXP-003-live-configurator.md#stage-2--shared-edits-and-panel) verified repeated insertion, fixed and hidden slots, independent resets and necessary reservations. |
 | Q-017 | How should editing retain unavailable preferences while keeping exported JSON safe to share? | [Stage 3](experiments/EXP-003-live-configurator.md#stage-3--generated-preferences) verified authorized projection and regrant. Keep complete requests in the session. Durable merging is deferred. |
 
+## Layout investigations
+
+These candidates inform [future planning](project-state.md#investigation-candidates). Each needs a decision before it changes the [current requirements](sivas-web-requirements.md#live-configurator).
+
+| ID | Question | What to investigate |
+|---|---|---|
+| Q-018 | Would snapping to a 12-column grid make fields easier to align? | Compare snapping with the current one-percentage-point step. Check whether existing widths and field limits can be preserved. |
+| Q-019 | How should a personalized form adapt when its container narrows? | Compare wrapping with stacking fields at a breakpoint. Check readability, focus order and restoration of the saved layout when space returns. See [Q-006](#evaluation-questions). |
+| Q-020 | How should application defaults, role settings and user preferences combine? | Work through conflicting roles, a role change and which inherited value a reset should restore. |
+| Q-021 | Would undo and redo help users revise a sequence of layout edits? | Compare reversing one resize, reorder or move with the existing reset and cancel actions. Determine when edit history should end. |
+
+## Application integration
+
+Use the [EXP-004 gates](proposals/EXP-004-application-integration.md#migration-and-verification) to resolve these questions.
+
+| ID | Question | Discriminating check |
+|---|---|---|
+| Q-022 | Where does native pending-input detection need an editor adapter? | Compare an empty optional field, an incomplete number, composition and a buffered control with a popup outside the form. Verify that only the owning screen waits. |
+| Q-023 | Can one business contract support both an editable record and a parent-owned batch? | Delay a save, remount the same record, then replace it. Verify exactly one continuation on the same record and none on a replacement, even if its key is later reused. |
+| Q-024 | Can the default controls handle both forms without page-specific synchronization? | Compare the conditional markup and coordination code that survive the two paired diffs. Check that unavailable actions never appear and business navigation stays independent. |
+
 ## Preference compatibility
 
 The [compatibility rules](scope-and-architecture.md#preference-compatibility) are agreed. Q-005 remains open for live screen and vendor changes. Migration and permanent cleanup can wait for persistence.
@@ -48,7 +69,7 @@ The [compatibility rules](scope-and-architecture.md#preference-compatibility) ar
 |---|---|---|
 | Q-001 | How can edits, focus and validation survive reparenting? | Historical for layout changes. [EXP-003](experiments/EXP-003-blazor.md#research-baseline) preserved tested text and integer drafts with an adapter and browser handling. The current workflow settles edits before entry. See [Q-013](#personalization-mode). |
 | Q-002 | Can the agreed registration phase capture defaults, constraints and content without mounting a second editor? | [EXP-003 registration](experiments/EXP-003-blazor.md#step-5--registration) passed the synchronous direct and composed cases. Asynchronous registration remains open. |
-| Q-003 | Can a SIVAS screen declare each field once without a separate layout definition or rendering switch? | [EXP-003](experiments/EXP-003-blazor.md) uses one declaration for the composed carrier. The [plain and personalized commits](verification-plan.md#implementation-overhead) are available. Review recurring integration costs after the configurator works. |
+| Q-003 | Can a SIVAS screen declare each field once without a separate layout definition or rendering switch? | [EXP-003](experiments/EXP-003-live-configurator.md#integration-observations) kept the seven declarations and identified recurring workflow overhead. [EXP-004](proposals/EXP-004-application-integration.md) tests reuse on a second form. |
 | Q-004 | What overhead does the engine add to initial rendering and normal interaction? | No performance budget or measured comparison is available. |
 | Q-005 | How well do preferences and integrations survive changes to SIVAS screens, components and vendor versions? | [Core results](experiments/EXP-003-core.md#dataset-results) cover removed fields and groups, a new field and tighter bounds. The [demo fixture](../../archive/attribute-demo/Demo/Datasets/outdated.json) covers obsolete IDs. |
 | Q-006 | Do keyboard navigation, focus, reading order and responsive behavior remain consistent after layout changes? | [EXP-001](experiments/EXP-001-dataset-switching.md) covers viewport checks. [EXP-002](experiments/EXP-002-existing-form-integration.md) demonstrates the difference between visual and keyboard order. [EXP-003](experiments/EXP-003-blazor.md) verified DOM and keyboard order in Chrome. |

@@ -140,11 +140,11 @@ Ordinary value and validation updates still render normally. Preserve the [decla
 
 ### Editing guarantees
 
-[WEB-009 and WEB-012](sivas-web-requirements.md#personalization-mode) separate business edits from layout preview. The application owns the current record, the decision that it is clean, and all business validation, save and discard behavior. An unanswered entry request leaves the form in business editing. The framework cannot infer a clean record from the last bound value.
+[WEB-009 and WEB-012](sivas-web-requirements.md#personalization-mode) separate business edits from layout preview. The application owns the record, its dirty state, validation, Save and Discard. Under the [integration contract](sivas-web-requirements.md#integration-requirements), Layer 2 combines that business state with browser input checks before acquiring the lock. An unanswered entry request leaves the form in business editing. The last bound value alone cannot establish that the record is clean.
 
 **Layer 2 behavior.** One coordinator per screen holds the accepted preferences and the current preview. At entry, retain the accepted preferences. In preview, disable business interaction and display each selected dataset through the existing resolver. Reset selects empty deviations. Save accepts the preview. Cancel resolves the entry preferences under current restrictions. Exit restores normal interaction according to current application rules. Keep this state out of the v1 document.
 
-The host and coordinator must distinguish preview actions from incoming external updates. Defer the latter until the host confirms a safe point. The [simplification plan](implementation-plan.md#layer-2-simplification-plan) describes the handoff and [Q-014](open-questions.md#personalization-mode) records the provisional external-update policy.
+The coordinator defers incoming layouts until both business and browser state allow the update. The [simplification plan](implementation-plan.md#layer-2-simplification-plan) describes the earlier host integration. [Q-014](open-questions.md#personalization-mode) records the provisional external-update policy.
 
 A layout move may recreate a disabled editor. No active business input, parsing error, selection or caret needs to be transferred across that move. After exit, bindings, validation, focus traversal and business callbacks must work on the current record. The [prior experiment](experiments/EXP-003-blazor.md#research-baseline) tested stronger guarantees during editing.
 

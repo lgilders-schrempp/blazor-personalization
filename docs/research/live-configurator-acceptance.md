@@ -67,7 +67,7 @@ Run the shared workflow with native Blazor editors and again with the composed R
 
 ## FEAT-007 · Reusable personalization mode
 
-[WEB-045 through WEB-050](sivas-web-requirements.md#feat-007--reusable-personalization-mode)
+[WEB-045 through WEB-050](sivas-web-requirements.md#feat-007--reusable-personalization-mode) · [Integration requirements](sivas-web-requirements.md#integration-requirements)
 
 | Exercise | Pass condition |
 |---|---|
@@ -76,4 +76,33 @@ Run the shared workflow with native Blazor editors and again with the composed R
 | Start a gesture and attempt a competing gesture or panel edit. Remove the selection, revoke access or change the allowed range before release. | Only one action can change the preview. Stale input cannot override the latest rules, recreate unavailable content or affect a replacement record. |
 | Use two independent screens. Inspect the host and repeat with the Radzen carrier. | Selection and preview stay local. The existing declarations suffice. The host supplies business policy without per-field gesture handlers, a second layout definition or a custom configuration panel. |
 
-**Deferred.** [FEAT-008](sivas-web-requirements.md#deferred) has no delivery gate in this iteration. Application visibility and access changes remain part of the checks above.
+### Application integration
+
+**WEB-051 through WEB-059 · Pending verification in [EXP-004](proposals/EXP-004-application-integration.md).** Run the full Core checks and exercise the [browser scenarios](verification-plan.md#implementation-sequence) against the migrated order form with native editors and the composed Radzen Carrier. The [EXP-003 results](experiments/EXP-003-live-configurator.md) establish the behavior to preserve.
+
+| Exercise | Pass condition |
+|---|---|
+| WEB-051, WEB-055 · Run the migrated page without `Home.razor.js` or page interop. Try entry before blur, after retyping the original value and with an incomplete number. Try input or submit while the lock is being acquired. | The framework detects edits even when the model is unchanged. Input that arrives before locking cannot be lost. Once locked, no business change or submission gets through. No application script replaces the guard. |
+| WEB-052, WEB-056, WEB-058, WEB-059 · Integrate a second form with its own record and validation. Inspect both pages and any application helpers. | Each field has one active declaration. Both forms use the same public configuration and business contracts. Neither supplies vendor event handling, personalization lifecycle methods, session flags, render retries or interop. |
+| WEB-053, WEB-057 · Open two screens. Replace a record or dispose the first screen while work is pending, then deliver a late completion and reopen it. | The second session is unaffected. No old callback changes the replacement record, reopens preview or leaves a lock behind. Reopening creates one working session without duplicate handlers. |
+| WEB-054, WEB-056, WEB-057 · Request personalization on a dirty form. Try Keep editing, explicit Discard, failed validation, paused Save, failure and successful retry. | Keep editing preserves input. Discard restores application values. A pending or rejected save cannot start preview. After a successful save or discard, the framework resumes the original request once on the same record. Layout Save never saves business data. |
+| WEB-054, WEB-055 · Queue external layouts during editing and preview. Try Reset, then Save or Cancel with rendering delayed. | The [safe-point policy](sivas-web-requirements.md#personalization-mode) holds. The framework applies the eligible update once and restores focus and editing only after presentation, without a page-driven refresh. |
+
+**Overhead review.** Repeat the [paired comparison](verification-plan.md#implementation-overhead) and report the second form separately. Fewer than 20 additional lines of recurring integration per screen is a provisional research target. Missing it calls for a review of the remaining code and does not fail functional acceptance.
+
+### Personalizer UI
+
+[WEB-060](sivas-web-requirements.md#personalizer-ui) · Deferred until the optional library is scheduled. These packaging checks are outside EXP-004. The existing configurator must continue working throughout the migration.
+
+| Exercise | Pass condition |
+|---|---|
+| Build and run the form without referencing the personalizer library. Apply a saved layout through the engine. | The same declarations resolve to the expected widths, order and groups. Normal editing and validation work. No personalizer controls, overlay or gesture scripts are required. |
+| Reference the default library and include its personalizer once. Repeat the field editing, panel, export and session checks. | The toolbar, panel, field selection, resizing, reordering and moves work without changes to the field declarations or application-authored controls. Save, Cancel, Reset and JSON replay still pass. |
+
+### Personalizer API backlog
+
+[WEB-061](sivas-web-requirements.md#personalizer-api-backlog) · When the API is scheduled, verify that the default UI and a replacement can read state and capabilities, issue equivalent commands and observe the same changes using public members alone. Neither may depend on engine internals. This check is outside the current acceptance gate.
+
+## Deferred scope
+
+[FEAT-008](sivas-web-requirements.md#deferred) has no delivery gate in this iteration. Application visibility and access changes remain part of the checks above.

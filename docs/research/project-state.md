@@ -1,16 +1,20 @@
 # Project state
 
-**16 December 2026 · Research · MVP 01 · Layer 2 live configurator implemented**
+**17 December 2026 · Research · MVP 01 · EXP-003 closed · EXP-004 in planning**
 
 ## Current decision
 
-Extend the SIVAS Web Blazor framework so a user can edit a running form’s layout through a reusable panel and direct manipulation. Keep the [clean-record workflow](sivas-web-requirements.md#personalization-mode), existing field declarations and JSON v1. The application supplies business rules and access decisions. Layer 2 supplies the configuration UI.
+[EXP-003](experiments/EXP-003-live-configurator.md#closeout) is the comparison baseline. Its [integration costs](experiments/EXP-003-live-configurator.md#integration-observations) make session and rendering coordination the first work to move into Layer 2.
 
-[WEB-014 through WEB-050](sivas-web-requirements.md#live-configurator) and [FEAT-002 through FEAT-007](live-configurator-acceptance.md) extend the [dataset preview baseline](experiments/EXP-003-personalization-mode.md). The [six-stage implementation](live-configurator-plan.md) adds interactive edits, authorized JSON export and explicit reapplication. See [stage results](experiments/EXP-003-live-configurator.md) and [Q-015 through Q-017](open-questions.md#live-configurator).
+For [WEB-051 through WEB-059](sivas-web-requirements.md#integration-requirements), keep the working configurator and move browser protection, session lifetime, transitions and configuration updates out of the page. Screen authors supply declarations, business behavior and authority. Preserve the [clean-record workflow](sivas-web-requirements.md#personalization-mode) and JSON v1.
 
 ## Next step
 
-Review [implementation overhead](verification-plan.md#implementation-overhead) against the plain and dataset-driven forms. Separate reusable framework code, component integration, recurring page changes and experiment controls. Assess maintainability before expanding Layer 3. Performance evaluation follows functional feasibility.
+The [EXP-004 proposal](proposals/EXP-004-application-integration.md) starts with the order form and a screen-scoped input guard. Verify [application integration](live-configurator-acceptance.md#application-integration) on native and Radzen paths, then on a second form with different save semantics. Repeat the [overhead comparison](verification-plan.md#implementation-overhead) for each.
+
+## Investigation candidates
+
+[Q-018 through Q-021](open-questions.md#layout-investigations) cover 12-column snapping, narrow-screen layouts, inheritance of application, role and user preferences, and undo/redo. These questions remain open for future planning. The current [MVP scope](sivas-web-requirements.md#live-configurator) stays unchanged.
 
 ## Planning cycle
 
@@ -23,6 +27,8 @@ Review [implementation overhead](verification-plan.md#implementation-overhead) a
 Follow the [documentation conventions](../documentation-conventions.md) for recording decisions and linking evidence.
 
 ## Deferred work
+
+Defer [packaging the default personalizer separately](sivas-web-requirements.md#personalizer-ui) and the [public API for alternative UIs](sivas-web-requirements.md#personalizer-api-backlog). Keep presentation separate from coordination within the existing Blazor library during EXP-004.
 
 [FEAT-008 · User-controlled visibility](sivas-web-requirements.md#deferred) is deferred. Continue to enforce the application’s visibility and authorization rules.
 

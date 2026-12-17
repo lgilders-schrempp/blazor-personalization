@@ -1,8 +1,8 @@
 # SIVAS Web personalization requirements
 
-**MVP 01 · Agreed research scope · 16 December 2026**
+**MVP 01 · Agreed research scope · 17 December 2026**
 
-[Live configurator](#live-configurator) · [Deferred scope](#deferred)
+[Live configurator](#live-configurator) · [Integration requirements](#integration-requirements) · [Personalizer API backlog](#personalizer-api-backlog) · [Deferred scope](#deferred)
 
 ## Declarative component layout
 
@@ -28,7 +28,7 @@ A screen author declares each field once. In personalization mode the user can p
 
 ## Personalization mode
 
-- **Enter.** The application confirms that business edits are settled. This includes input still in a focused editor and rejected values that never reached the model. A failed or pending save keeps the user in the form. Only an explicit discard may abandon their edits.
+- **Enter.** The application reports the record’s dirty state, validation and save outcome. The framework also checks for focused input and rejected values that have not reached the model. Entry requires both checks to pass. A pending or failed save keeps the user in the form. Only an explicit discard may abandon edits.
 - **Preview.** Layout controls remain usable. Business fields and actions that change the record are disabled. Preview and reset cannot commit input, submit the form or replay business callbacks. Visibility, permissions and restrictions still apply immediately.
 - **Exit.** Save accepts the preview as the active layout. Cancel discards all preview changes, including reset, and reapplies the entry preferences against current application rules. Resume normal editing of the same record. Layout Save is independent of saving the business record. The experiment keeps the accepted preferences in memory.
 - **External updates.** A safe point is outside preview, with no pending business input or save and with the application confirming the current record is safe to update. An incoming layout must wait while either workflow is active. Apply it against the current declarations at a safe point. Under the [provisional EXP-003 policy](open-questions.md#personalization-mode), the latest waiting dataset takes precedence as soon as the record is safe, including after layout Save or Cancel.
@@ -103,8 +103,8 @@ A screen author declares each field once. In personalization mode the user can p
 
 | ID | Agreed behavior |
 |---|---|
-| WEB-045 | Layer 2 supplies a reusable configurator that manages selection, interaction state and preview per screen. |
-| WEB-046 | Expose entry, layout Save, Cancel and Reset to the application. Accept or discard the session’s changes together. |
+| WEB-045 | The Blazor engine owns each screen’s preview. The [default personalizer UI](#personalizer-ui) manages selection and direct interaction for that screen. |
+| WEB-046 | Provide Personalize, Save layout, Cancel and Reset through the default UI. The framework accepts or discards the session’s changes together. |
 | WEB-047 | Enforce the [clean-record workflow](#personalization-mode) for every entry path. Keep business input, submission and callbacks isolated from configuration. |
 | WEB-048 | Prevent conflicting interactions from running at the same time. |
 | WEB-049 | Handle changes to declarations, permissions and restrictions safely during configuration, including during an active gesture. |
@@ -112,7 +112,37 @@ A screen author declares each field once. In personalization mode the user can p
 
 ## Integration requirements
 
-Each field has a single declaration. The page needs neither a second layout definition nor a component-specific rendering switch. Reusable framework code resolves and renders the layout. Measure recurring screen work separately from the framework and component integration.
+**FEAT-007 · Agreed refinement, pending verification.** [EXP-004](proposals/EXP-004-application-integration.md) targets WEB-051 through WEB-059. A screen author declares each field once and supplies business behavior. The [integration checks](live-configurator-acceptance.md#application-integration) extend the [tested configurator](experiments/EXP-003-live-configurator.md). Keep JSON v1 and the existing [clean-record workflow](#personalization-mode).
+
+| ID | Agreed behavior |
+|---|---|
+| WEB-051 | Integrating personalization requires zero application-specific JavaScript or JS interop. Reusable libraries own any browser code they require. |
+| WEB-052 | Declare components, stable IDs, defaults and restrictions through the public Blazor configuration API. A screen needs no second layout definition, rendering switch or per-field interaction handlers. |
+| WEB-053 | Layer 2 creates, maintains and disposes the personalization session and its resources for each screen. |
+| WEB-054 | Layer 2 coordinates entry, preview, layout Save, Cancel, Reset and deferred layout updates. It resumes editing only when the accepted layout is ready. |
+| WEB-055 | Layer 2 detects pending browser input, locks and unlocks business interaction, manages focus and waits for rendering. |
+| WEB-056 | The application reports dirty state and validation and supplies business Save and Discard through a common Blazor contract. It owns the record, authorization and business rules. |
+| WEB-057 | Layer 2 coordinates pending requests with business operations. Respect Save, Discard and Keep editing, handle pending or failed saves and prevent stale work from affecting a replacement record. |
+| WEB-058 | A screen requires no personalization-specific lifecycle overrides, manual refreshes, synchronization flags or direct session management. |
+| WEB-059 | Reusable component integrations handle vendor-specific input and event behavior. Native Blazor and Radzen editors use the same screen contract. |
+
+### Personalizer UI
+
+**Packaging deferred.** Keep the existing configurator in the Blazor library for EXP-004. Separate presentation from workflow internally. The following delivery goal stays in the backlog.
+
+| ID | Agreed behavior |
+|---|---|
+| WEB-060 | Ship the default personalizer as a separate, optional Blazor component library. An application can include it once for a screen to obtain the toolbar, property panel, selection overlay and gestures. The engine can apply layouts without loading the personalizer. |
+
+See the [dependency boundary](scope-and-architecture.md#personalizer-ui) and [UI acceptance checks](live-configurator-acceptance.md#personalizer-ui).
+
+### Personalizer API backlog
+
+API design, delivery and the [replacement UI check](live-configurator-acceptance.md#personalizer-api-backlog) are deferred. The screen configuration API in WEB-052 remains in scope.
+
+| ID | Deferred behavior |
+|---|---|
+| WEB-061 | Expose personalization state, capabilities, commands and change notifications through a public API for UI authors. The default personalizer and alternatives must use the same public surface without privileged access. |
 
 ## Deferred
 

@@ -1,6 +1,8 @@
 # EXP-003 · Declarative form layout
 
-**Research plan · [Personalization mode results](experiments/EXP-003-personalization-mode.md) · [Core results](experiments/EXP-003-core.md) · [Earlier browser results](experiments/EXP-003-blazor.md#research-baseline)**
+**Closed research baseline · [Personalization mode results](experiments/EXP-003-personalization-mode.md) · [Core results](experiments/EXP-003-core.md) · [Earlier browser results](experiments/EXP-003-blazor.md#research-baseline)**
+
+See the [EXP-003 closeout](experiments/EXP-003-live-configurator.md#closeout). [EXP-004](proposals/EXP-004-application-integration.md) reuses the scenarios and overhead method on separate forms.
 
 Test [FEAT-001](acceptance-criteria.md) through the [complete stack](scope-and-architecture.md) on the existing order form. The [original proposal](proposals/EXP-003-sivas-field-layout.md) and [earlier implementation](experiments/EXP-003-blazor.md#research-baseline) document the mid-edit relocation experiment.
 
@@ -36,15 +38,18 @@ Repeat the same dataset, switch between layouts and back, and recover from inval
 
 **Baseline available.** Commit `550eb66` contains the plain order form. Commit `8c30d16` restores the verified dataset-driven form. Inspect the page changes with `git diff 550eb66 8c30d16 -- experiments/EXP-003/Components/Pages`. Both versions retained the seven fields, business save and record-change guards and native and Radzen carrier options. The comparison checked the default layout at 1440 and 390 px, validation, failed and paused saves and record changes on both editor paths.
 
-The initial diff includes experiment controls and diagnostics. After the [live configurator](live-configurator-plan.md) passes its functional checks, compare the new page with `550eb66` for total screen overhead and with `8c30d16` for the incremental cost of interactive editing. Repeat the same business scenarios and account for any differences in behavior. Keep the [earlier draft-preserving variant](experiments/EXP-003-blazor.md#research-baseline) separate. Account for work by where it is incurred.
+Compare each revision of the live page with `550eb66` for total screen overhead and with `8c30d16` for the incremental cost of interactive editing. Repeat the same business scenarios and account for any differences in behavior. Keep the [earlier draft-preserving variant](experiments/EXP-003-blazor.md#research-baseline) separate. Account for work by where it is incurred.
 
 | Cost | Include |
 |---|---|
-| Framework, once | Independent format and layout resolution, Blazor annotations, rendering and lifecycle handling. |
+| Framework, once | Independent format and layout resolution, Blazor annotations, rendering, browser guard and lifecycle handling. |
+| Optional personalizer UI, reusable | Toolbar, property panel, overlay and gesture handling, including their browser code. |
 | Component integration, reusable | Radzen-specific components, mappings and supporting code. |
 | Application integration, recurring | Screen markup and code, field annotations, layout-specific configuration, clean-record checks and remaining application glue. Separate project setup from per-screen and per-field work. |
 
 Report added and removed lines by category alongside the actual diff. Count field declarations, repeated metadata and screen-specific layout logic. Identify experiment-only controls, datasets and measurement code separately so they do not inflate recurring application cost. Keep formatting-only changes out of the comparison.
+
+For the [FEAT-007 integration target](live-configurator-acceptance.md#application-integration), compare each form with its plain equivalent. Count additional nonblank lines of per-screen wiring, including callbacks, configuration and any screen-specific helpers. Exclude component declarations, existing business logic, reusable libraries, one-time setup and experiment controls. Report removals separately so deleting plain markup cannot offset new coordination code. Check for application JavaScript directly because the plain EXP-003 page already included a browser guard.
 
 Compare adding, changing and removing a field on both pages. Record the files and declarations touched and how an older dataset behaves. Trace any repeated business logic or component-specific branches back to the layer that required them.
 

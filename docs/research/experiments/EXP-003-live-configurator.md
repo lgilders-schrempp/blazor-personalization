@@ -1,6 +1,6 @@
 # EXP-003 · Live configurator results
 
-**Closed 17 December 2026 · Research baseline for FEAT-001 through FEAT-007 up to WEB-050.**
+**Closed 17 December 2026 · Research baseline for FEAT-001 through FEAT-007 up to WEB-050.** The [next experiment](../proposals/EXP-004-application-integration.md) addresses the integration work left in the page.
 
 Research on top of the [clean-entry baseline](EXP-003-personalization-mode.md). See the [build sequence](../live-configurator-plan.md) and [acceptance criteria](../live-configurator-acceptance.md). Browser checks use Chrome on the local Interactive Server experiment with native editors and the composed Radzen Carrier.
 
@@ -82,6 +82,8 @@ At `fe2f200`, the [page](../../../experiments/EXP-003/Components/Pages/Home.razo
 
 **Integration baseline · 16 December 2026.** The field hitbox revision had the same raw page totals. Classifying the plain-to-live diff gave an estimated 69 additional recurring lines. Declarations and defaults accounted for +37/−46 and session coordination, toolbar, save, discard, external delivery and presentation for +91/−13. This excludes the JSON inspector, test controls, diagnostics, moved markup and blank lines. Both pages already used the same 48-line `Home.razor.js` guard.
 
+The [new integration checks](../live-configurator-acceptance.md#application-integration) require fresh evidence. The [new per-screen measure](../verification-plan.md#implementation-overhead) excludes declarations and counts additions separately from removals. The earlier net estimate cannot establish whether the provisional target is met.
+
 ## Closeout
 
 The closing comparison used the plain form at `550eb66`, the dataset form at `8c30d16` and the tested field hitbox revision after `12b89c4`, each with native editors and with the composed Radzen Carrier. The hitbox revision was still in the working tree at evaluation.
@@ -90,4 +92,4 @@ The closing comparison used the plain form at `550eb66`, the dataset form at `8c
 - All six combinations rejected an invalid quantity, accepted a correction and submitted once. A failed save preserved the record and draft. A paused retry kept the form locked and advanced one record on success. On the personalized forms, entry waited for business Save and Cancel preserved the saved value.
 - On both live paths, dragging a resize-restricted Quantity by its right edge reordered it without a width override. Tracking stayed fixed and keyboard order followed the saved layout.
 
-EXP-003 established the interaction baseline on one Interactive Server form in Chrome. It leaves reuse across screens, other editor types, physical touch, reconnect behavior, durable storage and performance unverified. Keep its page, guard and checks as comparison material.
+EXP-003 established the interaction baseline on one Interactive Server form in Chrome. It leaves reuse across screens, other editor types, physical touch, reconnect behavior, durable storage and performance unverified. Keep its page, guard and checks as comparison material. The [migration proposal](../proposals/EXP-004-application-integration.md#where-the-page-work-went) breaks down the remaining workflow cost.
