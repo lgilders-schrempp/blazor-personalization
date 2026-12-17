@@ -1,0 +1,158 @@
+@page "/"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using Radzen.Blazor
+
+<header class="masthead">
+    <div class="shell">
+        <div class="brand">
+            <svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+                <rect width="28" height="28" rx="7" fill="#06776f"/>
+                <path d="M7 8h14M7 14h14M7 20h14" stroke="white" stroke-width="1.6"/>
+                <path d="M11 5v6M17 11v6M12 17v6" stroke="white" stroke-width="3"/>
+            </svg>
+            SIVAS
+        </div>
+        <span class="product">Personalization lab</span>
+        <a href="/checklist">Checklist</a>
+        <small class="exp">EXP-004</small>
+    </div>
+</header>
+<main class="shell">
+    <div class="intro">
+        <div>
+            <p class="eyebrow">Order entry · @RecordName</p>
+            <h1>Sales order</h1>
+        </div>
+        <div class="actions">
+            <button type="button" class="secondary" id="next-record" disabled="@Busy" @onclick="NextRecord">New record</button>
+        </div>
+    </div>
+    @if (_nextRecord)
+    {
+        <div class="notice pending" role="alert" id="entry-prompt">
+            <div><strong>Finish editing @RecordName</strong>
+                <p>Save or discard your order changes before opening a new record.</p>
+            </div>
+            <div class="actions">
+                <button id="stay" disabled="@Busy" @onmousedown:preventDefault @onclick="Stay">Keep editing</button>
+                <button id="discard" disabled="@Busy" @onclick="Discard">Discard changes</button>
+                <button id="save-order" class="primary" disabled="@Busy" @onclick="SaveAsync">Save order</button>
+            </div>
+        </div>
+    }
+    <div class="workspace">
+        <div class="editor">
+            <fieldset class="business" disabled="@_saving" aria-label="Order fields">
+                <EditForm EditContext="_context" @key="_context" OnSubmit="SaveAsync" novalidate>
+                    <DataAnnotationsValidator />
+                    <div class="sivas-section" data-section="order">
+                        <section class="sivas-group">
+                            <h2>Order details</h2>
+                            <div class="sivas-fields">
+                                @if (!_hideCustomer)
+                                {
+                                    <div class="sivas-item" style="width: 100%">
+                                        <label for="customerName">Customer name</label>
+                                        <InputText id="customerName" @bind-Value="_order.CustomerName" />
+                                        <ValidationMessage For="@(() => _order.CustomerName)" />
+                                    </div>
+                                }
+                                @if (!_hidden && !_revoked)
+                                {
+                                    <div class="sivas-item" style="width: 75%">
+                                        <label for="quantity">Quantity</label>
+                                        <InputNumber @ref="NumberEditor" id="quantity" @bind-Value="_order.Quantity" @bind-Value:after="QuantityChanged"
+                                                     readonly="@_readOnly" aria-describedby="unit" />
+                                        <small id="unit">Whole units</small>
+                                        <ValidationMessage For="@(() => _order.Quantity)" />
+                                    </div>
+                                }
+                                <div class="sivas-item" style="width: 50%">
+                                    <label for="deliveryDate">Delivery date</label>
+                                    <InputDate id="deliveryDate" @bind-Value="_order.DeliveryDate" />
+                                </div>
+                                <div class="sivas-item">
+                                    <label for="reference">Reference</label>
+                                    <InputText id="reference" @bind-Value="_order.Reference" />
+                                </div>
+                            </div>
+                        </section>
+                        <section class="sivas-group">
+                            <h2>Shipping</h2>
+                            <div class="sivas-fields">
+                                @if (!_hideCarrier && !_denyCarrier)
+                                {
+                                    <div class="sivas-item" style="width: 50%">
+                                        <label for="carrier">Carrier</label>
+                                        @if (_vendor)
+                                        {
+                                            <RadzenTextBox id="carrier" Name="carrier" ReadOnly="_readOnly"
+                                                           @bind-Value="_order.Carrier" @bind-Value:after="CarrierChanged" Change="VendorChanged" />
+                                        }
+                                        else
+                                        {
+                                            <InputText id="carrier" readonly="@_readOnly"
+                                                       @bind-Value="_order.Carrier" @bind-Value:after="CarrierChanged" />
+                                        }
+                                        <ValidationMessage For="@(() => _order.Carrier)" />
+                                    </div>
+                                }
+                                <div class="sivas-item" style="width: 25%">
+                                    <label for="tracking">Tracking</label>
+                                    <InputText id="tracking" @bind-Value="_order.Tracking" />
+                                </div>
+                            </div>
+                        </section>
+                    </div>
+                    <div class="sivas-section" data-section="accounts">
+                        <section class="sivas-group">
+                            <h2>Billing</h2>
+                            <div class="sivas-fields">
+                                <div class="sivas-item" style="width: 100%">
+                                    <label for="costCenter">Cost center</label>
+                                    <InputText id="costCenter" @bind-Value="_order.CostCenter" />
+                                </div>
+                            </div>
+                        </section>
+                    </div>
+                    <div class="form-footer">
+                        <span id="status" role="status">@_status</span>
+                        <button class="primary" id="submit" type="submit">Submit order</button>
+                    </div>
+                </EditForm>
+            </fieldset>
+        </div>
+        <aside class="inspector" data-record="@_record" data-reference="@_order.Reference">
+            <h2>Live state</h2>
+            <label><input id="vendor" type="checkbox" @bind:get="_vendor"
+                    @bind:set="value => ChangeFixture(() => _vendor = value)" /> Use Radzen for carrier</label>
+            <dl class="metrics">
+                <div><dt>Mode</dt><dd id="mode">@Mode</dd></div>
+                <div><dt>Quantity · model</dt><dd id="model-quantity">@_order.Quantity</dd></div>
+                <div><dt>Carrier · model</dt><dd id="model-carrier">@_order.Carrier</dd></div>
+                <div><dt>Number mounts</dt><dd id="mounts">@_numberMounts</dd></div>
+                <div><dt>Changes · qty / carrier</dt><dd id="changes">@_quantityChanges / @_carrierChanges</dd></div>
+                @if (_vendor) { <div><dt>Radzen change</dt><dd id="vendor-changes">@_vendorChanges</dd></div> }
+                <div><dt>Submitted / blocked</dt><dd id="submits">@_submitted / @_blocked</dd></div>
+            </dl>
+            <details>
+                <summary>Experiment controls</summary>
+                <label><input id="fail-save" type="checkbox" @bind="_failSave" /> Simulate failed save</label>
+                <label><input id="pause-save" type="checkbox" @bind="_pauseSave" /> Pause business save</label>
+                @if (_pendingSave != null)
+                {
+                    <button class="secondary" id="complete-save" @onclick="() => _pendingSave?.TrySetResult()">Complete save</button>
+                }
+                <label><input id="hide" type="checkbox" @bind:get="_hidden"
+                    @bind:set="value => ChangeFixture(() => _hidden = value)" /> Hide quantity</label>
+                <label><input id="hide-customer" type="checkbox" @bind:get="_hideCustomer"
+                    @bind:set="value => ChangeFixture(() => _hideCustomer = value)" /> Hide customer</label>
+                <label><input id="hide-carrier" type="checkbox" @bind:get="_hideCarrier"
+                    @bind:set="value => ChangeFixture(() => _hideCarrier = value)" /> Hide carrier</label>
+                <label><input id="deny-carrier" type="checkbox" @bind="_denyCarrier" /> Revoke carrier access</label>
+                <label><input id="revoke" type="checkbox" @bind="_revoked" /> Revoke quantity access</label>
+                <label><input id="readonly" type="checkbox" @bind="_readOnly" /> Read-only quantity and carrier</label>
+            </details>
+        </aside>
+    </div>
+</main>

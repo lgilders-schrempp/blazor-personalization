@@ -1,0 +1,95 @@
+@page "/checklist"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+
+<PageTitle>Receiving checklist</PageTitle>
+
+<header class="masthead">
+    <div class="shell">
+        <div class="brand">SIVAS</div>
+        <span class="product">Personalization lab</span>
+        <small class="exp">EXP-004</small>
+    </div>
+</header>
+
+<main class="shell">
+    <div class="intro">
+        <div>
+            <p class="eyebrow">Warehouse receiving · RC-1042</p>
+            <h1>Receiving checklist</h1>
+        </div>
+        <a id="checklist-order" href="/">Sales order</a>
+    </div>
+    <div class="workspace">
+        <div class="editor">
+            <fieldset class="business" disabled="@_saving" aria-label="Checklist items">
+                <EditForm EditContext="_context" @key="_context" OnSubmit="SaveAsync">
+                    @foreach (var item in _workingCopy)
+                    {
+                        <section class="sivas-group" @key="item.Id" data-staged="@(_saved.Single(saved => saved.Id == item.Id) != item)">
+                            <h2>@item.Name</h2>
+                            <div class="sivas-fields">
+                                <div class="sivas-item">
+                                    <label for="@($"checklist-note-{item.Id}")">Inspection note</label>
+                                    <InputText id="@($"checklist-note-{item.Id}")" @bind-Value="item.Note" />
+                                    <ValidationMessage For="@(() => item.Note)" />
+                                </div>
+                                <div class="sivas-item">
+                                    <label for="@($"checklist-quantity-{item.Id}")">Units inspected</label>
+                                    <InputNumber id="@($"checklist-quantity-{item.Id}")" @bind-Value="item.Quantity" />
+                                    <ValidationMessage For="@(() => item.Quantity)" />
+                                </div>
+                                <div class="sivas-item">
+                                    <label for="@($"checklist-due-{item.Id}")">Follow-up due</label>
+                                    <InputDate id="@($"checklist-due-{item.Id}")" @bind-Value="item.DueDate" />
+                                    <ValidationMessage For="@(() => item.DueDate)" />
+                                </div>
+                                <div class="sivas-item">
+                                    <label><InputCheckbox id="@($"checklist-done-{item.Id}")" @bind-Value="item.Done" /> Complete</label>
+                                </div>
+                            </div>
+                        </section>
+                    }
+                    <div class="form-footer">
+                        <span id="checklist-status" role="status">@_status</span>
+                        <div class="actions">
+                            <button type="button" class="secondary" id="checklist-discard" @onclick="Discard">Discard changes</button>
+                            <button type="submit" class="primary" id="checklist-save">Save checklist</button>
+                        </div>
+                    </div>
+                </EditForm>
+            </fieldset>
+        </div>
+        <aside class="inspector">
+            <h2>Checklist state</h2>
+            <dl class="metrics">
+                <div><dt>Working copy</dt><dd id="checklist-dirty">@(_context.IsModified() ? "Edited" : "Clean")</dd></div>
+                <div><dt>Staged items</dt><dd id="checklist-staged">@ChangedItems.Count()</dd></div>
+                <div><dt>Save attempts</dt><dd id="checklist-attempts">@_attempts</dd></div>
+                <div><dt>Accepted batches</dt><dd id="checklist-batches">@_acceptedBatches</dd></div>
+                <div><dt>Last batch size</dt><dd id="checklist-batch-size">@_lastBatchSize</dd></div>
+                @foreach (var item in _saved)
+                {
+                    <div @key="item.Id">
+                        <dt>@item.Name · saved</dt>
+                        <dd id="@($"checklist-saved-{item.Id}")"
+                            data-note="@item.Note"
+                            data-quantity="@item.Quantity"
+                            data-due="@(item.DueDate?.ToString("yyyy-MM-dd"))"
+                            data-done="@(item.Done.ToString())">
+                            @(item.Done ? "Complete" : "Open")
+                        </dd>
+                    </div>
+                }
+            </dl>
+            <details>
+                <summary>Experiment controls</summary>
+                <label><input id="checklist-pause-save" type="checkbox" @bind="_pauseSave" /> Pause business save</label>
+                <label><input id="checklist-fail-save" type="checkbox" @bind="_failSave" /> Simulate rejected save</label>
+                @if (_pendingSave is not null)
+                {
+                    <button id="checklist-complete-save" class="secondary" type="button" @onclick="CompleteSave">Complete save</button>
+                }
+            </details>
+        </aside>
+    </div>
+</main>
