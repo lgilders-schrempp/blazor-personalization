@@ -132,18 +132,26 @@ public partial class Home : IDisposable
 
     private async Task LoadNextRecord()
     {
+        var context = _context;
+        _pendingLoad?.TrySetCanceled();
         if (_pauseLoad)
         {
-            _pendingLoad = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            var load = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _pendingLoad = load;
             try
             {
-                await _pendingLoad.Task;
+                await load.Task;
             }
             finally
             {
-                _pendingLoad = null;
+                if (_pendingLoad == load)
+                    _pendingLoad = null;
             }
         }
+
+        // A replacement may reuse the record key while a previous load is pending.
+        if (_disposed || context != _context)
+            return;
         _record++;
         _saved = new Order { Quantity = 7 + _record, Carrier = $"Carrier {_record}" };
         RestartEditing();

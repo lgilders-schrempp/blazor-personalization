@@ -48,7 +48,43 @@ async function pausedLoad({ page, click, field, wait }, choice, cancel) {
     assert.equal(await field('reference').inputValue(), 'New record is editable');
 }
 
+async function replacedDuringLoad({ page, click, field, wait }, returnToFirst) {
+    const first = page.locator('[data-owner="first"]');
+    await first.getByText('Experiment controls', { exact: true }).click();
+    await click('pause-load');
+    await click('next-record');
+    await field('complete-load').waitFor();
+    for (const id of returnToFirst ? ['2', '1'] : ['2']) {
+        await click('replace-first');
+        await page.waitForFunction(expected => {
+            const scope = document.querySelector('[data-owner="first"]');
+            const fields = scope.querySelector('fieldset[data-sivas-record]');
+            return scope.querySelector('.inspector').dataset.record === expected && !fields.inert && !fields.disabled;
+        }, id);
+    }
+    await field('reference').fill('Edited replacement');
+    await field('reference').press('Tab');
+    await page.waitForFunction(() =>
+        document.querySelector('[data-owner="first"] .inspector').dataset.reference === 'Edited replacement');
+
+    await click('complete-load');
+    await field('complete-load').waitFor({ state: 'detached' });
+    assert.equal(await first.locator('.inspector').getAttribute('data-record'), returnToFirst ? '1' : '2');
+    assert.equal(await field('reference').inputValue(), 'Edited replacement');
+    assert.equal(await field('status').innerText(), 'Ready to edit');
+    assert.equal(await field('submits').innerText(), '0 / 0');
+
+    await click('pause-load');
+    await click('next-record');
+    await click('save-order');
+    await wait('status', 'New order');
+    assert.equal(await first.locator('.inspector').getAttribute('data-record'), returnToFirst ? '2' : '3');
+    assert.equal(await field('submits').innerText(), '1 / 0');
+}
+
 run([
+    ['Late load preserves replacement edits', '/isolation', ctx => replacedDuringLoad(ctx, false)],
+    ['Late load ignores a reused record key', '/isolation', ctx => replacedDuringLoad(ctx, true)],
     ['Clean navigation holds the lock', '/', ctx => pausedLoad(ctx, null, false)],
     ['Confirmed navigation holds the lock', '/', ctx => pausedLoad(ctx, 'save-order', false)],
     ['Canceled navigation allows retry', '/', ctx => pausedLoad(ctx, 'discard', true)]
