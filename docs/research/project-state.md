@@ -8,7 +8,7 @@
 
 The [paired comparison](experiments/EXP-005-sivas-form.md#integration-cost) estimates 26 recurring additions for the standard order and 19 for the checklist, excluding preference storage. The committed pages at `26d9fa1` include workflow variants and count 28 and 21 respectively. Only the standard checklist estimate meets the provisional target of fewer than 20.
 
-[Audit regressions](experiments/EXP-005-sivas-form.md#audit-regressions) cover late edits during Restore and prompts, asynchronous record navigation and layout Save during a declaration refresh.
+[Audit regressions](experiments/EXP-005-sivas-form.md#audit-regressions) cover late edits during Restore and prompts, asynchronous record navigation and layout Save during a declaration refresh. The [full browser suite](experiments/EXP-005-sivas-form.md#full-browser-rerun) passed after the four [requirements review fixes](experiments/EXP-005-sivas-form.md#requirements-review-after-95e3db0).
 
 ## Next step
 

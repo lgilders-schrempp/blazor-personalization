@@ -79,7 +79,11 @@ The browser guard sends start and end notifications for ordinary button activati
 | WEB-030 | The [drag marker](../../../checks/EXP-003/move.cjs) appeared before fixed Tracking even though the label and drop placed Quantity after it. The marker now follows the permitted slot on both editor paths. |
 | WEB-041, WEB-043 | The [Core reset checks](../../../checks/Sivas.Personalization.Core.Checks/EditChecks.cs) and [browser replay](../../../checks/EXP-003/export.cjs) cover a position retained after reversing an edit. Reset removes newly redundant orders in the affected group while preserving hidden fields, independent widths and imported reservations. |
 
-The Release solution built without warnings or errors. All 66 Core checks passed. Across the four changes, 93 distinct targeted EXP-005 browser cases and all 29 EXP-004 compatibility cases passed in Chrome 158. The full EXP-005 suite was not rerun.
+The Release solution built without warnings or errors. All 66 Core checks passed. Across the four changes, 93 distinct targeted EXP-005 browser cases and all 29 EXP-004 compatibility cases passed in Chrome 158.
+
+## Full browser rerun
+
+After all four review fixes, **195 of 195 browser cases passed** on the EXP-005 host at `1f11142`. This [full run](../../../README.md#run-exp-005) includes the targeted EXP-005 cases above.
 
 ## Integration cost
 
