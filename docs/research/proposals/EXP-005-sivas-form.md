@@ -1,6 +1,6 @@
 # EXP-005 · Simplify Layer 2 with SivasForm
 
-**Proposed implementation · 17 December 2026 · Planning only.** A screen author should be able to declare a personalizable business form once and use its existing business workflow. This iteration extends FEAT-007. The [requirements](../sivas-web-requirements.md#sivasform-and-dirty-state) and [acceptance criteria](../live-configurator-acceptance.md#sivasform-and-dirty-state) define the outcome. The screen API below is the agreed target. Internal design and build order remain subject to the stage checks.
+**Implementation plan · 17 December 2026 · [Results and limits](../experiments/EXP-005-sivas-form.md).** A screen author should be able to declare a personalizable business form once and use its existing business workflow. This iteration extends FEAT-007. The [requirements](../sivas-web-requirements.md#sivasform-and-dirty-state) and [acceptance criteria](../live-configurator-acceptance.md#sivasform-and-dirty-state) define the outcome. The screen API below is the agreed target. Internal design and build order remain subject to the stage checks.
 
 The [EXP-004 review](../experiments/EXP-004-application-integration.md#integration-cost) found repeated setup on both forms. Test whether one form removes that work while retaining [the audit safeguards](../experiments/EXP-004-application-integration.md#audit-regressions). The two uncertainties are [recurring cost and safe confirmation outside a standard prompt](../open-questions.md#application-integration).
 

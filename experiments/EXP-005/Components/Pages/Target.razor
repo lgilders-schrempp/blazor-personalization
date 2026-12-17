@@ -1,0 +1,34 @@
+@page "/target"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+
+<main class="shell">
+    <h1>Sales order</h1>
+    <SivasForm RecordKey="@Order.Id"
+               EditContext="@Context"
+               IsDirty="@HasChanges"
+               IsSaving="@IsSaving"
+               OnSave="SaveAsync"
+               OnDiscard="Discard"
+               Initial="@Preferences"
+               OnLayoutChanged="SavePreferencesAsync">
+        <SivasSection Id="order">
+            <SivasGroup Id="details" Title="Order details">
+                <SivasTextBox Id="customer" Label="Customer"
+                              @bind-Value="Order.Customer"
+                              Layout="@(new LayoutOptions(100, CanMove: true))" />
+                <SivasTextBox Id="reference" Label="Reference"
+                              @bind-Value="Order.Reference"
+                              Layout="@(new LayoutOptions(50, CanMove: true))" />
+            </SivasGroup>
+            <SivasGroup Id="shipping" Title="Shipping">
+                <SivasTextBox Id="carrier" Label="Carrier"
+                              @bind-Value="Order.Carrier"
+                              Layout="@(new LayoutOptions(50, CanMove: true))" />
+            </SivasGroup>
+        </SivasSection>
+    </SivasForm>
+
+    <p>Layout saves <output id="layout-saves">@_layoutSaves</output></p>
+    <p>Order saves <output id="order-saves">@_orderSaves</output></p>
+    <pre id="saved-json">@Preferences.SourceJson</pre>
+</main>

@@ -1,0 +1,5 @@
+@page "/mixed"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+
+<div data-owner="order"><Home IdPrefix="order-" Workflow="block" /></div>
+<div data-owner="checklist"><Checklist Workflow="custom" /></div>

@@ -1,0 +1,28 @@
+@using Microsoft.AspNetCore.Components.Forms
+
+<SivasPersonalization @ref="_owner" RecordKey="RecordKey" Form="EditContext" IdPrefix="@IdPrefix"
+                      IsDirty="IsDirty" IsSaving="IsSaving" NavigationPending="NavigationPending"
+                      Save="OnSave" Discard="OnDiscard" ResolveDirty="OnResolveDirty"
+                      Initial="Initial" Defaults="Defaults" LayoutSaved="OnLayoutChanged">
+    <div class="sivas-form-header">
+        @Header
+        <div class="actions">
+            @Actions
+            <SivasPersonalizationActions />
+        </div>
+    </div>
+    <SivasPersonalizationNotice RecordLabel="@RecordLabel" SaveLabel="@SaveLabel" SaveButtonId="@SaveButtonId"
+                                LayoutName="LayoutName" ChildContent="Presets" />
+    <div class="@(Sidebar == null ? null : "sivas-form-with-sidebar")">
+        <div>
+            <SivasBusinessRegion Label="@Label">
+                <EditForm EditContext="EditContext" @key="EditContext" OnSubmit="SubmitAsync" novalidate="@NoValidate">
+                    <SivasScreen EditSession="EditContext" OnResolved="OnResolved" OnExportChanged="OnExportChanged">
+                        @ChildContent
+                    </SivasScreen>
+                </EditForm>
+            </SivasBusinessRegion>
+        </div>
+        @Sidebar
+    </div>
+</SivasPersonalization>

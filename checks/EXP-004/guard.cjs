@@ -214,7 +214,7 @@ async function delayedLock({ page, click, wait, field }) {
     await page.route(url => url.pathname.endsWith('/SivasPersonalization.razor.js') && !url.search,
         route => route.fulfill({ contentType: 'text/javascript', body: `
             import * as guard from './SivasPersonalization.razor.js?original';
-            export { watch, release, dispose } from './SivasPersonalization.razor.js?original';
+            export * from './SivasPersonalization.razor.js?original';
             export async function tryLock(...args) {
                 if (window.holdBefore) await new Promise(resolve => window.resumeBefore = resolve);
                 const result = guard.tryLock(...args);

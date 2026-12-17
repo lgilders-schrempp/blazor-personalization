@@ -1,0 +1,115 @@
+@page "/checklist"
+@page "/checklist/{Workflow}"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+
+<PageTitle>Receiving checklist</PageTitle>
+
+<header class="masthead">
+    <div class="shell">
+        <div class="brand">SIVAS</div>
+        <span class="product">Personalization lab</span>
+        <small class="exp">EXP-005</small>
+    </div>
+</header>
+
+<main class="shell">
+    @if (_review is { } review)
+    {
+        <section id="batch-review" class="notice pending" aria-label="Review receiving changes">
+            <strong>Review changes to @RecordId</strong>
+            <div class="actions">
+                <button id="review-keep" @onclick="() => review.TrySetResult(Choice.Keep)">Keep editing</button>
+                <button id="review-discard" @onclick="() => review.TrySetResult(Choice.Discard)">Restore batch</button>
+                <button id="review-save" @onclick="() => review.TrySetResult(Choice.Save)">Commit batch</button>
+            </div>
+        </section>
+    }
+    <SivasForm @ref="_form" RecordKey="@RecordId" EditContext="_context" Label="Checklist items"
+               IsDirty="() => ChangedItems.Any()" IsSaving="() => _saving" OnSubmit="SaveAsync"
+               OnSave="@(Independent ? default : EventCallback.Factory.Create<RecordOperation>(this, SaveAsync))"
+               OnDiscard="@(Independent ? default : EventCallback.Factory.Create<RecordOperation>(this, Discard))"
+               OnResolveDirty="Resolver"
+               RecordLabel="@RecordId" SaveLabel="Save checklist">
+        <Header>
+            <div>
+                <p class="eyebrow">Warehouse receiving · @RecordId</p>
+                <h1>Receiving checklist</h1>
+            </div>
+        </Header>
+        <Actions>
+            <a id="checklist-order" href="/">Sales order</a>
+        </Actions>
+        <ChildContent>
+            <SivasSection Id="receiving">
+            @foreach (var item in _workingCopy)
+            {
+                <SivasGroup @key="item.Id" Id="@($"inspection-{item.Id}")" Title="@item.Name">
+                    <SivasLayoutItem Id="@($"checklist-note-{item.Id}")" Layout="@(new LayoutOptions(50))">
+                        <label for="@($"checklist-note-{item.Id}")">Inspection note</label>
+                        <InputText id="@($"checklist-note-{item.Id}")" @bind-Value="item.Note" />
+                        <ValidationMessage For="@(() => item.Note)" />
+                    </SivasLayoutItem>
+                    <SivasLayoutItem Id="@($"checklist-quantity-{item.Id}")" Layout="@(new LayoutOptions(50))">
+                        <label for="@($"checklist-quantity-{item.Id}")">Units inspected</label>
+                        <InputNumber id="@($"checklist-quantity-{item.Id}")" @bind-Value="item.Quantity" />
+                        <ValidationMessage For="@(() => item.Quantity)" />
+                    </SivasLayoutItem>
+                    <SivasLayoutItem Id="@($"checklist-due-{item.Id}")" Layout="@(new LayoutOptions(50))">
+                        <label for="@($"checklist-due-{item.Id}")">Follow-up due</label>
+                        <InputDate id="@($"checklist-due-{item.Id}")" @bind-Value="item.DueDate" />
+                        <ValidationMessage For="@(() => item.DueDate)" />
+                    </SivasLayoutItem>
+                    <SivasLayoutItem Id="@($"checklist-done-{item.Id}")" Layout="@(new LayoutOptions(50))">
+                        <label><InputCheckbox id="@($"checklist-done-{item.Id}")" @bind-Value="item.Done" /> Complete</label>
+                    </SivasLayoutItem>
+                </SivasGroup>
+            }
+            </SivasSection>
+            <div class="form-footer">
+                <span id="checklist-status" role="status">@_status</span>
+                <div class="actions">
+                    <button type="button" class="secondary" id="checklist-discard" @onclick="() => _form.RunDiscardAsync(Discard)">Discard changes</button>
+                    <button type="submit" class="primary" id="checklist-save">Save checklist</button>
+                </div>
+            </div>
+        </ChildContent>
+        <Sidebar>
+            <aside class="inspector">
+                <h2>Checklist state</h2>
+                <dl class="metrics">
+                    <div><dt>Working copy</dt><dd id="checklist-dirty">@(_context.IsModified() ? "Edited" : "Clean")</dd></div>
+                    <div><dt>Staged items</dt><dd id="checklist-staged">@ChangedItems.Count()</dd></div>
+                    <div><dt>Save attempts</dt><dd id="checklist-attempts">@_attempts</dd></div>
+                    <div><dt>Accepted batches</dt><dd id="checklist-batches">@_acceptedBatches</dd></div>
+                    <div><dt>Last batch size</dt><dd id="checklist-batch-size">@_lastBatchSize</dd></div>
+                    @foreach (var item in _saved)
+                    {
+                        <div @key="item.Id">
+                            <dt>@item.Name · saved</dt>
+                            <dd id="@($"checklist-saved-{item.Id}")"
+                                data-note="@item.Note"
+                                data-quantity="@item.Quantity"
+                                data-due="@(item.DueDate?.ToString("yyyy-MM-dd"))"
+                                data-done="@(item.Done.ToString())">
+                                @(item.Done ? "Complete" : "Open")
+                            </dd>
+                        </div>
+                    }
+                </dl>
+                <details>
+                    <summary>Experiment controls</summary>
+                    <output id="review-count">@_reviews</output>
+                    <button type="button" class="secondary" id="checklist-external" @onmousedown:preventDefault
+                            @onclick="() => _form.ReceiveAsync(WiderNote, ++_delivery)">Receive wider note layout</button>
+                    <label><input id="checklist-pause-save" type="checkbox" @bind="_pauseSave" /> Pause business save</label>
+                    <label><input id="checklist-fail-save" type="checkbox" @bind="_failSave" /> Simulate rejected save</label>
+                    @if (_pendingSave is not null)
+                    {
+                        <button id="checklist-newer" @onclick="StageNewerEdit">Stage later change</button>
+                        <button id="checklist-complete-save" class="secondary" type="button" @onclick="CompleteSave">Complete save</button>
+                    }
+                </details>
+            </aside>
+        </Sidebar>
+    </SivasForm>
+</main>

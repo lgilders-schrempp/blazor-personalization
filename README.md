@@ -1,10 +1,47 @@
 # SIVAS Web personalization
 
-**MVP 01 · Live form layout** — EXP-004 applies the personalization workflow to sales orders and a receiving checklist. EXP-003 preserves the first working layout editor. See the [design](docs/research/mvp-design.md), [Web requirements](docs/research/sivas-web-requirements.md) and [verification plan](docs/research/verification-plan.md).
+**MVP 01 · Live form layout** — EXP-005 uses `SivasForm` for sales orders and a receiving checklist. EXP-004 preserves their first integration. EXP-003 preserves the first working layout editor. See the [design](docs/research/mvp-design.md), [Web requirements](docs/research/sivas-web-requirements.md) and [verification plan](docs/research/verification-plan.md).
 
 [EXP-003 closeout](docs/research/experiments/EXP-003-live-configurator.md#closeout) · [EXP-004 results and integration cost](docs/research/experiments/EXP-004-application-integration.md) · [Acceptance criteria](docs/research/live-configurator-acceptance.md) · [Configurator implementation plan](docs/research/live-configurator-plan.md)
 
 [Project state](docs/research/project-state.md) · [EXP-005 SivasForm plan](docs/research/proposals/EXP-005-sivas-form.md) · [Open questions](docs/research/open-questions.md) · [Native SIVAS requirements](docs/reference/sivas-personalization-requirements.md)
+
+## Run EXP-005
+
+Use .NET 10 with Radzen.Blazor 13.6.1 and its dependencies already cached. See the [experiment report](docs/research/experiments/EXP-005-sivas-form.md) for results, limits and integration costs.
+
+```powershell
+dotnet restore experiments/EXP-005 --source "$env:USERPROFILE\.nuget\packages" -p:NuGetAudit=false
+dotnet build experiments/EXP-005 -c Release --no-restore
+dotnet run --project experiments/EXP-005 -c Release --no-build -- --environment Development --urls http://127.0.0.1:5196
+```
+
+| Page | Try |
+|---|---|
+| [Target API](http://127.0.0.1:5196/target) | Open Personalize, resize a field and save the layout. Compare the JSON and separate save counters. |
+| [Order](http://127.0.0.1:5196/) and [checklist](http://127.0.0.1:5196/checklist) | Edit a field, request personalization and choose Save, Discard or Keep editing. |
+| [Custom checklist](http://127.0.0.1:5196/checklist/custom) | Change a note and use the application's batch review. Pause or reject the parent commit in Experiment controls. |
+| [Block-only order](http://127.0.0.1:5196/order/block) and [checklist](http://127.0.0.1:5196/checklist/block) | Request entry with changes, finish editing through the ordinary controls and try again. |
+| [Mixed workflows](http://127.0.0.1:5196/mixed) | Resolve one screen while the other has a pending decision. |
+
+For a screen integration, start with the [target markup](experiments/EXP-005/Components/Pages/Target.razor) and [business callbacks](experiments/EXP-005/Components/Pages/Target.razor.cs). `IsDirty` and `IsSaving` are live queries. Call `RecordOperation.Accept()` only after a successful business save or restoration. The custom [batch example](experiments/EXP-005/Components/Pages/Checklist.razor.cs) uses a one-use `DirtyResolution` instead of the standard prompt. The application stores accepted layout JSON separately from its business data.
+
+With the [existing Chrome and Playwright setup](#run-exp-003), run the inherited and new checks against that host from a second terminal.
+
+```powershell
+$env:EXP_URL = "http://127.0.0.1:5196"
+node checks/EXP-003/browser.cjs
+node checks/EXP-004/business.cjs
+node checks/EXP-004/guard.cjs
+node checks/EXP-004/workflow.cjs
+node checks/EXP-004/checklist.cjs
+node checks/EXP-004/audit.cjs
+node checks/EXP-005/target.cjs
+node checks/EXP-005/decisions.cjs
+node checks/EXP-005/batch.cjs
+node checks/EXP-005/block.cjs
+node checks/EXP-005/stale.cjs
+```
 
 ## Run EXP-004
 

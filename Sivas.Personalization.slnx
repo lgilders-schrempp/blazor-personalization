@@ -4,4 +4,5 @@
     <Project Path="src/Sivas.Personalization.Blazor/Sivas.Personalization.Blazor.csproj" />
     <Project Path="experiments/EXP-003/EXP-003.csproj" />
     <Project Path="experiments/EXP-004/EXP-004.csproj" />
+    <Project Path="experiments/EXP-005/EXP-005.csproj" />
 </Solution>

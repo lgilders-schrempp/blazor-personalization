@@ -1,16 +1,16 @@
 # Project state
 
-**17 December 2026 · Research · MVP 01 · EXP-005 · Layer 2 simplification planned**
+**17 December 2026 · Research · MVP 01 · EXP-005 · Layer 2 integration review**
 
 ## Current decision
 
-Adopt [`SivasForm` and three dirty-state workflows](sivas-web-requirements.md#sivasform-and-dirty-state) for FEAT-007. The default configurator comes with the form. Keep coordination and presentation separate [inside Layer 2](scope-and-architecture.md#personalizer-ui). Preserve the clean-record rule and JSON v1.
+[EXP-005](experiments/EXP-005-sivas-form.md) implements [`SivasForm` and three dirty-state workflows](sivas-web-requirements.md#sivasform-and-dirty-state) for FEAT-007. The default configurator comes with the form. Keep coordination and presentation separate [inside Layer 2](scope-and-architecture.md#personalizer-ui). Preserve the clean-record rule and JSON v1.
 
-[EXP-004](experiments/EXP-004-application-integration.md#integration-cost) moved browser protection and session management into the framework. Its original integration added 35 wiring lines for the order and 20 for the checklist. Both missed the provisional target of fewer than 20. The [subsequent audit fixes](experiments/EXP-004-application-integration.md#audit-regressions) are part of the baseline to preserve.
+The [paired comparison](experiments/EXP-005-sivas-form.md#integration-cost) puts the standard order at 26 recurring additions, down from 40 on audited EXP-004. The standard checklist dropped from 20 to 19. Only the checklist meets the provisional target of fewer than 20. Both forms use the same guard for ordinary and personalization-related business decisions.
 
 ## Next step
 
-Start [EXP-005](proposals/EXP-005-sivas-form.md#implementation-sequence) by recording the comparison baseline and checking existing business behavior. Verify the [acceptance criteria](live-configurator-acceptance.md#sivasform-and-dirty-state) at each stage. Resolve [Q-025 and Q-026](open-questions.md#application-integration) before deciding whether to expand beyond Layer 2.
+Review [remaining integration costs](experiments/EXP-005-sivas-form.md#counting-notes) and [coverage limits](experiments/EXP-005-sivas-form.md#limits). Decide whether another Layer 2 pass would remove enough repeated work to justify it before expanding the component integration. Keep the explicit business outcomes that protected the checklist from premature preview.
 
 ## Investigation candidates
 

@@ -8,7 +8,7 @@ The [MVP design](mvp-design.md) defines declarations, resolution and rendering. 
 
 ## Three layers
 
-The application integrates three framework layers. [EXP-005](proposals/EXP-005-sivas-form.md) will simplify the [EXP-004 integration](experiments/EXP-004-application-integration.md) through one form API. The [Radzen comparison](implementation-plan.md#radzen-boundary) continues to use one composed editor.
+The application integrates three framework layers. [EXP-005](proposals/EXP-005-sivas-form.md) combines the [EXP-004 integration](experiments/EXP-004-application-integration.md) into one form API. See the [measured cost](experiments/EXP-005-sivas-form.md#integration-cost). The [Radzen comparison](implementation-plan.md#radzen-boundary) continues to use one composed editor.
 
 | Layer or consumer | Responsibility | Boundary |
 |---|---|---|

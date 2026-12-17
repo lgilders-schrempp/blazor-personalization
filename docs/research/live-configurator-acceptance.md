@@ -92,7 +92,7 @@ Run the shared workflow with native Blazor editors and again with the composed R
 
 ### SivasForm and dirty state
 
-**[WEB-062 through WEB-066](sivas-web-requirements.md#sivasform-and-dirty-state) · Planned for [EXP-005](proposals/EXP-005-sivas-form.md).** Record the request, business operation counts, current record, input, active layout and number of preview entries. Run the common cases with each workflow. Check actual keyboard focus and browser values alongside the model.
+**[WEB-062 through WEB-066](sivas-web-requirements.md#sivasform-and-dirty-state) · [EXP-005 verification](experiments/EXP-005-sivas-form.md#stage-5--verification).** Record the request, business operation counts, current record, input, active layout and number of preview entries. Run the common cases with each workflow. Check actual keyboard focus and browser values alongside the model.
 
 | Exercise | Pass condition |
 |---|---|

@@ -8,12 +8,12 @@
         @ChildContent
     </nav>
 }
-@if (Owner.Pending)
+@if (Owner.ShowPrompt)
 {
     var requestId = Owner.RequestId;
     <div class="notice pending" role="alert" id="@Owner.DomId("entry-prompt")">
         <div><strong>Finish editing @RecordLabel</strong>
-            <p>Finish your changes before changing the layout.</p>
+            <p>@(Owner.PromptMessage ?? "Finish your changes before changing the layout.")</p>
         </div>
         <div class="actions">
             <button type="button" id="@Owner.DomId("stay")" disabled="@Owner.IsBusy" @onmousedown:preventDefault @onclick="() => Owner.Stay(requestId)">Keep editing</button>
@@ -33,6 +33,10 @@ else if (_renderedPreview)
     <div class="notice" role="status" @ref="_notice" tabindex="-1"><strong>Layout preview</strong>
         Click a field to edit its properties. Drag the field to move it or its right edge to resize it.
         <small>Use Alt + ↑ / ↓ to reorder, Alt + ← / → to resize and Escape to stop dragging. Fields stay locked until Save or Cancel.</small></div>
+}
+@if (Owner.EntryBlocked)
+{
+    <p role="status" data-entry-blocked>Finish editing the record, then try again.</p>
 }
 @if (Owner.InputBlocked)
 {

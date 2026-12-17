@@ -13,6 +13,7 @@ export function watch(root) {
     regions.set(root, {
         generation: root.dataset.sivasRecord,
         edited: false,
+        revision: 0,
         pending: new Set(),
         rejected: new Set(),
         composing: new Set(),
@@ -69,11 +70,14 @@ function onEvent(event) {
 
     switch (event.type) {
         case 'input':
+            owner.revision++;
             owner.edited = true;
             owner.pending.add(target);
             if (event.isComposing) owner.composing.add(target);
             break;
         case 'change':
+            // A blur may commit an input we already counted before a dialog opened.
+            if (!owner.pending.has(target)) owner.revision++;
             owner.edited = true;
             // A partial number or date is exposed as an empty string. Forwarding
             // that value to InputNumber<T?> would commit null and erase badInput.
@@ -86,6 +90,7 @@ function onEvent(event) {
             owner.pending.delete(target);
             break;
         case 'compositionstart':
+            owner.revision++;
             owner.composing.add(target);
             break;
         case 'compositionend':
@@ -105,7 +110,29 @@ function onEvent(event) {
     }
 }
 
-export function tryLock(root, lease, mode) {
+// Capture edits that have not reached the EditContext, without reading values.
+export function editStamp(root) {
+    const region = regions.get(root);
+    if (!region || !root.isConnected) return null;
+    syncRecord(root, region);
+    return { revision: region.revision, buffered: region.pending.size > 0 };
+}
+
+function settled(root, region) {
+    return ![...region.pending, ...region.composing, ...region.rejected].some(target => root.contains(target)) &&
+        !Array.from(root.querySelectorAll('input')).some(input => input.validity?.badInput);
+}
+
+// A caller may acknowledge Discard before replacing the invalid editor.
+// Verify the actual rendered region while the original lease is still held.
+export function confirmed(root, lease) {
+    const region = regions.get(root);
+    return !!region && root.isConnected && region.lease === lease &&
+        root.dataset.sivasRecord === region.lockedGeneration &&
+        region.revision === region.lockedRevision && settled(root, region);
+}
+
+export function tryLock(root, lease, mode, expectedRevision) {
     const region = regions.get(root);
     if (!region || !root.isConnected || !Number.isSafeInteger(lease) ||
         lease <= (latestLeases.get(root) ?? -Infinity) ||
@@ -115,13 +142,15 @@ export function tryLock(root, lease, mode) {
     if (region.lease !== null) return false;
 
     syncRecord(root, region);
+    if (expectedRevision != null && expectedRevision !== region.revision) return false;
     if (mode !== 'discard') {
         if (mode === 'clean' && region.edited) return false;
-        if ([...region.pending, ...region.composing, ...region.rejected].some(target => root.contains(target))) return false;
-        if (Array.from(root.querySelectorAll('input')).some(input => input.validity?.badInput)) return false;
+        if (!settled(root, region)) return false;
     }
 
     region.lease = lease;
+    region.lockedGeneration = region.generation;
+    region.lockedRevision = region.revision;
     if (!root.inert) {
         root.inert = true;
         // An application update to inert supersedes the guard's ownership.
@@ -140,7 +169,8 @@ export function release(root, lease, committed) {
     if (!region || region.lease === null || region.lease !== lease) return;
 
     region.lease = null;
-    if (committed) {
+    syncRecord(root, region);
+    if (committed && region.lockedGeneration === region.generation && region.lockedRevision === region.revision) {
         region.edited = false;
         region.pending.clear();
         region.rejected.clear();

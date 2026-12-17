@@ -1,0 +1,70 @@
+using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Forms;
+using Sivas.Personalization.Core;
+using PreferencesDocument = Sivas.Personalization.Core.Personalization;
+
+namespace Sivas.Personalization.Blazor;
+
+// One form, including its default configurator. The owner survives a keyed
+// EditForm replacement and remains the only authority for guarded transitions.
+public partial class SivasForm
+{
+    private SivasPersonalization _owner = default!;
+
+    [Parameter, EditorRequired] public object RecordKey { get; set; } = default!;
+    [Parameter, EditorRequired] public EditContext EditContext { get; set; } = default!;
+    [Parameter, EditorRequired] public RenderFragment ChildContent { get; set; } = default!;
+    [Parameter] public Func<bool>? IsDirty { get; set; }
+    [Parameter] public Func<bool>? IsSaving { get; set; }
+    [Parameter] public EventCallback<RecordOperation> OnSave { get; set; }
+    [Parameter] public EventCallback<RecordOperation> OnDiscard { get; set; }
+    [Parameter] public EventCallback<DirtyResolution> OnResolveDirty { get; set; }
+    [Parameter] public PreferencesDocument? Initial { get; set; }
+    [Parameter] public PreferencesDocument Defaults { get; set; } = PreferencesDocument.Empty;
+    [Parameter] public EventCallback<string> OnLayoutChanged { get; set; }
+
+    // Ordinary submit can be supplied independently of the dirty-entry policy.
+    [Parameter] public EventCallback<RecordOperation> OnSubmit { get; set; }
+    [Parameter] public bool NavigationPending { get; set; }
+    [Parameter] public bool NoValidate { get; set; }
+    [Parameter] public string IdPrefix { get; set; } = "";
+    [Parameter] public string? Label { get; set; }
+    [Parameter] public string RecordLabel { get; set; } = "this record";
+    [Parameter] public string SaveLabel { get; set; } = "Save changes";
+    [Parameter] public string SaveButtonId { get; set; } = "save-record";
+
+    // Optional application content stays outside the locked business fields.
+    [Parameter] public RenderFragment? Header { get; set; }
+    [Parameter] public RenderFragment? Actions { get; set; }
+    [Parameter] public RenderFragment? Presets { get; set; }
+    [Parameter] public RenderFragment? Sidebar { get; set; }
+    [Parameter] public Func<PreferencesDocument, string>? LayoutName { get; set; }
+    [Parameter] public EventCallback<ResolutionResult> OnResolved { get; set; }
+    [Parameter] public EventCallback<string?> OnExportChanged { get; set; }
+
+    public string DomId(string id) => _owner.DomId(id);
+    public bool IsBusy => _owner.IsBusy;
+    public bool Pending => _owner.Pending;
+    public bool IsPreviewing => _owner.IsPreviewing;
+    public bool Locked => _owner.Locked;
+    public SivasScreen? Screen => _owner.Screen;
+    public PreferencesDocument Current => _owner.Current;
+    public PreferencesDocument Accepted => _owner.Accepted;
+
+    public Task PreviewAsync(PreferencesDocument layout) => _owner.PreviewAsync(layout);
+    public Task ReceiveAsync(PreferencesDocument layout, long revision) => _owner.ReceiveAsync(layout, revision);
+    public Task RequestChangeAsync(EventCallback change, string message) => _owner.RequestChangeAsync(change, message);
+    public Task<bool> TryChangeAsync(Action change) => _owner.TryChangeAsync(change);
+    public Task SaveAsync() => _owner.SaveAsync();
+    public Task DiscardAsync() => _owner.DiscardAsync();
+    public Task RunSaveAsync(Func<RecordOperation, Task> save) => _owner.RunSaveAsync(save);
+    public Task RunDiscardAsync(Func<RecordOperation, Task> discard) => _owner.RunDiscardAsync(discard);
+
+    public Task RunDiscardAsync(Action<RecordOperation> discard) => RunDiscardAsync(operation =>
+    {
+        discard(operation);
+        return Task.CompletedTask;
+    });
+
+    private Task SubmitAsync() => OnSubmit.HasDelegate ? RunSaveAsync(OnSubmit.InvokeAsync) : SaveAsync();
+}

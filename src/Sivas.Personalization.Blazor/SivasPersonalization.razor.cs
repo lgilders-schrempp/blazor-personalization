@@ -21,13 +21,17 @@ public partial class SivasPersonalization : IAsyncDisposable
     [Parameter] public bool NavigationPending { get; set; }
     [Parameter] public EventCallback<RecordOperation> Save { get; set; }
     [Parameter] public EventCallback<RecordOperation> Discard { get; set; }
+    [Parameter] public EventCallback<DirtyResolution> ResolveDirty { get; set; }
     [Parameter] public EventCallback<PreferencesDocument> LayoutAccepted { get; set; }
+    [Parameter] public EventCallback<string> LayoutSaved { get; set; }
     [Parameter, EditorRequired] public RenderFragment ChildContent { get; set; } = default!;
 
     public string DomId(string id) => IdPrefix + id;
 
     private bool Busy => IsSaving?.Invoke() == true;
     internal bool InputBlocked { get; private set; }
+    internal bool EntryBlocked { get; private set; }
+    internal bool ShowPrompt => Pending && _stamp != null && _custom == null;
     public bool IsPreviewing => Session.IsPreviewing;
     public bool Pending => _requested != null;
     internal long RequestId { get; private set; }
@@ -45,9 +49,16 @@ public partial class SivasPersonalization : IAsyncDisposable
     private EditContext? _context;
     private long _generation, _revision, _sequence, _lease, _incomingRevision = -1;
     private bool _disposed, _acquiring, _working, _committed, _release, _releasing;
-    private bool _waitingForReadiness;
-    private PreferencesDocument? _requested;
-    private (long Revision, PreferencesDocument? Request)? _confirmed;
+    private bool _waitingForReadiness, _verifying;
+    // Record changes share prompt identity and validation with layout entry.
+    private sealed record EntryRequest(PreferencesDocument? Layout, EventCallback Change = default, string? Message = null);
+    private EntryRequest? _requested;
+    internal string? PromptMessage => _requested?.Message;
+    private DirtyResolution? _custom;
+    private long _requestRevision;
+    private EditStamp? _stamp;
+    private sealed record EditStamp(long Revision, bool Buffered);
+    private (long Revision, EntryRequest? Request)? _confirmed;
     internal long Generation => _generation;
     private bool CanCheckRecord => Ready && !_working && !Pending && !NavigationPending && Clean;
     private bool Clean => !Busy && IsDirty?.Invoke() != true && !Form.IsModified() && !Form.GetValidationMessages().Any();
@@ -60,7 +71,8 @@ public partial class SivasPersonalization : IAsyncDisposable
         {
             if (_record != null)
             {
-                _requested = null;
+                CloseRequest();
+                EntryBlocked = false;
                 _confirmed = null;
                 InputBlocked = false;
                 _working = false;
@@ -93,7 +105,7 @@ public partial class SivasPersonalization : IAsyncDisposable
         return Clean && !NavigationPending;
     }
 
-    private async Task<bool> AcquireAsync(string mode)
+    private async Task<bool> AcquireAsync(string mode, long? browserRevision = null)
     {
         if (_disposed || !Ready || _acquiring || _lease != 0 || _releasing)
             return false;
@@ -104,7 +116,7 @@ public partial class SivasPersonalization : IAsyncDisposable
         _acquiring = true;
         try
         {
-            if (!await _guard!.InvokeAsync<bool>("tryLock", Fields, lease, mode))
+            if (!await _guard!.InvokeAsync<bool>("tryLock", Fields, lease, mode, browserRevision))
                 return false;
             if (_disposed)
                 return false;
@@ -126,31 +138,101 @@ public partial class SivasPersonalization : IAsyncDisposable
         }
     }
 
-    public async Task PreviewAsync(PreferencesDocument layout)
+    public Task PreviewAsync(PreferencesDocument layout) => RequestAsync(new(layout));
+
+    internal Task RequestChangeAsync(EventCallback change, string message) =>
+        change.HasDelegate ? RequestAsync(new(null, change, message)) : Task.CompletedTask;
+
+    private async Task RequestAsync(EntryRequest request)
     {
-        if (IsBusy || NavigationPending || Pending || _disposed)
+        if (IsBusy || NavigationPending || Pending || _disposed || (request.Change.HasDelegate && IsPreviewing))
             return;
-        InputBlocked = false;
+        EntryBlocked = InputBlocked = false;
         var generation = _generation;
-        if (!await Session.TryPreviewAsync(layout) && !_disposed && generation == _generation)
+        var ready = request.Layout is { } layout
+            ? await Session.TryPreviewAsync(layout)
+            : await Session.TryLockForUpdateAsync();
+        if (_disposed || generation != _generation)
+            return;
+        if (ready && request.Change.HasDelegate)
+            await request.Change.InvokeAsync();
+        else if (!ready && !Busy && !NavigationPending)
         {
-            // A new prompt can target the same record and the same preferences.
-            // Late clicks must still belong to the exact request that rendered them.
-            RequestId++;
-            _requested = layout;
+            if (!ResolveDirty.HasDelegate && !Save.HasDelegate && !Discard.HasDelegate)
+            {
+                // A blocked request cannot reopen on a later ordinary submit.
+                EntryBlocked = true;
+            }
+            else
+            {
+                RequestId++;
+                _requested = request;
+                await BeginDecisionAsync(RequestId);
+            }
         }
         if (!_disposed)
             StateHasChanged();
     }
 
+    // Stamp both prompt types before displaying them. A later edit invalidates
+    // even an otherwise valid choice on the same record and layout.
+    private async Task BeginDecisionAsync(long requestId)
+    {
+        _requestRevision = _revision;
+        try
+        {
+            var stamp = await _guard!.InvokeAsync<EditStamp?>("editStamp", Fields);
+            if (_disposed || RequestId != requestId || !Pending)
+                return;
+            if (stamp == null || Busy || NavigationPending)
+            {
+                CloseRequest();
+                return;
+            }
+            _stamp = stamp;
+            if (!ResolveDirty.HasDelegate)
+                return;
+
+            var decision = new DirtyResolution((saving, operation) => DecideAsync(saving, operation, requestId));
+            _custom = decision;
+            try
+            {
+                await ResolveDirty.InvokeAsync(decision);
+            }
+            catch (OperationCanceledException)
+            {
+                if (_custom == decision)
+                    _confirmed = null;
+            }
+            finally
+            {
+                if (_custom == decision)
+                    CloseRequest();
+            }
+        }
+        catch (JSDisconnectedException)
+        {
+            Ready = false;
+            CloseRequest();
+        }
+    }
+
+    private void CloseRequest()
+    {
+        _custom?.Close();
+        _custom = null;
+        _stamp = null;
+        _requested = null;
+    }
+
     internal Task DecidePromptAsync(long requestId, bool saving) =>
-        Pending && RequestId == requestId ? DecideAsync(saving) : Task.CompletedTask;
+        ShowPrompt ? RunConfiguredAsync(saving, requestId) : Task.CompletedTask;
 
     internal void Stay(long requestId)
     {
-        if (IsBusy || !Pending || RequestId != requestId || _disposed)
+        if (IsBusy || !ShowPrompt || RequestId != requestId || _disposed)
             return;
-        _requested = null;
+        CloseRequest();
         InputBlocked = false;
         StateHasChanged();
     }
@@ -160,11 +242,20 @@ public partial class SivasPersonalization : IAsyncDisposable
         if (!IsPreviewing || IsBusy)
             return;
         var local = Current;
+        // Export the authorized local snapshot before a deferred delivery can replace it.
+        string? json = null;
+        if (save && LayoutSaved.HasDelegate)
+        {
+            if (Screen is not { ReadyForInput: true } screen || (json = screen.ExportJson()) == null)
+                return;
+        }
         Session.FinishPreview(save);
         _release = true;
         StateHasChanged();
         if (save && Accepted == local)
             await LayoutAccepted.InvokeAsync(local);
+        if (json != null)
+            await LayoutSaved.InvokeAsync(json);
     }
 
     // One monotonically increasing delivery sequence per mounted preference scope.
@@ -194,49 +285,125 @@ public partial class SivasPersonalization : IAsyncDisposable
         return true;
     }
 
-    public Task SaveAsync() => DecideAsync(true);
-    public Task DiscardAsync() => DecideAsync(false);
+    public Task SaveAsync() => RunConfiguredAsync(true);
+    public Task DiscardAsync() => RunConfiguredAsync(false);
 
-    private async Task DecideAsync(bool saving)
+    // Independent business controls use the same guard without becoming
+    // resolution callbacks or inheriting a pending personalization request.
+    public Task RunSaveAsync(Func<RecordOperation, Task> save) => DecideAsync(true, save);
+    public Task RunDiscardAsync(Func<RecordOperation, Task> discard) => DecideAsync(false, discard);
+
+    private Task RunConfiguredAsync(bool saving, long? requestId = null)
     {
         var callback = saving ? Save : Discard;
-        if (_disposed || IsBusy || IsPreviewing || !callback.HasDelegate)
+        return callback.HasDelegate ? DecideAsync(saving, callback.InvokeAsync, requestId) : Task.CompletedTask;
+    }
+
+    private bool Matches(long? requestId) =>
+        requestId == null ? !Pending : Pending && RequestId == requestId && !NavigationPending;
+
+    private async Task<bool> RevisionChangedAsync(EditStamp stamp)
+    {
+        try
+        {
+            var actual = await _guard!.InvokeAsync<EditStamp?>("editStamp", Fields);
+            return actual?.Revision != stamp.Revision;
+        }
+        catch (JSDisconnectedException)
+        {
+            Ready = false;
+            return true;
+        }
+    }
+
+    private async Task DecideAsync(bool saving, Func<RecordOperation, Task> callback,
+        long? requestId = null)
+    {
+        if (_disposed || IsBusy || IsPreviewing || !Matches(requestId))
             return;
         var generation = _generation;
         var revision = _revision;
         var request = _requested;
-        var operation = new RecordOperation();
-        InputBlocked = false;
-        if (!await AcquireAsync(saving ? "save" : "discard"))
+        var stamp = _stamp;
+        // A dialog can blur the original input, delivering one buffered change.
+        // The atomic browser check below still rejects any newly typed text.
+        if (stamp != null && _revision != _requestRevision && !(stamp.Buffered && _revision == _requestRevision + 1))
         {
-            if (!_disposed && generation == _generation)
+            CloseRequest();
+            StateHasChanged();
+            return;
+        }
+        var operation = new RecordOperation();
+        EntryBlocked = InputBlocked = false;
+        if (!await AcquireAsync(saving ? "save" : "discard", stamp?.Revision))
+        {
+            if (_disposed || generation != _generation)
+                return;
+            // Keep a partial-number prompt available for explicit Discard.
+            // A changed browser revision instead retires the obsolete prompt.
+            if (stamp != null && await RevisionChangedAsync(stamp))
             {
-                InputBlocked = saving;
-                StateHasChanged();
+                if (!_disposed && generation == _generation && Matches(requestId))
+                    CloseRequest();
             }
+            else if (!_disposed && generation == _generation && Matches(requestId))
+                InputBlocked = saving;
+            if (!_disposed)
+                StateHasChanged();
             return;
         }
         _working = true;
         try
         {
-            await callback.InvokeAsync(operation);
-            if (!_disposed && generation == _generation && operation.Accepted)
+            if (Busy || !Matches(requestId))
+                return;
+            StateHasChanged();
+            await callback(operation);
+            if (!_disposed && generation == _generation && Matches(requestId) && operation.Accepted)
                 _confirmed = (revision, request);
         }
         catch (OperationCanceledException)
         {
             // Cancellation leaves the draft and its dirty marker intact.
-            return;
         }
         finally
         {
             if (!_disposed && generation == _generation)
             {
                 _working = false;
-                _requested = null;
+                if (_custom == null)
+                    CloseRequest();
                 _release = true;
                 StateHasChanged();
             }
+        }
+    }
+
+    private async Task<bool> VerifyBusinessResultAsync(long revision)
+    {
+        if (revision != _revision || !Clean || NavigationPending || Screen is not { } screen)
+            return false;
+
+        var generation = _generation;
+        var lease = _lease;
+        _verifying = true;
+        try
+        {
+            await screen.WaitForPresentationAsync();
+            if (_disposed || generation != _generation || lease == 0 || _lease != lease)
+                return false;
+            var settled = await _guard!.InvokeAsync<bool>("confirmed", Fields, lease);
+            return settled && !_disposed && generation == _generation && _lease == lease &&
+                revision == _revision && Clean && !NavigationPending;
+        }
+        catch (JSDisconnectedException)
+        {
+            Ready = false;
+            return false;
+        }
+        finally
+        {
+            _verifying = false;
         }
     }
 
@@ -261,16 +428,24 @@ public partial class SivasPersonalization : IAsyncDisposable
             StateHasChanged();
         }
 
+        // Keep the lease through the end of the application resolver.
+        if (_custom != null || _verifying)
+            return;
+
         // Callback completion may precede the parent's render. Read the updated
         // form and dirty state only after that render, retaining the original lease.
         if (_confirmed is { } decision && !_working)
         {
             _confirmed = null;
-            if (decision.Revision == _revision && Clean)
+            if (await VerifyBusinessResultAsync(decision.Revision))
             {
                 _committed = true;
-                Session.Resume(decision.Request);
-                StateHasChanged();
+                if (decision.Request is { Change.HasDelegate: true } change)
+                    await change.Change.InvokeAsync();
+                else
+                    Session.Resume(decision.Request?.Layout);
+                if (!_disposed)
+                    StateHasChanged();
                 return;
             }
         }
@@ -323,7 +498,7 @@ public partial class SivasPersonalization : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         _disposed = true;
-        _requested = null;
+        CloseRequest();
         if (_context != null)
             _context.OnFieldChanged -= Edited;
         if (_guard == null)

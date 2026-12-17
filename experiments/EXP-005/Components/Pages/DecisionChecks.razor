@@ -1,0 +1,73 @@
+@page "/decision-checks"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+
+<PageTitle>Order decision checks</PageTitle>
+
+<main class="shell">
+    <h1>Order decision checks</h1>
+    <p>Order <output id="decision-record">@_record</output></p>
+    <p>Saved reference <output id="decision-saved">@_saved[_record].Reference</output></p>
+    <p>Saved units <output id="decision-saved-units">@_saved[_record].Units</output></p>
+    <p>Requests / Completed / Save calls / Discard calls
+        <output id="decision-counts">@_requests / @_completed / @_saveCalls / @_discardCalls</output>
+    </p>
+    <div class="actions">
+        <button id="decision-replace" type="button" @onclick="ReplaceRecord">Replace record</button>
+        <button id="decision-toggle" type="button" @onclick="() => _mounted = !_mounted">
+            @(_mounted ? "Close editor" : "Open editor")
+        </button>
+        @if (_lastRequest is not null && _choice is null)
+        {
+            <button id="decision-retry" type="button" @onclick="RetryAsync">Retry previous decision</button>
+            <output id="decision-retries">@_retries</output>
+        }
+    </div>
+
+    @if (_choice is not null)
+    {
+        <section id="decision-dialog" aria-label="Order changes">
+            <h2>Resolve order changes</h2>
+            <div class="actions">
+                <button id="decision-save" type="button" @onclick="() => Choose(Choice.Save)">Save order</button>
+                <button id="decision-stage" type="button" @onclick="() => Choose(Choice.Stage)">Stage without saving</button>
+                <button id="decision-discard" type="button" @onmousedown:preventDefault
+                        @onclick="() => Choose(Choice.Discard)">Discard order changes</button>
+                <button id="decision-unrestored" type="button" @onclick="() => Choose(Choice.Unrestored)">Confirm without restoring input</button>
+                <button id="decision-decline" type="button" @onclick="() => Choose(Choice.Decline)">Keep editing</button>
+            </div>
+        </section>
+    }
+
+    @if (_mounted)
+    {
+        <SivasPersonalization @ref="_owner" RecordKey="@_record" Form="_context" IsDirty="() => _order != _saved[_record]"
+                              Save="SaveAsync" Discard="DiscardAsync" ResolveDirty="ResolveAsync">
+            <div class="actions">
+                <SivasPersonalizationActions />
+            </div>
+            <SivasPersonalizationNotice RecordLabel="@_record" />
+            <SivasBusinessRegion Label="Order details">
+                <EditForm EditContext="_context" @key="_context" OnSubmit="_owner.SaveAsync">
+                    <SivasScreen EditSession="_context">
+                        <SivasSection Id="order">
+                            <SivasGroup Id="details" Title="Order details">
+                                <SivasLayoutItem Id="decision-reference" Layout="@(new LayoutOptions(50))">
+                                    <label for="decision-reference">Reference</label>
+                                    <InputText id="decision-reference" @bind-Value="_order.Reference" />
+                                </SivasLayoutItem>
+                                <SivasLayoutItem Id="decision-units" Layout="@(new LayoutOptions(50))">
+                                    <label for="decision-units">Units</label>
+                                    <InputNumber id="decision-units" @bind-Value="_order.Units" />
+                                </SivasLayoutItem>
+                            </SivasGroup>
+                        </SivasSection>
+                    </SivasScreen>
+                    <div class="actions">
+                        <button id="decision-submit" type="submit">Submit order</button>
+                        <button id="decision-restore" type="button" @onclick="_owner.DiscardAsync">Restore saved order</button>
+                    </div>
+                </EditForm>
+            </SivasBusinessRegion>
+        </SivasPersonalization>
+    }
+</main>

@@ -128,11 +128,11 @@ A screen author declares each field once. In personalization mode the user can p
 
 ### SivasForm and dirty state
 
-**FEAT-007 · Agreed for EXP-005 · [Acceptance checks](live-configurator-acceptance.md#sivasform-and-dirty-state).** A screen author supplies the record, edit context and field declarations once. `IsDirty` reports current business state. It never authorizes entry on its own.
+**FEAT-007 · [EXP-005 results](experiments/EXP-005-sivas-form.md) · [Acceptance checks](live-configurator-acceptance.md#sivasform-and-dirty-state).** A screen author supplies the record, edit context and field declarations once. `IsDirty` reports current business state. It never authorizes entry on its own.
 
 | ID | Agreed behavior |
 |---|---|
-| WEB-062 | [`SivasForm`](proposals/EXP-005-sivas-form.md#target-screen-api) is the single screen API for personalization and the built-in configurator. The same Blazor library supplies the controls, session, form protection and layout rendering. An ordinary form needs no separate owner, toolbar, panel, prompt, guard or session wiring. `Initial` supplies preferences and `OnLayoutChanged` reports each layout Save once to the application. |
+| WEB-062 | [`SivasForm`](proposals/EXP-005-sivas-form.md#target-screen-api) is the single screen API for personalization and the built-in configurator. The same Blazor library supplies the controls, session, form protection and layout rendering. An ordinary form needs no separate owner, toolbar, panel, prompt, guard or session wiring. `Initial` supplies preferences and `OnLayoutChanged` reports the authorized JSON for each layout Save once to the application. |
 | WEB-063 | **Standard.** With `OnSave` and `OnDiscard`, the built-in prompt offers Save, Discard and Keep editing. Only the chosen business operation runs. The application validates, persists or restores the record and explicitly confirms success. Keep editing cancels the request and preserves input. |
 | WEB-064 | **Custom.** With `OnResolveDirty`, the application handles the decision and its business workflow. Invoke it once for a dirty entry request, without a second prompt or automatic Save or Discard. The application can confirm resolution or decline. A pending decision blocks entry. |
 | WEB-065 | **Block only.** With `IsDirty` and no resolution callbacks, explain a blocked entry and preserve editing. The framework starts no business operation and retains no entry request. After resolving edits independently, the user can request personalization again. |

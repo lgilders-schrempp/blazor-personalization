@@ -1,0 +1,17 @@
+@page "/isolation"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+
+<button id="toggle-first" @onclick="() => _show = !_show">Toggle first order</button>
+<button id="replace-first" @onclick="() => _first?.ReplaceForCheck()">Replace first order</button>
+<div data-owner="first">
+    @if (_show)
+    {
+        <Home @ref="_first" />
+    }
+</div>
+<div data-owner="second"><Home IdPrefix="second-" Preset="Resized" /></div>
+
+@code {
+    private Home? _first;
+    private bool _show = true;
+}

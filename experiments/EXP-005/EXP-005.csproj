@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <RootNamespace>Experiment</RootNamespace>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+    </PropertyGroup>
+    <ItemGroup>
+        <ProjectReference Include="../../src/Sivas.Personalization.Blazor/Sivas.Personalization.Blazor.csproj" />
+        <ProjectReference Include="../../src/Sivas.Personalization.Core/Sivas.Personalization.Core.csproj" />
+        <PackageReference Include="Radzen.Blazor" Version="13.6.1" />
+        <!-- Reuse the exact input documents, vendor wrapper and regression fixtures of the comparison. -->
+        <Content Include="../EXP-003/Datasets/*.json" Link="Datasets/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+        <Compile Include="../EXP-003/Components/Datasets.cs" Link="Components/Datasets.cs" />
+        <RazorComponent Include="../EXP-003/Components/Audit/*.razor" Link="Components/Audit/%(Filename)%(Extension)" />
+        <RazorComponent Include="../EXP-003/Components/Pages/RegistrationChecks.razor" Link="Components/Pages/RegistrationChecks.razor" />
+        <RazorComponent Include="../EXP-003/Components/Vendor/SivasTextBox.razor" Link="Components/Vendor/SivasTextBox.razor" />
+        <RazorComponent Include="../EXP-003/Components/NativeText.razor;../EXP-003/Components/LocalFields.razor" Link="Components/%(Filename)%(Extension)" />
+    </ItemGroup>
+</Project>
