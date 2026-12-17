@@ -1,16 +1,16 @@
 # Project state
 
-**17 December 2026 · Research · MVP 01 · EXP-004 · Integration review**
+**17 December 2026 · Research · MVP 01 · EXP-005 · Layer 2 simplification planned**
 
 ## Current decision
 
-[EXP-003](experiments/EXP-003-live-configurator.md#closeout) is the comparison baseline. Its [integration costs](experiments/EXP-003-live-configurator.md#integration-observations) make session and rendering coordination the first work to move into Layer 2.
+Adopt [`SivasForm` and three dirty-state workflows](sivas-web-requirements.md#sivasform-and-dirty-state) for FEAT-007. The default configurator comes with the form. Keep coordination and presentation separate [inside Layer 2](scope-and-architecture.md#personalizer-ui). Preserve the clean-record rule and JSON v1.
 
-[EXP-004](experiments/EXP-004-application-integration.md) moved browser protection, session lifetime, transitions and configuration updates into Layer 2 for [WEB-051 through WEB-059](sivas-web-requirements.md#integration-requirements). Screen authors supply declarations, business behavior and authority. Preserve the [clean-record workflow](sivas-web-requirements.md#personalization-mode) and JSON v1.
+[EXP-004](experiments/EXP-004-application-integration.md#integration-cost) moved browser protection and session management into the framework. Its original integration added 35 wiring lines for the order and 20 for the checklist. Both missed the provisional target of fewer than 20. The [subsequent audit fixes](experiments/EXP-004-application-integration.md#audit-regressions) are part of the baseline to preserve.
 
 ## Next step
 
-Review the [paired diffs and remaining wiring](experiments/EXP-004-application-integration.md#integration-cost) against the plain EXP-004 commit `995e4b1`. Both forms passed the functional checks. The order added 35 wiring lines and the checklist added 20. Both missed the provisional target of fewer than 20. Decide whether to simplify the repeated screen declarations and business acknowledgements before expanding scope.
+Start [EXP-005](proposals/EXP-005-sivas-form.md#implementation-sequence) by recording the comparison baseline and checking existing business behavior. Verify the [acceptance criteria](live-configurator-acceptance.md#sivasform-and-dirty-state) at each stage. Resolve [Q-025 and Q-026](open-questions.md#application-integration) before deciding whether to expand beyond Layer 2.
 
 ## Investigation candidates
 
@@ -28,7 +28,7 @@ Follow the [documentation conventions](../documentation-conventions.md) for reco
 
 ## Deferred work
 
-Defer [packaging the default personalizer separately](sivas-web-requirements.md#personalizer-ui) and the [public API for alternative UIs](sivas-web-requirements.md#personalizer-api-backlog). Keep presentation separate from coordination within the existing Blazor library during EXP-004.
+Revisit [separate configurator packaging](sivas-web-requirements.md#personalizer-ui) or the [public API for alternative UIs](sivas-web-requirements.md#personalizer-api-backlog) when a concrete use case calls for them.
 
 [FEAT-008 · User-controlled visibility](sivas-web-requirements.md#deferred) is deferred. Continue to enforce the application’s visibility and authorization rules.
 

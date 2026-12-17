@@ -1,6 +1,6 @@
 # Open questions
 
-[EXP-004](proposals/EXP-004-application-integration.md) follows the [EXP-003 comparison](experiments/EXP-003-live-configurator.md#closeout). Earlier evidence comes from the [archived demo](../../archive/attribute-demo/README.md).
+[EXP-005](proposals/EXP-005-sivas-form.md) builds on the [EXP-004 integration](experiments/EXP-004-application-integration.md) and [EXP-003 comparison](experiments/EXP-003-live-configurator.md#closeout). Earlier evidence comes from the [archived demo](../../archive/attribute-demo/README.md).
 
 ## Core contract
 
@@ -57,7 +57,9 @@ The [EXP-004 results](experiments/EXP-004-application-integration.md) address th
 |---|---|---|
 | Q-022 | Where does native pending-input detection need an editor adapter? | The [guard and checklist](experiments/EXP-004-application-integration.md#stage-3--reuse) handled optional fields, partial numbers, composition and buffered native text. A popup outside the form remains untested. |
 | Q-023 | Can one business contract support both an editable record and a parent-owned batch? | Yes for both [tested forms](experiments/EXP-004-application-integration.md#stage-2--decisions-and-layout-delivery). Late decisions could not resume on a replacement. A staged batch waited for simulated acceptance. |
-| Q-024 | Can the default controls handle both forms without page-specific synchronization? | Both use the same controls. Order navigation stays in the application. Review [remaining wiring](experiments/EXP-004-application-integration.md#integration-cost) before deciding whether more can be shared. |
+| Q-024 | Can the default controls handle both forms without page-specific synchronization? | Both use the same controls. Order navigation stays in the application. The [remaining wiring](experiments/EXP-004-application-integration.md#integration-cost) motivated the unified form API. |
+| Q-025 | How much per-screen wiring does `SivasForm` remove on each form? | [Repeat the paired comparison](proposals/EXP-005-sivas-form.md#measure-integration-cost) with equivalent business behavior. Count screen-specific helpers and separate custom workflow costs. |
+| Q-026 | How can an application confirm ordinary edits outside the standard prompt without clearing newer browser input? | Prove confirmed Save and explicit Discard on the same record in the custom and block-only paths. Exercise partial numbers, staged batches, replacement and late acknowledgements in the [workflow checks](live-configurator-acceptance.md#sivasform-and-dirty-state). |
 
 ## Preference compatibility
 

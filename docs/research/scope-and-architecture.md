@@ -8,24 +8,26 @@ The [MVP design](mvp-design.md) defines declarations, resolution and rendering. 
 
 ## Three layers
 
-The application integrates three framework layers. [EXP-004](experiments/EXP-004-application-integration.md) keeps the default UI inside the Blazor library while separating its responsibilities from the session. The [Radzen comparison](implementation-plan.md#radzen-boundary) continues to use one composed editor.
+The application integrates three framework layers. [EXP-005](proposals/EXP-005-sivas-form.md) will simplify the [EXP-004 integration](experiments/EXP-004-application-integration.md) through one form API. The [Radzen comparison](implementation-plan.md#radzen-boundary) continues to use one composed editor.
 
 | Layer or consumer | Responsibility | Boundary |
 |---|---|---|
 | 1. Framework-independent core | Define the JSON preference format. Resolve requests against the current declarations, defaults and constraints. | Keep UI framework types, editor instances and vendor parameters out of the format and resolver. |
-| 2. Blazor framework | Register declarations, coordinate [screen-wide resolution](mvp-design.md#screen-ownership) and render each section. Own the session, input guard, focus, render timing and safe transitions. | Keep state per screen. Support native Blazor without Radzen and layout application without the personalizer UI. |
+| 2. Blazor framework | Register declarations, coordinate [screen-wide resolution](mvp-design.md#screen-ownership) and render each section. Own the session, input guard, focus, render timing and safe transitions. | Expose `SivasForm` with a built-in configurator. Keep state per screen. Native Blazor forms require no Radzen dependency. |
 | 3. Radzen integration | Adapt Radzen editors, parameters and input events to the shared framework contract. | Keep vendor-specific handling in reusable components. |
-| Application | Declare fields, layout options and bindings. Supply dirty state, validation, Save, Discard, access rules and configuration data. | Keep authority over business decisions. The screen needs no personalization scripts or lifecycle coordination. |
+| Application | Declare fields, layout options and bindings. Report business readiness, select a dirty-state workflow and supply validation, authorized business actions and configuration data. | Keep authority over business decisions. The screen needs no personalization scripts or lifecycle coordination. |
 
 For example, the screen declares where an editor may move. The core resolves the requested destination. Blazor renders the editor there with its label and validation message. The Radzen integration handles any editor-specific behavior. The screen still decides whether the value is required.
 
 ## Personalizer UI
 
-**Current boundary.** The default UI presents toolbar actions, the field panel, the layout-entry prompt, busy and waiting states, selection, drag previews and keyboard gestures. Layer 2 decides which actions are safe, coordinates the record and layout, and owns the browser guard. The application owns record navigation, business prompts, validation and permissions. See the [migration proposal](proposals/EXP-004-application-integration.md#controls-and-prompts).
+**Decision for [EXP-005](proposals/EXP-005-sivas-form.md).** Screen authors use [`SivasForm`](sivas-web-requirements.md#sivasform-and-dirty-state) once. Both EXP-004 pages repeated the same [form and configurator wiring](experiments/EXP-004-application-integration.md#integration-cost). Keep those responsibilities inside the existing Blazor library.
 
-**Deferred delivery goal · [WEB-060](sivas-web-requirements.md#personalizer-ui).** Package the default UI as an optional library that depends on the engine. Keep the engine independent of the UI so applications can apply a layout without loading gesture handling or configuration controls.
+- **Coordination** owns readiness, pending requests, locks, focus, layout transitions and the final decision to enter preview. All three dirty-state workflows share one check.
+- **Presentation** renders actions, prompts, status, selection, the property panel and gestures. It sends decisions to the coordinator. Only the standard workflow supplies a built-in business decision prompt.
+- **Application** owns validation, persistence, explicit restoration, authorization and record navigation. A custom resolver can present the application’s existing dialog without replacing the configurator.
 
-The application-facing configuration and business contracts support screen authors. The [backlogged personalizer API](sivas-web-requirements.md#personalizer-api-backlog) serves authors of alternative UIs. Its exact types and signatures remain open.
+Revisit [separate packaging](sivas-web-requirements.md#personalizer-ui) or a [public replacement API](sivas-web-requirements.md#personalizer-api-backlog) when a concrete use case warrants either.
 
 ## Preference format
 

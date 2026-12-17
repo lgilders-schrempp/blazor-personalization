@@ -2,7 +2,7 @@
 
 **MVP 01 · Agreed research scope · 17 December 2026**
 
-[Live configurator](#live-configurator) · [Integration requirements](#integration-requirements) · [Personalizer API backlog](#personalizer-api-backlog) · [Deferred scope](#deferred)
+[Live configurator](#live-configurator) · [Integration requirements](#integration-requirements) · [SivasForm and dirty state](#sivasform-and-dirty-state) · [Personalizer API backlog](#personalizer-api-backlog) · [Deferred scope](#deferred)
 
 ## Declarative component layout
 
@@ -20,7 +20,7 @@ A screen author declares each field once. In personalization mode the user can p
 | WEB-006 | Constraints | Allow the developer to restrict resizing, reordering and movement between containers independently. A resident that cannot reorder [retains its slot](mvp-design.md#fixed-residents). |
 | WEB-007 | External configuration | Apply different JSON datasets to the same application code and markup. Store only [deviations from application defaults](scope-and-architecture.md#preference-format). |
 | WEB-008 | Runtime changes | Preview layouts without reloading the application or resetting the business record. Defer externally supplied layout changes until a [safe point](#personalization-mode). |
-| WEB-009 | Personalization mode | Require a clean business record before entry. Let the user save or discard pending edits, or stay in the form. Disable business input and submission during live preview. Save the layout or cancel to exit. |
+| WEB-009 | Personalization mode | Require a clean business record before entry. Handle pending edits through the configured [dirty-state workflow](#sivasform-and-dirty-state). Disable business input and submission during live preview. Save the layout or cancel to exit. |
 | WEB-010 | Application authority | Keep application visibility, read-only state, permissions and validation rules in force. |
 | WEB-011 | Invalid configuration | Keep the form usable when references are missing, positions conflict or dimensions are invalid. Apply [compatible changes](scope-and-architecture.md#preference-compatibility) independently. Report skipped requests once at the [appropriate scope](mvp-design.md#screen-ownership), preserve the source dataset and prevent duplicate rendering. Fall back to defaults for an unreadable or unsupported document. |
 | WEB-012 | Reset layout | In personalization mode, preview the current application defaults. Save accepts the reset. Cancel restores the layout from entry. Neither operation changes business data or application rules. |
@@ -28,7 +28,7 @@ A screen author declares each field once. In personalization mode the user can p
 
 ## Personalization mode
 
-- **Enter.** The application reports the record’s dirty state, validation and save outcome. The framework also checks for focused input and rejected values that have not reached the model. Entry requires both checks to pass. A pending or failed save keeps the user in the form. Only an explicit discard may abandon edits.
+- **Enter.** The application reports dirty state, validation and pending work. Layer 2 also checks the edit context and browser for unsynchronized or rejected input. All three [dirty-state workflows](#sivasform-and-dirty-state) require a clean record before the first layout change. Only an explicit business Discard may abandon edits.
 - **Preview.** Layout controls remain usable. Business fields and actions that change the record are disabled. Preview and reset cannot commit input, submit the form or replay business callbacks. Visibility, permissions and restrictions still apply immediately.
 - **Exit.** Save accepts the preview as the active layout. Cancel discards all preview changes, including reset, and reapplies the entry preferences against current application rules. Resume normal editing of the same record. Layout Save is independent of saving the business record. The experiment keeps the accepted preferences in memory.
 - **External updates.** A safe point is outside preview, with no pending business input or save and with the application confirming the current record is safe to update. An incoming layout must wait while either workflow is active. Apply it against the current declarations at a safe point. Under the [provisional EXP-003 policy](open-questions.md#personalization-mode), the latest waiting dataset takes precedence as soon as the record is safe, including after layout Save or Cancel.
@@ -112,7 +112,7 @@ A screen author declares each field once. In personalization mode the user can p
 
 ## Integration requirements
 
-**FEAT-007 · [EXP-004 results](experiments/EXP-004-application-integration.md) for WEB-051 through WEB-059.** A screen author declares each field once and supplies business behavior. The [integration checks](live-configurator-acceptance.md#application-integration) extend the [tested configurator](experiments/EXP-003-live-configurator.md). Keep JSON v1 and the existing [clean-record workflow](#personalization-mode).
+**FEAT-007 · [EXP-004 baseline](experiments/EXP-004-application-integration.md) and [EXP-005 plan](proposals/EXP-005-sivas-form.md).** A screen author declares each field once and supplies business behavior. The [integration checks](live-configurator-acceptance.md#application-integration) extend the [tested configurator](experiments/EXP-003-live-configurator.md). Keep JSON v1 and the existing [clean-record workflow](#personalization-mode).
 
 | ID | Agreed behavior |
 |---|---|
@@ -121,24 +121,36 @@ A screen author declares each field once. In personalization mode the user can p
 | WEB-053 | Layer 2 creates, maintains and disposes the personalization session and its resources for each screen. |
 | WEB-054 | Layer 2 coordinates entry, preview, layout Save, Cancel, Reset and deferred layout updates. It resumes editing only when the accepted layout is ready. |
 | WEB-055 | Layer 2 detects pending browser input, locks and unlocks business interaction, manages focus and waits for rendering. |
-| WEB-056 | The application reports dirty state and validation and supplies business Save and Discard through a common Blazor contract. It owns the record, authorization and business rules. |
-| WEB-057 | Layer 2 coordinates pending requests with business operations. Respect Save, Discard and Keep editing, handle pending or failed saves and prevent stale work from affecting a replacement record. |
+| WEB-056 | The application owns the record, validation, authorization and business operations. It reports dirty and saving state and selects how to resolve pending edits through [SivasForm](#sivasform-and-dirty-state). |
+| WEB-057 | Layer 2 coordinates the original request with the selected workflow. Prevent concurrent decisions and ignore stale actions, including late completions after cancellation, record replacement or disposal. |
 | WEB-058 | A screen requires no personalization-specific lifecycle overrides, manual refreshes, synchronization flags or direct session management. |
 | WEB-059 | Reusable component integrations handle vendor-specific input and event behavior. Native Blazor and Radzen editors use the same screen contract. |
 
-### Personalizer UI
+### SivasForm and dirty state
 
-**Packaging deferred.** Keep the existing configurator in the Blazor library for EXP-004. Separate presentation from workflow internally. The following delivery goal stays in the backlog.
+**FEAT-007 · Agreed for EXP-005 · [Acceptance checks](live-configurator-acceptance.md#sivasform-and-dirty-state).** A screen author supplies the record, edit context and field declarations once. `IsDirty` reports current business state. It never authorizes entry on its own.
 
 | ID | Agreed behavior |
 |---|---|
-| WEB-060 | Ship the default personalizer as a separate, optional Blazor component library. An application can include it once for a screen to obtain the toolbar, property panel, selection overlay and gestures. The engine can apply layouts without loading the personalizer. |
+| WEB-062 | [`SivasForm`](proposals/EXP-005-sivas-form.md#target-screen-api) is the single screen API for personalization and the built-in configurator. The same Blazor library supplies the controls, session, form protection and layout rendering. An ordinary form needs no separate owner, toolbar, panel, prompt, guard or session wiring. `Initial` supplies preferences and `OnLayoutChanged` reports each layout Save once to the application. |
+| WEB-063 | **Standard.** With `OnSave` and `OnDiscard`, the built-in prompt offers Save, Discard and Keep editing. Only the chosen business operation runs. The application validates, persists or restores the record and explicitly confirms success. Keep editing cancels the request and preserves input. |
+| WEB-064 | **Custom.** With `OnResolveDirty`, the application handles the decision and its business workflow. Invoke it once for a dirty entry request, without a second prompt or automatic Save or Discard. The application can confirm resolution or decline. A pending decision blocks entry. |
+| WEB-065 | **Block only.** With `IsDirty` and no resolution callbacks, explain a blocked entry and preserve editing. The framework starts no business operation and retains no entry request. After resolving edits independently, the user can request personalization again. |
+| WEB-066 | **Shared entry rule.** Clean entry skips resolution. After standard or custom resolution, recheck the current request, record, edit revision, business readiness, validation and browser input before preview. Resume the original request at most once. Returning from a callback, staging a batch or clearing a dirty flag alone cannot authorize entry. Cancellation, failure and stale results leave the layout unchanged. |
 
-See the [dependency boundary](scope-and-architecture.md#personalizer-ui) and [UI acceptance checks](live-configurator-acceptance.md#personalizer-ui).
+Apply the same rule to Personalize, Reset, presets and shortcuts that would start a preview. An incoming layout waits for a [safe point](#personalization-mode) without starting dirty resolution. Business Save and Discard remain separate from layout Save and Cancel.
+
+### Personalizer UI
+
+The [built-in configurator](scope-and-architecture.md#personalizer-ui) is part of WEB-062. Layer 2 keeps presentation separate from coordination internally. A custom business prompt uses WEB-064 and needs no replacement configurator.
+
+| ID | Deferred option |
+|---|---|
+| WEB-060 | Revisit separate packaging or running without the default configurator if a concrete application needs it. The earlier optional-library proposal is outside EXP-005. |
 
 ### Personalizer API backlog
 
-API design, delivery and the [replacement UI check](live-configurator-acceptance.md#personalizer-api-backlog) are deferred. The screen configuration API in WEB-052 remains in scope.
+API design, delivery and the [replacement UI check](live-configurator-acceptance.md#personalizer-api-backlog) are deferred. The screen API in WEB-052 and WEB-062 remains in scope.
 
 | ID | Deferred behavior |
 |---|---|

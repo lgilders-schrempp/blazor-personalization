@@ -4,7 +4,7 @@
 
 [EXP-003 closeout](docs/research/experiments/EXP-003-live-configurator.md#closeout) · [EXP-004 results and integration cost](docs/research/experiments/EXP-004-application-integration.md) · [Acceptance criteria](docs/research/live-configurator-acceptance.md) · [Configurator implementation plan](docs/research/live-configurator-plan.md)
 
-[Project state](docs/research/project-state.md) · [Open questions](docs/research/open-questions.md) · [Native SIVAS requirements](docs/reference/sivas-personalization-requirements.md)
+[Project state](docs/research/project-state.md) · [EXP-005 SivasForm plan](docs/research/proposals/EXP-005-sivas-form.md) · [Open questions](docs/research/open-questions.md) · [Native SIVAS requirements](docs/reference/sivas-personalization-requirements.md)
 
 ## Run EXP-004
 

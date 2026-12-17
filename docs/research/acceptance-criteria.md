@@ -28,7 +28,7 @@ The [live configurator acceptance criteria](live-configurator-acceptance.md) cov
 
 ## Personalization mode checks
 
-Use a known record and a nondefault starting layout. Track the active preferences, displayed layout, model, validation, business callbacks and submits separately from layout notifications. Exercise Save and Cancel first with no external updates. Then test the [provisional EXP-003 policy](open-questions.md#personalization-mode) by queuing two different datasets during preview. The latest one should take effect on exit.
+Use the standard Save and Discard workflow for the prompt checks below. See the [SivasForm checks](live-configurator-acceptance.md#sivasform-and-dirty-state) for the other workflows. Use a known record and a nondefault starting layout. Track the active preferences, displayed layout, model, validation, business callbacks and submits separately from layout notifications. Exercise Save and Cancel first with no external updates. Then test the [provisional EXP-003 policy](open-questions.md#personalization-mode) by queuing two different datasets during preview. The latest one should take effect on exit.
 
 | Exercise | Observable result |
 |---|---|
