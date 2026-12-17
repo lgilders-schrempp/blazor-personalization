@@ -75,3 +75,4 @@ These results cover the tested native controls and the composed Radzen Carrier. 
 The [audit checks](../../../checks/EXP-004/audit.cjs) exercise issues found after the original acceptance run.
 
 - **WEB-057 · Stale decisions.** Six cases failed before the fix and passed afterward. Layout and navigation buttons now belong to the prompt that rendered them. Late clicks after replacement, Keep editing or reopening the same request cannot save or discard the record.
+- **WEB-054 · Deferred layouts.** Two cases failed before the fix and passed afterward. The latest waiting layout applies once when the guard finishes starting or when the previous record finishes saving. Neither case requires an extra user action. A browser veto does not schedule another check on every render.

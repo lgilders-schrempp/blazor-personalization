@@ -41,9 +41,11 @@ public partial class SivasPersonalization : IAsyncDisposable
     private EditContext? _context;
     private long _generation, _revision, _sequence, _lease, _incomingRevision = -1;
     private bool _disposed, _acquiring, _working, _committed, _release, _releasing;
+    private bool _waitingForReadiness;
     private PreferencesDocument? _requested;
     private (long Revision, PreferencesDocument? Request)? _confirmed;
     internal long Generation => _generation;
+    private bool CanCheckRecord => Ready && !_working && !Pending && !NavigationPending && Clean;
     private bool Clean => !Busy && IsDirty?.Invoke() != true && !Form.IsModified() && !Form.GetValidationMessages().Any();
 
     protected override void OnInitialized() => Session = new(Initial ?? Defaults, TryLockCleanAsync);
@@ -77,7 +79,11 @@ public partial class SivasPersonalization : IAsyncDisposable
 
     private async Task<bool> TryLockCleanAsync()
     {
-        if (!Clean || _working || Pending || NavigationPending || !await AcquireAsync("clean"))
+        // A managed veto can end without a browser lease ever being acquired.
+        // A browser veto, in contrast, must not trigger another check on every render.
+        var ready = CanCheckRecord;
+        _waitingForReadiness = !ready && Deferred != null;
+        if (!ready || !await AcquireAsync("clean"))
             return false;
         _release = true;
         return Clean && !NavigationPending;
@@ -265,6 +271,17 @@ public partial class SivasPersonalization : IAsyncDisposable
             }
         }
 
+        // Startup and the completion of a previous record's save both reach this
+        // point without an unlock. Consume the retry before awaiting browser interop.
+        if (!_release && _waitingForReadiness && !IsBusy && !IsPreviewing && CanCheckRecord)
+        {
+            _waitingForReadiness = false;
+            await Session.RetryDeferredAsync();
+            if (!_disposed && _release)
+                StateHasChanged();
+            return;
+        }
+
         if (!_release || _releasing || _working || IsPreviewing || Session.IsChecking || Screen is not { } screen)
             return;
         var lease = _lease;
@@ -293,7 +310,7 @@ public partial class SivasPersonalization : IAsyncDisposable
         }
         if (!_disposed)
         {
-            if (Deferred != null && Clean && Ready)
+            if (Deferred != null)
                 await Session.RetryDeferredAsync();
             StateHasChanged();
         }

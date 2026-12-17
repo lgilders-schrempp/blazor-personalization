@@ -55,4 +55,77 @@ const promptCases = [
     ctx => staleDecision(ctx, trigger, invalidate, action)
 ]);
 
-run(promptCases);
+async function appliedOnce(page, scope) {
+    await page.waitForFunction(scope => {
+        const root = document.querySelector(scope);
+        const region = root.querySelector('fieldset.business');
+        return root.querySelector('#active')?.innerText === 'Relocated' &&
+            root.querySelector('#resolutions')?.innerText === '2' && !region.inert && !region.disabled;
+    }, scope);
+    const order = page.locator(scope);
+    assert.equal(await order.locator('#accepted').innerText(), 'Relocated');
+    assert.equal(await order.locator('#deferred').count(), 0);
+    assert.equal(await order.locator('#mode').innerText(), 'Editing');
+    assert.equal(await order.locator('#submits').innerText(), '0 / 0');
+    assert.equal(await order.locator('#notifications').innerText(), '2 / 2');
+    assert.equal(await order.locator('[data-group="shipping"] #quantity').count(), 1);
+}
+
+async function duringStartup({ page, click, field, wait }) {
+    await field('personalize').waitFor();
+    const guard = url => url.pathname.endsWith('/SivasPersonalization.razor.js');
+    let resume;
+    const held = new Promise(resolve => { resume = resolve; });
+    await page.route(guard, async route => {
+        await held;
+        await route.continue();
+    });
+    try {
+        const requested = page.waitForRequest(req => guard(new URL(req.url())));
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        await requested;
+        await wait('resolutions', '1');
+        await page.getByText('Experiment controls', { exact: true }).click();
+        await click('external-resize');
+        await click('external');
+        await wait('external-deliveries', '2');
+        assert.equal(await field('personalize').isDisabled(), true);
+        assert.equal(await field('active').innerText(), 'Default');
+        assert.match(await field('deferred').innerText(), /Relocated/);
+    } finally {
+        resume();
+    }
+    await appliedOnce(page, 'main');
+}
+
+async function afterReplacement({ page, click }) {
+    const order = page.locator(first);
+    const field = id => order.locator('#' + id);
+    await order.getByText('Experiment controls', { exact: true }).click();
+    await field('pause-save').click();
+    await field('quantity').fill('26');
+    await field('personalize').click();
+    await field('save-order').click();
+    await field('complete-save').waitFor();
+    await click('replace-first');
+    await order.locator('.inspector[data-record="2"][data-ready="1"]').waitFor();
+    await page.waitForFunction(scope => !document.querySelector(scope + ' fieldset.business').inert, first);
+    await field('external').click();
+    await field('deferred').waitFor();
+    assert.equal(await field('mode').innerText(), 'Saving');
+    assert.equal(await field('active').innerText(), 'Default');
+    await field('complete-save').click();
+    await appliedOnce(page, first);
+    assert.equal(await field('quantity').inputValue(), '7');
+    assert.equal(await order.locator('.inspector').getAttribute('data-record'), '2');
+}
+
+const suites = {
+    prompts: promptCases,
+    delivery: [
+        ['Apply the latest startup layout when the guard becomes ready', '/', duringStartup],
+        ['Apply a waiting layout when the previous record finishes saving', '/isolation', afterReplacement]
+    ]
+};
+
+run(process.argv[2] ? suites[process.argv[2]] : Object.values(suites).flat());
