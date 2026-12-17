@@ -40,6 +40,7 @@ function syncRecord(root, region) {
     if (region.generation === root.dataset.sivasRecord) return;
     region.generation = root.dataset.sivasRecord;
     region.edited = false;
+    region.actionRevision = null;
     region.pending.clear();
     region.rejected.clear();
     region.composing.clear();
@@ -66,7 +67,12 @@ function onEvent(event) {
     }
 
     const target = event.target;
-    if (!owner || !target.matches?.('input, textarea, select')) return;
+    if (!owner) return;
+    // The server can receive a Restore click after the user has resumed typing.
+    // Remember the revision at activation, including keyboard-activated buttons.
+    if (event.type === 'click' && target.closest?.('button[type=button], input[type=button]'))
+        owner.actionRevision = owner.revision;
+    if (!target.matches?.('input, textarea, select')) return;
 
     switch (event.type) {
         case 'input':
@@ -111,11 +117,13 @@ function onEvent(event) {
 }
 
 // Capture edits that have not reached the EditContext, without reading values.
-export function editStamp(root) {
+export function editStamp(root, ordinaryDiscard = false) {
     const region = regions.get(root);
     if (!region || !root.isConnected) return null;
     syncRecord(root, region);
-    return { revision: region.revision, buffered: region.pending.size > 0 };
+    const revision = ordinaryDiscard ? region.actionRevision ?? region.revision : region.revision;
+    region.actionRevision = null;
+    return { revision, buffered: region.pending.size > 0 };
 }
 
 function settled(root, region) {

@@ -116,6 +116,15 @@ public partial class SivasPersonalization : IAsyncDisposable
         _acquiring = true;
         try
         {
+            // An independent restore has no prompt stamp. Protect the interval
+            // from activation through lock acquisition, including programmatic calls.
+            if (mode == "discard" && browserRevision == null)
+            {
+                var stamp = await _guard!.InvokeAsync<EditStamp?>("editStamp", Fields, true);
+                if (stamp == null || _disposed || generation != _generation || revision != _revision || context != Form)
+                    return false;
+                browserRevision = stamp.Revision;
+            }
             if (!await _guard!.InvokeAsync<bool>("tryLock", Fields, lease, mode, browserRevision))
                 return false;
             if (_disposed)
