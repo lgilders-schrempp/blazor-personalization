@@ -2,8 +2,8 @@
 @inherits SivasEditor
 
 <SivasLayoutItem Reservation="Reservation">
-    <label for="@Id">@Label</label>
-    <RadzenTextBox id="@Id" Name="@Id" Value="@Value" ValueChanged="ValueChanged" Change="Change"
+    <label for="@InputId">@Label</label>
+    <RadzenTextBox id="@InputId" Name="@Id" Value="@Value" ValueChanged="ValueChanged" Change="Change"
                    ValueExpression="ValueExpression" ReadOnly="ReadOnly" Disabled="Disabled"
                    MaxLength="MaxLength" Placeholder="@Placeholder" />
     <ValidationMessage For="ValueExpression" />

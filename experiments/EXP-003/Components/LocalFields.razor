@@ -1,14 +1,15 @@
 @* Local updates deliberately do not rerender the surrounding page. *@
 <SivasLayoutItem>
-    <button id="local-toggle" type="button" class="secondary" @onclick="() => _allowed = !_allowed">
+    <button id="@(Owner?.IdPrefix)local-toggle" type="button" class="secondary" @onclick="() => _allowed = !_allowed">
         @(_allowed ? "Revoke local field" : "Restore local field")
     </button>
 </SivasLayoutItem>
 <SivasLayoutItem Id="local-note" IsAuthorized="_allowed">
-    <label for="local-note">Local note</label>
-    <input id="local-note" readonly value="Registration example" />
+    <label for="@(Owner?.IdPrefix)local-note">Local note</label>
+    <input id="@(Owner?.IdPrefix)local-note" readonly value="Registration example" />
 </SivasLayoutItem>
 
 @code {
+    [CascadingParameter] private SivasPersonalization? Owner { get; set; }
     private bool _allowed = true;
 }

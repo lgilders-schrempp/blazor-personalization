@@ -6,13 +6,14 @@ const orderFields = 'fieldset[aria-label="Order fields"]';
 function screen(page, owner) {
     const selector = '[data-owner="' + owner + '"]';
     const root = page.locator(selector);
-    const field = id => root.locator('#' + id);
+    const prefix = owner === 'second' ? 'second-' : '';
+    const field = id => root.locator('#' + prefix + id);
     return {
         root,
         field,
         click: id => field(id).click(),
         wait: (id, value) => page.waitForFunction(([selector, id, value]) =>
-            document.querySelector(selector + ' #' + id)?.innerText === value, [selector, id, value]),
+            document.querySelector(selector + ' #' + id)?.innerText === value, [selector, prefix + id, value]),
         waitEditable: () => page.waitForFunction(([selector, orderFields]) => {
             const region = document.querySelector(selector + ' ' + orderFields);
             return region && !region.disabled && !region.inert;

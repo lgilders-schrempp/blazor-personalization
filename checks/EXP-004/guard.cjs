@@ -169,7 +169,7 @@ async function orderScreenIsolation({ page, click }) {
     const second = page.locator('[data-owner="second"]');
     const waitForText = (owner, id, expected) => page.waitForFunction(([owner, id, expected]) =>
         document.querySelector('[data-owner="' + owner + '"] #' + id)?.innerText === expected,
-        [owner, id, expected]);
+        [owner, owner === 'second' ? 'second-' + id : id, expected]);
     const waitForMode = (owner, mode) => waitForText(owner, 'mode', mode);
     const waitUntilEditable = owner => page.waitForFunction(owner => {
         const region = document.querySelector('[data-owner="' + owner + '"] .business');
@@ -183,14 +183,14 @@ async function orderScreenIsolation({ page, click }) {
     await waitForMode('first', 'Unsaved changes');
     assert.equal(await first.locator('#model-carrier').innerText(), 'Nord Cargo');
     assert.equal(await first.locator('#carrier').inputValue(), 'Uncommitted first carrier');
-    assert.equal(await second.locator('#mode').innerText(), 'Editing');
+    assert.equal(await second.locator('#second-mode').innerText(), 'Editing');
 
-    await second.locator('#personalize').click();
+    await second.locator('#second-personalize').click();
     await waitForMode('second', 'Preview');
     await click('toggle-first');
     await first.locator('fieldset[aria-label="Order fields"]').waitFor({ state: 'detached' });
-    assert.equal(await second.locator('#mode').innerText(), 'Preview');
-    await second.locator('#cancel-layout').click();
+    assert.equal(await second.locator('#second-mode').innerText(), 'Preview');
+    await second.locator('#second-cancel-layout').click();
     await waitForMode('second', 'Editing');
     await waitUntilEditable('second');
 
@@ -201,9 +201,9 @@ async function orderScreenIsolation({ page, click }) {
     await first.locator('#personalize').click();
     await waitForMode('first', 'Preview');
     await waitUntilEditable('second');
-    assert.equal(await second.locator('#mode').innerText(), 'Editing');
-    await second.locator('#carrier').fill('Second order still editable');
-    await second.locator('#carrier').press('Tab');
+    assert.equal(await second.locator('#second-mode').innerText(), 'Editing');
+    await second.locator('#second-carrier').fill('Second order still editable');
+    await second.locator('#second-carrier').press('Tab');
     await waitForText('second', 'model-carrier', 'Second order still editable');
     assert.equal(await first.locator('#mode').innerText(), 'Preview');
 }

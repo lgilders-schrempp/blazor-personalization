@@ -10,6 +10,8 @@ namespace Sivas.Personalization.Blazor;
 public partial class SivasPersonalization : IAsyncDisposable
 {
     [Inject] private IJSRuntime JS { get; set; } = default!;
+    // Scope browser IDs to this mounted instance without changing saved layout keys.
+    [Parameter] public string IdPrefix { get; set; } = "";
     [Parameter] public PreferencesDocument? Initial { get; set; }
     [Parameter] public PreferencesDocument Defaults { get; set; } = PreferencesDocument.Empty;
     [Parameter, EditorRequired] public object RecordKey { get; set; } = default!;
@@ -21,6 +23,8 @@ public partial class SivasPersonalization : IAsyncDisposable
     [Parameter] public EventCallback<RecordOperation> Discard { get; set; }
     [Parameter] public EventCallback<PreferencesDocument> LayoutAccepted { get; set; }
     [Parameter, EditorRequired] public RenderFragment ChildContent { get; set; } = default!;
+
+    public string DomId(string id) => IdPrefix + id;
 
     private bool Busy => IsSaving?.Invoke() == true;
     internal bool InputBlocked { get; private set; }

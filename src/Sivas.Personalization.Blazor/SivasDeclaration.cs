@@ -49,6 +49,9 @@ public abstract class SivasEditor : SivasDeclaration
 {
     [CascadingParameter] internal SivasGroup? Group { get; set; }
 
+    [CascadingParameter] private SivasPersonalization? Owner { get; set; }
+
+    protected string? InputId => Id == null ? null : Owner?.DomId(Id) ?? Id;
     protected ItemReservation Reservation { get; private set; } = default!;
 
     protected override void OnParametersSet()

@@ -18,6 +18,8 @@ dotnet run --project experiments/EXP-004 -c Release --no-build -- --environment 
 
 Open [the order form](http://127.0.0.1:5188/) or [the receiving checklist](http://127.0.0.1:5188/checklist). The [paired screens](http://127.0.0.1:5188/paired) and [two-order fixture](http://127.0.0.1:5188/isolation) exercise separate sessions. In the checklist, change a note, pause the business save in Experiment controls, then request Personalize and Save checklist. Preview must wait for Complete save.
 
+When embedding multiple screens, give each additional instance a unique `IdPrefix`, as in `<Home IdPrefix="second-" />`. Use the owner's `DomId` for custom HTML IDs and their label or ARIA references. Keep layout keys unchanged so the same JSON works on every instance.
+
 Run these in a second terminal with the existing Chrome and Playwright setup described under [EXP-003](#run-exp-003). The last command deliberately runs the unmodified EXP-003 scenarios against EXP-004.
 
 ```powershell

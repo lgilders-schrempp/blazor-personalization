@@ -120,7 +120,104 @@ async function afterReplacement({ page, click }) {
     assert.equal(await order.locator('.inspector').getAttribute('data-record'), '2');
 }
 
+// Exercise the browser's real association rules. Scoped input locators alone
+// cannot detect a label or ARIA reference that resolves to the other screen.
+async function assertAssociations(page) {
+    const issues = await page.evaluate(() => {
+        const ids = new Set();
+        const problems = [];
+        for (const element of document.querySelectorAll('[id]')) {
+            if (ids.has(element.id)) problems.push('Duplicate ' + element.id);
+            ids.add(element.id);
+        }
+        for (const scope of document.querySelectorAll('[data-owner]')) {
+            for (const label of scope.querySelectorAll('label[for]')) {
+                if (!label.control || !scope.contains(label.control))
+                    problems.push('Misplaced label ' + label.htmlFor);
+            }
+            for (const element of scope.querySelectorAll('[aria-describedby], [aria-labelledby]')) {
+                for (const attribute of ['aria-describedby', 'aria-labelledby']) {
+                    for (const id of (element.getAttribute(attribute) || '').split(/\s+/).filter(Boolean)) {
+                        if (!scope.contains(document.getElementById(id))) problems.push('Misplaced reference ' + id);
+                    }
+                }
+            }
+        }
+        return problems;
+    });
+    assert.deepEqual(issues, []);
+}
+
+async function labelActivation({ page, click }) {
+    const a = page.locator(first);
+    const b = page.locator('[data-owner="second"]');
+    const quantity = '[data-item="quantity"] input';
+    const label = '[data-item="quantity"] label';
+    await a.locator(quantity + ':enabled').waitFor();
+    await b.locator(quantity + ':enabled').waitFor();
+    for (const order of [a, b]) {
+        await order.locator(label).click();
+        assert.equal(await order.locator(quantity).evaluate(editor => editor === document.activeElement), true);
+    }
+    await page.keyboard.press('Control+a');
+    await page.keyboard.type('31');
+    await page.keyboard.press('Tab');
+    await page.waitForFunction(() => document.querySelector('[data-owner="second"] [id$="model-quantity"]').innerText === '31');
+    assert.equal(await a.locator(quantity).inputValue(), '7');
+    assert.equal(await a.locator('[id$="model-quantity"]').innerText(), '7');
+    assert.equal(await b.locator(quantity).inputValue(), '31');
+    await click('toggle-first');
+    await a.locator(quantity).waitFor({ state: 'detached' });
+    await click('toggle-first');
+    await a.locator(quantity + ':enabled').waitFor();
+    await b.locator(label).click();
+    assert.equal(await b.locator(quantity).evaluate(editor => editor === document.activeElement), true);
+    await assertAssociations(page);
+}
+
+async function composedAssociations({ page }) {
+    const a = page.locator(first);
+    const b = page.locator('[data-owner="second"]');
+    await a.locator('[data-item="carrier"] input:enabled').waitFor();
+    await b.getByText('Use Radzen for carrier', { exact: true }).click();
+    const carrier = b.locator('[data-item="carrier"]');
+    await carrier.locator('input.rz-textbox:enabled').waitFor();
+    await carrier.locator('label').click();
+    assert.equal(await carrier.locator('input').evaluate(editor => editor === document.activeElement), true);
+    await assertAssociations(page);
+    for (const order of [a, b]) {
+        await order.locator('[data-item="quantity"] input').fill('14');
+        await order.getByRole('button', { name: 'Personalize', exact: true }).click();
+        await order.getByRole('button', { name: 'Keep editing' }).waitFor();
+    }
+    await assertAssociations(page);
+    for (const order of [a, b]) {
+        await order.getByRole('button', { name: 'Discard changes', exact: true }).click();
+        await order.getByRole('button', { name: 'Save layout', exact: true }).waitFor();
+    }
+    await assertAssociations(page);
+    const json = await b.locator('textarea[readonly]').inputValue();
+    assert.equal(JSON.parse(json).components.quantity.widthPercent, 100);
+    assert.equal(await b.locator('[data-item="quantity"]').getAttribute('data-width'), '100');
+    assert.equal(await a.locator('[data-item="quantity"]').getAttribute('data-width'), '75');
+}
+
+async function pairedAssociations({ page }) {
+    for (const owner of ['order', 'checklist']) {
+        const scope = page.locator('[data-owner="' + owner + '"]');
+        await scope.locator('form input:enabled:visible').first().waitFor();
+        await scope.getByRole('button', { name: 'Personalize', exact: true }).click();
+        await scope.getByRole('button', { name: 'Save layout', exact: true }).waitFor();
+    }
+    await assertAssociations(page);
+}
+
 const suites = {
+    identity: [
+        ['Labels follow the intended order before and after remount', '/isolation', labelActivation],
+        ['Native and Radzen label targets remain local with two previews', '/isolation', composedAssociations],
+        ['Order and checklist controls have distinct IDs', '/paired', pairedAssociations]
+    ],
     prompts: promptCases,
     delivery: [
         ['Apply the latest startup layout when the guard becomes ready', '/', duringStartup],

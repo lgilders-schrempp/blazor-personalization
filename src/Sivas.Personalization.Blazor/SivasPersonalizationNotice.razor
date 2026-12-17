@@ -11,19 +11,19 @@
 @if (Owner.Pending)
 {
     var requestId = Owner.RequestId;
-    <div class="notice pending" role="alert" id="entry-prompt">
+    <div class="notice pending" role="alert" id="@Owner.DomId("entry-prompt")">
         <div><strong>Finish editing @RecordLabel</strong>
             <p>Finish your changes before changing the layout.</p>
         </div>
         <div class="actions">
-            <button type="button" id="stay" disabled="@Owner.IsBusy" @onmousedown:preventDefault @onclick="() => Owner.Stay(requestId)">Keep editing</button>
+            <button type="button" id="@Owner.DomId("stay")" disabled="@Owner.IsBusy" @onmousedown:preventDefault @onclick="() => Owner.Stay(requestId)">Keep editing</button>
             @if (Owner.Discard.HasDelegate)
             {
-                <button type="button" id="discard" disabled="@Owner.IsBusy" @onclick="() => Owner.DecidePromptAsync(requestId, saving: false)">Discard changes</button>
+                <button type="button" id="@Owner.DomId("discard")" disabled="@Owner.IsBusy" @onclick="() => Owner.DecidePromptAsync(requestId, saving: false)">Discard changes</button>
             }
             @if (Owner.Save.HasDelegate)
             {
-                <button type="button" id="@SaveButtonId" class="primary" disabled="@Owner.IsBusy" @onclick="() => Owner.DecidePromptAsync(requestId, saving: true)">@SaveLabel</button>
+                <button type="button" id="@Owner.DomId(SaveButtonId)" class="primary" disabled="@Owner.IsBusy" @onclick="() => Owner.DecidePromptAsync(requestId, saving: true)">@SaveLabel</button>
             }
         </div>
     </div>
@@ -40,7 +40,7 @@ else if (_renderedPreview)
 }
 @if (Owner.Deferred is { } waiting)
 {
-    <p id="deferred" role="status">The latest external layout @(LayoutName == null ? "" : $"({LayoutName(waiting)})") will take effect when editing and preview finish.</p>
+    <p id="@Owner.DomId("deferred")" role="status">The latest external layout @(LayoutName == null ? "" : $"({LayoutName(waiting)})") will take effect when editing and preview finish.</p>
 }
 
 @code {

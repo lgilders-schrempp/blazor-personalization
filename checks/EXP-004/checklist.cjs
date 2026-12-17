@@ -223,7 +223,7 @@ async function widthAndOrdinaryBatch({ page, field, click, wait }) {
 async function twoBusinessScreensAreIndependent({ page }) {
     const orderScope = '[data-owner="order"]';
     const checklistScope = '[data-owner="checklist"]';
-    const order = id => page.locator(orderScope + ' #' + id);
+    const order = id => page.locator(orderScope + ' #order-' + id);
     const checklist = id => page.locator(checklistScope + ' #' + id);
     const wait = (scope, id, text) => page.waitForFunction(([scope, id, text]) =>
         document.querySelector(scope + ' #' + id)?.innerText === text, [scope, id, text]);
@@ -260,7 +260,7 @@ async function twoBusinessScreensAreIndependent({ page }) {
     await waitEditable(page, orderScope);
     await order('carrier').fill('Order saved during checklist preview');
     await order('submit').click();
-    await wait(orderScope, 'submits', '1 / 0');
+    await wait(orderScope, 'order-submits', '1 / 0');
     assert.equal(await checklist('cancel-layout').isVisible(), true);
     assert.equal(await checklist('checklist-save').isDisabled(), true);
     assert.equal(await checklist('checklist-attempts').innerText(), '1');
