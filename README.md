@@ -26,6 +26,7 @@ node checks/EXP-004/business.cjs
 node checks/EXP-004/guard.cjs
 node checks/EXP-004/workflow.cjs
 node checks/EXP-004/checklist.cjs
+node checks/EXP-004/audit.cjs
 node checks/EXP-003/browser.cjs
 ```
 

@@ -26,6 +26,7 @@ public partial class SivasPersonalization : IAsyncDisposable
     internal bool InputBlocked { get; private set; }
     public bool IsPreviewing => Session.IsPreviewing;
     public bool Pending => _requested != null;
+    internal long RequestId { get; private set; }
     public bool IsBusy => !Ready || Busy || _working || _acquiring || Session.IsChecking || _releasing || (_lease != 0 && !IsPreviewing);
     public bool Locked => IsPreviewing || _working || Busy;
     public PreferencesDocument Current => Session.Current;
@@ -122,18 +123,25 @@ public partial class SivasPersonalization : IAsyncDisposable
         InputBlocked = false;
         var generation = _generation;
         if (!await Session.TryPreviewAsync(layout) && !_disposed && generation == _generation)
+        {
+            // A new prompt can target the same record and the same preferences.
+            // Late clicks must still belong to the exact request that rendered them.
+            RequestId++;
             _requested = layout;
+        }
         if (!_disposed)
             StateHasChanged();
     }
 
-    internal void Stay()
+    internal Task DecidePromptAsync(long requestId, bool saving) =>
+        Pending && RequestId == requestId ? DecideAsync(saving) : Task.CompletedTask;
+
+    internal void Stay(long requestId)
     {
-        if (!IsBusy)
-        {
-            _requested = null;
-            InputBlocked = false;
-        }
+        if (IsBusy || !Pending || RequestId != requestId || _disposed)
+            return;
+        _requested = null;
+        InputBlocked = false;
         StateHasChanged();
     }
 

@@ -17,7 +17,7 @@
     </div>
 </header>
 <SivasPersonalization @ref="_owner" Defaults="Library[DefaultName]" Initial="Library[Preset]" RecordKey="_record" Form="_context" IsDirty="() => _order != _saved"
-                      IsSaving="() => _saving" NavigationPending="_nextRecord" Save="SaveAsync" Discard="Discard">
+                      IsSaving="() => _saving" NavigationPending="NavigationPending" Save="SaveAsync" Discard="Discard">
 <main class="shell" @onkeydown="Shortcut">
     <div class="intro">
         <div>
@@ -40,16 +40,19 @@
                     @onclick="() => Select(name)">@name <kbd>@(++index)</kbd></button>
         }
     </SivasPersonalizationNotice>
-    @if (_nextRecord)
+    @if (_navigation is { } navigation)
     {
         <div class="notice pending" role="alert" id="entry-prompt">
             <div><strong>Finish editing @RecordName</strong>
                 <p>Save or discard your order changes before opening a new record.</p>
             </div>
             <div class="actions">
-                <button id="stay" disabled="@Busy" @onmousedown:preventDefault @onclick="() => _nextRecord = false">Keep editing</button>
-                <button id="discard" disabled="@Busy" @onclick="_owner.DiscardAsync">Discard changes</button>
-                <button id="save-order" class="primary" disabled="@Busy" @onclick="_owner.SaveAsync">Save order</button>
+                <button id="stay" disabled="@Busy" @onmousedown:preventDefault
+                        @onclick="() => { if (_navigation == navigation && !Busy) _navigation = null; }">Keep editing</button>
+                <button id="discard" disabled="@Busy"
+                        @onclick="() => _navigation == navigation ? _owner.DiscardAsync() : Task.CompletedTask">Discard changes</button>
+                <button id="save-order" class="primary" disabled="@Busy"
+                        @onclick="() => _navigation == navigation ? _owner.SaveAsync() : Task.CompletedTask">Save order</button>
             </div>
         </div>
     }

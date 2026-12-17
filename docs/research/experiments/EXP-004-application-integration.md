@@ -28,7 +28,7 @@ The [checklist checks](../../../checks/EXP-004/checklist.cjs) exposed a nullable
 
 ## Integration cost
 
-Compare the four page files against the plain commit with `git diff -w 995e4b1 -- experiments/EXP-004/Components/Pages/Home.razor* experiments/EXP-004/Components/Pages/Checklist.razor*`. The [measurement rule](../verification-plan.md#implementation-overhead) counts additional nonblank wiring lines without subtracting removals. Each cell shows additions / removals. Classification is a manual estimate.
+Compare the four page files against the plain commit with `git diff -w 995e4b1 ea4fd1d -- experiments/EXP-004/Components/Pages/Home.razor* experiments/EXP-004/Components/Pages/Checklist.razor*`. The [measurement rule](../verification-plan.md#implementation-overhead) counts additional nonblank wiring lines without subtracting removals. Each cell shows additions / removals. Classification is a manual estimate.
 
 | Category | Order | Checklist |
 |---|---:|---:|
@@ -41,7 +41,7 @@ Compare the four page files against the plain commit with `git diff -w 995e4b1 -
 
 Both forms exceeded the provisional target of **fewer than 20 additions**. The order form has a separate navigation prompt and a record switch with its own stale-result check. The checklist has two successful Save paths and a separate Discard action. Both wire the owner, business region, actions, notice and submit handler. Review these repeated declarations and acknowledgements first. Keep the decision to replace an order or accept a batch in application code. The earlier EXP-003 estimate of 69 net lines included declarations and used a different plain baseline.
 
-The following ranges identify which changes counted as recurring wiring.
+The following ranges identify recurring wiring in the pre-audit implementation at `ea4fd1d`.
 
 | File | Added line ranges | Removed ranges in `995e4b1` |
 |---|---|---|
@@ -53,6 +53,8 @@ The following ranges identify which changes counted as recurring wiring.
 The shared Blazor changes added 619 lines and removed 8, including 185 lines for the guard. The project, imports, program and app shell added 14 setup lines, including linked fixtures. Shared host CSS changed by +16/−3. Core and the existing Radzen wrapper were unchanged. There are zero page scripts and no application interop, session construction, presentation waits or personalization lifecycle overrides. The order page’s explicit refreshes instrument editor mounts and the forced replacement fixture.
 
 ## Verification and limits
+
+The following totals describe the implementation at `ea4fd1d`. See [audit regressions](#audit-regressions) for subsequent checks.
 
 Use the [run instructions](../../../README.md#run-exp-004). The Release solution build completed with zero warnings and errors. The Core console runner reported `Passed: 63, Failed: 0, Skipped: 0`. On Chrome 158 and Interactive Server the browser checks passed as follows.
 
@@ -67,3 +69,9 @@ Use the [run instructions](../../../README.md#run-exp-004). The Release solution
 For the Core run, the commands were `dotnet build checks/Sivas.Personalization.Core.Checks -c Release --no-restore --tl:off -v:q` and `dotnet run --project checks/Sivas.Personalization.Core.Checks -c Release --no-build`. The original EXP-003 host also passed six compatibility runs of `GuardedEntry`, `PreviewBarrier` and `MixedSession` with its explicit session and the updated shared library. These six runs are separate from the EXP-004 counts.
 
 These results cover the tested native controls and the composed Radzen Carrier. The checklist note buffers text until change. It does not simulate a vendor popup rendered outside the form. Out-of-region editors, arbitrary programmatic changes, disconnect recovery, physical touch, durable persistence and performance remain unverified. A change of user or preference scope requires a fresh keyed owner. The [personalizer packaging and replacement API](../sivas-web-requirements.md#personalizer-ui) remain deferred.
+
+## Audit regressions
+
+The [audit checks](../../../checks/EXP-004/audit.cjs) exercise issues found after the original acceptance run.
+
+- **WEB-057 · Stale decisions.** Six cases failed before the fix and passed afterward. Layout and navigation buttons now belong to the prompt that rendered them. Late clicks after replacement, Keep editing or reopening the same request cannot save or discard the record.

@@ -20,14 +20,17 @@ public partial class Home : IDisposable
     // Importing the same bytes must not relabel an accepted preset or retain old uploads.
     private readonly ConditionalWeakTable<Personalization, string> _names = new();
     private Order _saved = new();
-    private bool _saving, _failSave, _pauseSave, _nextRecord, _disposed;
+    private bool _saving, _failSave, _pauseSave, _disposed;
+    // Each navigation prompt owns its decisions, even when the record is unchanged.
+    private object? _navigation;
+    private bool NavigationPending => _navigation != null;
     private TaskCompletionSource? _pendingSave;
     private string? _generated;
     private string _import = "";
     private string _status = "Ready to edit";
     private bool Busy => _owner.IsBusy;
     private string Mode => _saving ? "Saving" : _owner.IsPreviewing ? "Preview" :
-        _owner.Pending || _nextRecord ? "Unsaved changes" : "Editing";
+        _owner.Pending || NavigationPending ? "Unsaved changes" : "Editing";
     private string Name(Personalization layout) =>
         _names.TryGetValue(layout, out var name) ? name : "Custom";
     private IReadOnlyList<LayoutDiagnostic> _issues = [];
@@ -112,9 +115,9 @@ public partial class Home : IDisposable
     private async Task NextRecord()
     {
         var original = _context;
-        if (!_owner.Locked && !Busy && !_owner.Pending && !_nextRecord &&
+        if (!_owner.Locked && !Busy && !_owner.Pending && !NavigationPending &&
             !await _owner.TryChangeAsync(LoadNextRecord) && original == _context)
-            _nextRecord = true;
+            _navigation = new object();
     }
 
     private async Task ChangeFixtureAsync(Action change)
@@ -126,7 +129,7 @@ public partial class Home : IDisposable
     // Exercise record replacement outside the normal navigation workflow.
     public void ReplaceForCheck()
     {
-        _nextRecord = false;
+        _navigation = null;
         _record = _record == 1 ? 2 : 1;
         _saved = new Order();
         RestartEditing();
@@ -151,14 +154,14 @@ public partial class Home : IDisposable
 
     private void Discard(RecordOperation operation)
     {
-        if (_nextRecord)
+        if (NavigationPending)
             LoadNextRecord();
         else
         {
             RestartEditing();
             _status = "Changes discarded";
         }
-        _nextRecord = false;
+        _navigation = null;
         operation.Accept();
     }
 
@@ -169,7 +172,7 @@ public partial class Home : IDisposable
         {
             _blocked++;
             _status = "Correct the highlighted fields";
-            _nextRecord = false;
+            _navigation = null;
             return;
         }
         var context = _context;
@@ -187,16 +190,16 @@ public partial class Home : IDisposable
         if (_failSave || candidate != _order || context.GetValidationMessages().Any())
         {
             _status = "Save failed. Your changes are still here.";
-            _nextRecord = false;
+            _navigation = null;
             return;
         }
         _saved = candidate;
         _context.MarkAsUnmodified();
         _submitted++;
         _status = $"Submitted {RecordName} · {_order.Quantity} units · {_order.Carrier}";
-        if (_nextRecord)
+        if (NavigationPending)
             LoadNextRecord();
-        _nextRecord = false;
+        _navigation = null;
         operation.Accept();
     }
 

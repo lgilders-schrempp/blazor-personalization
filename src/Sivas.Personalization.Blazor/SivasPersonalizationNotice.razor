@@ -10,19 +10,20 @@
 }
 @if (Owner.Pending)
 {
+    var requestId = Owner.RequestId;
     <div class="notice pending" role="alert" id="entry-prompt">
         <div><strong>Finish editing @RecordLabel</strong>
             <p>Finish your changes before changing the layout.</p>
         </div>
         <div class="actions">
-            <button type="button" id="stay" disabled="@Owner.IsBusy" @onmousedown:preventDefault @onclick="Owner.Stay">Keep editing</button>
+            <button type="button" id="stay" disabled="@Owner.IsBusy" @onmousedown:preventDefault @onclick="() => Owner.Stay(requestId)">Keep editing</button>
             @if (Owner.Discard.HasDelegate)
             {
-                <button type="button" id="discard" disabled="@Owner.IsBusy" @onclick="Owner.DiscardAsync">Discard changes</button>
+                <button type="button" id="discard" disabled="@Owner.IsBusy" @onclick="() => Owner.DecidePromptAsync(requestId, saving: false)">Discard changes</button>
             }
             @if (Owner.Save.HasDelegate)
             {
-                <button type="button" id="@SaveButtonId" class="primary" disabled="@Owner.IsBusy" @onclick="Owner.SaveAsync">@SaveLabel</button>
+                <button type="button" id="@SaveButtonId" class="primary" disabled="@Owner.IsBusy" @onclick="() => Owner.DecidePromptAsync(requestId, saving: true)">@SaveLabel</button>
             }
         </div>
     </div>
