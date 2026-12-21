@@ -1,0 +1,37 @@
+@page "/"
+@page "/{Mode}"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+
+<header class="masthead">
+    <strong>EXP-012 · Business operations</strong>
+    <nav>
+        <a href="/">A · Replace</a>
+        <a href="/refuse">B · Refuse</a>
+        <a href="/protect">C · Protect</a>
+        <a href="/lazy">On demand</a>
+        <a href="/pair">Two forms</a>
+    </nav>
+</header>
+<main class="shell">
+    @if (_show)
+    {
+        <BusinessForm @key="Strategy" Prefix="first-" Policy="Strategy" Lazy="@(Mode == "lazy")" />
+    }
+    @if (Mode == "pair")
+    {
+        <BusinessForm Prefix="second-" Policy="PopupPolicy.Protect" />
+    }
+    <button class="secondary" data-mount @onclick="() => _show = !_show">@(_show ? "Remove first form" : "Restore first form")</button>
+</main>
+
+@code {
+    [Parameter] public string? Mode { get; set; }
+    private bool _show = true;
+
+    private PopupPolicy Strategy => Mode switch
+    {
+        "refuse" => PopupPolicy.Refuse,
+        "protect" or "lazy" or "pair" => PopupPolicy.Protect,
+        _ => PopupPolicy.Replace
+    };
+}

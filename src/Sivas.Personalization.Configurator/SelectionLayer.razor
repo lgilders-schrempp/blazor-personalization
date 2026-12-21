@@ -1,0 +1,148 @@
+@using Microsoft.JSInterop
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+@if (_failed)
+{
+    <div role="alert" data-selection-unavailable>
+        Layout controls are unavailable. Retry or cancel the layout.
+        <button type="button" data-selection-retry @onclick="Retry">Retry</button>
+    </div>
+}
+<div @ref="_overlay" hidden="@_failed" class="selection-layer" data-generation="@State.Version" data-movement="@State.Metadata.Table" role="group" aria-label="Select a field">
+    @{ var version = State.Version; }
+    @foreach (var field in State.Fields)
+    {
+        var id = field.Id;
+        bool reorder = field.CanReorder && field.Positions.Length > 1;
+        bool movable = reorder || field.CanMove;
+        string shortcuts = (field.CanResize ? "Alt+ArrowLeft Alt+ArrowRight " : "") +
+            (reorder ? "Alt+ArrowUp Alt+ArrowDown" : "");
+        <div @key="id" class="target" data-target="@id">
+            <button type="button" class="select-field" data-select-item="@id"
+                    data-move-item="@(movable ? id : null)"
+                    data-order="@(movable ? field.Order : (int?)null)"
+                    data-positions="@(movable ? State.Metadata.Positions(id) : null)"
+                    data-destinations="@(movable ? State.Metadata.Destinations(id) : null)"
+                    data-unnamed-home-key="@(movable ? State.UnnamedHomeGroupKey(id) : null)"
+                    aria-keyshortcuts="@(shortcuts.Length > 0 ? shortcuts.Trim() : null)"
+                    aria-label="Select @id" aria-pressed="@(State.Selected == id ? "true" : "false")"
+                    @onclick="() => State.Select(id, version)"></button>
+            @if (field.CanResize)
+            {
+                <button type="button" class="resize-edge" data-resize-item="@id"
+                        data-min="@Format(field.Minimum)" data-max="@Format(field.Maximum)" data-width="@Format(field.Width)"
+                        aria-label="Resize @id" tabindex="-1"
+                        @onclick="() => State.Select(id, version)"></button>
+            }
+        </div>
+    }
+    <span hidden data-insertion></span>
+    <output hidden data-feedback></output>
+</div>
+
+@code {
+    [CascadingParameter] internal ConfiguratorState State { get; set; } = default!;
+    private ElementReference _overlay;
+    private IJSObjectReference? _geometry;
+    private const string ModulePath = "./_content/Sivas.Personalization.Configurator/SelectionLayer.razor.js";
+    private string _modulePath = ModulePath;
+    private bool _disposed, _failed, _connecting;
+    private DotNetObjectReference<SelectionLayer>? _bridge;
+    private long _lastSerial;
+    private object? _active;
+
+    private static string? Format(decimal? number) => number?.ToString(CultureInfo.InvariantCulture);
+
+    [JSInvokable]
+    public bool BeginGesture(long serial, long generation, string id, string kind)
+    {
+        if (_disposed || State.Interacting || serial <= _lastSerial)
+            return false;
+        _lastSerial = serial;
+        var owner = new object();
+        if (!State.Begin(owner, id, kind, generation))
+            return false;
+        _active = owner;
+        return true;
+    }
+
+    [JSInvokable]
+    public Task<bool> EndGesture(long serial, long generation, int delta, int automaticStart,
+        string? group, int? position)
+    {
+        if (_disposed || serial != _lastSerial || _active is not { } owner)
+            return Task.FromResult(false);
+        _active = null;
+        return State.CompleteAsync(owner, generation, delta, automaticStart, group, position);
+    }
+
+    [JSInvokable]
+    public void CancelGesture(long serial)
+    {
+        if (_active != null && serial == _lastSerial)
+        {
+            State.Cancel(_active);
+            _active = null;
+        }
+    }
+
+    protected override void OnInitialized() => State.Changed += StateHasChanged;
+
+    private void Retry() => _failed = false;
+
+    // Failure of the optional tools must leave the owner's Cancel command usable.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_disposed || _failed || _connecting) return;
+        _connecting = true;
+        bool importing = false;
+        try
+        {
+            if (_geometry != null)
+            {
+                await _geometry.InvokeVoidAsync("refresh");
+                return;
+            }
+
+            importing = true;
+            await using var module = await JS.InvokeAsync<IJSObjectReference>("import", _modulePath);
+            importing = false;
+            if (_disposed) return;
+            _bridge ??= DotNetObjectReference.Create(this);
+            _geometry = await module.InvokeAsync<IJSObjectReference>("connect", _overlay, _bridge);
+            if (_disposed) await DisconnectAsync();
+        }
+        catch (Exception error) when (Interrupted(error))
+        {
+            if (_disposed) return;
+            if (importing) _modulePath = $"{ModulePath}?retry={Guid.NewGuid():N}";
+            _failed = true;
+            CancelGesture(_lastSerial);
+            StateHasChanged();
+        }
+        finally { _connecting = false; }
+    }
+
+    private static bool Interrupted(Exception error) =>
+        error is JSDisconnectedException or JSException or TaskCanceledException;
+
+    private async ValueTask DisconnectAsync()
+    {
+        if (_geometry is not { } instance)
+            return;
+        _geometry = null;
+        await using (instance)
+            await instance.InvokeVoidAsync("dispose");
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _disposed = true;
+        State.Changed -= StateHasChanged;
+        CancelGesture(_lastSerial);
+        try { await DisconnectAsync(); }
+        catch (Exception error) when (Interrupted(error)) { }
+        finally { _bridge?.Dispose(); }
+    }
+}

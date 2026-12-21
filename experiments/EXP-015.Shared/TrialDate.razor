@@ -1,0 +1,21 @@
+@* Same shipment slot as EXP-014. Use the shipped adapter with its public API. *@
+@inject NavigationManager Navigation
+
+<SivasDatePicker TValue="DateTime?" Id="@Id" Label="Delivery date" WidthPercent="@WidthPercent" CanMove="@CanMove"
+                 Value="@Value" ValueChanged="@ValueChanged" ValueExpression="@ValueExpression"
+                 DateFormat="yyyy-MM-dd" AllowInput AllowClear
+                 ReadOnly="@(Mode == "readonly")" Disabled="@(Mode == "disabled")"
+                 Inline="@(Mode == "inline")" ShowButton="@(Mode != "no-button")"
+                 ShowInput="@(Mode != "calendar-only")"
+                 PopupRenderMode="@(Lazy ? Radzen.PopupRenderMode.OnDemand : Radzen.PopupRenderMode.Initial)" />
+
+@code {
+    [Parameter, EditorRequired] public string Id { get; set; } = default!;
+    [Parameter] public int WidthPercent { get; set; }
+    [Parameter] public bool CanMove { get; set; }
+    [Parameter] public bool Lazy { get; set; }
+    [Parameter] public DateTime? Value { get; set; }
+    [Parameter] public EventCallback<DateTime?> ValueChanged { get; set; }
+    [Parameter] public Expression<Func<DateTime?>>? ValueExpression { get; set; }
+    private string Mode => Navigation.ToBaseRelativePath(Navigation.Uri);
+}

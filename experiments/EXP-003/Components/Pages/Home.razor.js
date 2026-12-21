@@ -29,7 +29,7 @@ export function watch(fields) {
 
 export function tryLock(fields, saving) {
     if (!fields?.isConnected || (!saving && edited.has(fields))) return false;
-    if (pending.has(document.activeElement)) return false;
+    if (fields.querySelector('[data-sivas-unsettled]') || pending.has(document.activeElement)) return false;
     for (const input of fields.querySelectorAll('input[type=number],input[type=date]')) {
         if (input.validity.badInput || input.value === '') return false;
     }

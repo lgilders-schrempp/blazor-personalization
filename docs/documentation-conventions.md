@@ -17,10 +17,12 @@ Create records as evidence or decisions become available. A table row and a link
 
 ## Documenting an iteration
 
+Use the reference application for agreed features. Record the outcome with its acceptance checks and verification evidence. A separate proposal and experiment report are useful when a specific open question needs a comparison.
+
 Start with one user outcome. The native inventory and ratings help identify relevant capabilities. An iteration can cover just part of a native check. Reviewing the entire inventory or defining the full MVP up front is unnecessary.
 
 - **Before implementation**, record the objective, minimum agreed behavior, observable acceptance checks and key uncertainty. Keep proposals separate from agreed requirements.
-- **During the experiment**, note where existing components suffice, where SIVAS needs additional logic and how much integration work the screen requires. Keep design choices provisional until supported by evidence.
+- **During implementation**, note where existing components suffice, where SIVAS needs additional logic and how much integration work the screen requires. Keep design choices provisional until supported by evidence.
 - **After evaluation**, link results and gaps to the affected requirements. Revise the living specification, features and architecture as needed. Update project state with the next decision.
 
 Document meaningful changes once. A brief entry with links can cover the entire iteration. Keep the existing inventory and earlier ratings as reference material.

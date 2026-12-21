@@ -1,0 +1,14 @@
+@page "/optional"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+
+<main class="shell">
+    <h1>Optional configurator</h1>
+    <button id="toggle" type="button" @onmousedown:preventDefault
+            @onclick="() => _enabled = !_enabled">Toggle first configurator</button>
+    <ConsumerOrder IdPrefix="first-" Configurator="@(_enabled ? SivasConfigurator.Default : null)" />
+    <ConsumerOrder IdPrefix="second-" Configurator="@SivasConfigurator.Default" />
+</main>
+
+@code {
+    private bool _enabled;
+}

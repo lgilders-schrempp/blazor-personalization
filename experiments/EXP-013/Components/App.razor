@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <base href="/" />
+    <link rel="icon" href="data:," />
+    <title>SIVAS · Unified popup protection</title>
+    <link rel="stylesheet" href="_content/Radzen.Blazor/css/default-base.css" />
+    <link rel="stylesheet" href="@Assets["EXP-013.styles.css"]" />
+    <link rel="stylesheet" href="order.css" />
+    <link rel="stylesheet" href="lab.css" />
+</head>
+<body>
+    <Router AppAssembly="typeof(App).Assembly">
+        <Found Context="route"><RouteView RouteData="route" /></Found>
+    </Router>
+    <script src="@Assets["_content/Radzen.Blazor/Radzen.Blazor.js"]"></script>
+    <script src="orderDate.js"></script>
+    <script src="@Assets["_framework/blazor.web.js"]"></script>
+</body>
+</html>

@@ -26,7 +26,7 @@
             {
                 <button type="button" class="secondary" id="next-record" disabled="@Busy" @onclick="NextRecord">New record</button>
             }
-            <SivasConfiguratorToolbar Session="_layouts" Busy="Busy" OnEnter="() => RequestLayoutAsync(_layouts.Accepted)"
+            <SivasConfiguratorToolbar Previewing="_layouts.IsPreviewing" Busy="@(Busy || _requested != null || _nextRecord)" OnEnter="() => RequestLayoutAsync(_layouts.Accepted)"
                                       OnExit="Finish" OnReset="Reset" />
         </div>
     </div>
@@ -64,7 +64,7 @@
     <div class="workspace">
         <div class="editor">
             <SivasConfigurator Session="_layouts">
-                <fieldset class="business" @ref="_fields" disabled="@(!_ready || Locked)" aria-label="Order fields">
+                <fieldset class="business" data-sivas-business @ref="_fields" disabled="@(!_ready || Locked)" aria-label="Order fields">
                     <EditForm EditContext="_context" @key="_context" OnSubmit="SaveAsync" novalidate>
                         <DataAnnotationsValidator />
                         <SivasScreen @ref="_screen" LayoutSession="_layouts" EditSession="_context" OnResolved="Published"

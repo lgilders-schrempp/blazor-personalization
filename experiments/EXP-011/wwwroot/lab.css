@@ -1,0 +1,28 @@
+.masthead nav, .results, .lab-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+    align-items: center;
+}
+.masthead nav a { color: #e6f4f4; }
+.lab { margin-bottom: 2rem; }
+.results, .lab details { padding: .8rem 1rem; background: white; border-top: 1px solid #d3dde8; }
+.results output { font-weight: 600; color: #006d62; }
+.lab-controls { margin-top: 1rem; }
+.lab .validation-message { color: #a72637; }
+.lab-controls { padding: .8rem 1rem; }
+.masthead nav { gap: 1.4rem; }
+.results code { overflow-wrap: anywhere; }
+.lab-controls button, .form-footer button { white-space: nowrap; }
+.lab-controls { gap: .6rem; }
+.lab output { overflow-wrap: anywhere; }
+.lab .review-value { padding: .6rem 0; font-weight: 600; }
+.lab .validation-message { color: #962e2e; }
+.lab .results { gap: 1.6rem; }
+.masthead strong { font-size: 1.15rem; }
+.layout-choice { background: #e4f4ef; padding: 1rem; display: flex; align-items: center; gap: .75rem; }
+.lab-controls { align-items: center; }
+.lab-controls .primary { margin-left: auto; }
+.lab .results { font-size: .9rem; }
+.lab .results span { display: flex; gap: .35rem; }
+.lab order-date-rule { color: #962e2e; }

@@ -159,6 +159,8 @@ async function ResizeLimits(ctx) {
     await group('quantity', 'shipping');
     const initial = Number(await read('resolutions'));
 
+    // Dataset entry can publish before the driver positions the resize strip.
+    await handle(page, 'quantity').waitFor();
     await move(page, await begin(page, 'quantity'), 5);
     await showFeedback(page, 25);
     await liveWidth(page, 'quantity', 25);

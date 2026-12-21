@@ -1,0 +1,13 @@
+@page "/compact-checks"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+
+<main class="shell">
+    <h1>Compact editor checks</h1>
+    <button id="toggle-customer" @onclick="() => _hidden = !_hidden">Toggle customer</button>
+    <ConsumerOrder IdPrefix="left-" Configurator="@CompactEditor.Definition" HideCustomer="_hidden" />
+    <ConsumerOrder IdPrefix="right-" Configurator="@CompactEditor.Definition" />
+</main>
+
+@code {
+    private bool _hidden;
+}

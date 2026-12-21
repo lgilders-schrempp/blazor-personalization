@@ -1,0 +1,10 @@
+@implements IDisposable
+
+@code {
+    // Approach A treats the editing interval like one pending input callback.
+    [CascadingParameter] private EditorReadiness Editors { get; set; } = default!;
+    private IDisposable? _pending;
+
+    protected override void OnInitialized() => _pending = Editors.BeginChange();
+    public void Dispose() => _pending?.Dispose();
+}

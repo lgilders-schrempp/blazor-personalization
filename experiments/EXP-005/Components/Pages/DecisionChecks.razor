@@ -42,7 +42,7 @@
 
     @if (_mounted)
     {
-        <SivasPersonalization @ref="_owner" RecordKey="@_record" Form="_context" IsDirty="() => _order != _saved[_record]"
+        <SivasPersonalization Configurator="@SivasConfigurator.Default" @ref="_owner" RecordKey="@_record" Form="_context" IsDirty="() => _order != _saved[_record]"
                               Save="SaveAsync" Discard="DiscardAsync" ResolveDirty="@(_standard ? default : EventCallback.Factory.Create<DirtyResolution>(this, ResolveAsync))">
             <div class="actions">
                 <SivasPersonalizationActions />

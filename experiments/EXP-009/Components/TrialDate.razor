@@ -1,0 +1,16 @@
+@inherits SivasEditor
+
+@* Fixed trial settings isolate popup behavior from application policy. *@
+<SivasLayoutItem Reservation="Reservation">
+    <label for="@InputId">Delivery date</label>
+    <RadzenDatePicker TValue="DateTime?" Name="@InputId" Value="Value" ValueChanged="Track(ValueChanged)"
+                      ValueExpression="ValueExpression" DateFormat="yyyy-MM-dd" AllowInput AllowClear
+                      PopupRenderMode="@(Lazy ? Radzen.PopupRenderMode.OnDemand : Radzen.PopupRenderMode.Initial)" />
+</SivasLayoutItem>
+
+@code {
+    [Parameter] public bool Lazy { get; set; }
+    [Parameter] public DateTime? Value { get; set; }
+    [Parameter] public EventCallback<DateTime?> ValueChanged { get; set; }
+    [Parameter] public Expression<Func<DateTime?>>? ValueExpression { get; set; }
+}

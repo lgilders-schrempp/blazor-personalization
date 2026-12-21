@@ -1,10 +1,15 @@
-<SivasConfigurator Session="Owner.Session">
-    <fieldset class="business" @ref="Owner.Fields" data-sivas-record="@Owner.Generation" disabled="@(!Owner.Ready || Owner.Locked)" aria-label="@Label">
+<div class="sivas-region" data-sivas-region>
+    <fieldset class="business sivas-content" data-sivas-content data-sivas-business data-sivas-default-ids="@(Owner.EffectivePrefix.Length == 0 ? "" : null)"
+              @ref="Owner.Fields" data-sivas-record="@Owner.Generation" disabled="@(!Owner.Ready || Owner.Locked)" aria-label="@Label">
         <CascadingValue Name="BusinessRegion" Value="Owner" IsFixed="true">
             @ChildContent
         </CascadingValue>
     </fieldset>
-</SivasConfigurator>
+    @if (Owner.IsPreviewing && Owner.Commands is { } commands)
+    {
+        @Owner.Configurator?.Tools?.Invoke(commands.View)
+    }
+</div>
 
 @code {
     [CascadingParameter] private SivasPersonalization Owner { get; set; } = default!;

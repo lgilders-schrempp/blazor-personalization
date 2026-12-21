@@ -1,0 +1,3 @@
+/* Keep the configurator routes reachable in narrow windows. */
+.masthead { flex-wrap: wrap; gap: .75rem; }
+.masthead nav { flex-wrap: wrap; }

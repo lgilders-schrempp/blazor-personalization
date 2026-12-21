@@ -1,0 +1,27 @@
+@page "/"
+@page "/contract"
+@inject NavigationManager Navigation
+@using Microsoft.AspNetCore.Components.Web
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <base href="/" />
+    <link rel="icon" href="data:," />
+    <title>WEB-067 · Radzen only</title>
+    <link rel="stylesheet" href="_content/Radzen.Blazor/css/default-base.css" />
+    <link rel="stylesheet" href="@Assets["RadzenOnly.styles.css"]" />
+</head>
+<body>
+    @if (Navigation.ToBaseRelativePath(Navigation.Uri) == "contract")
+    {
+        <Parity @rendermode="@(new InteractiveServerRenderMode(prerender: false))" />
+    }
+    else
+    {
+        <Consumer @rendermode="@(new InteractiveServerRenderMode(prerender: false))" />
+    }
+    <script src="@Assets["_content/Radzen.Blazor/Radzen.Blazor.js"]"></script>
+    <script src="@Assets["_framework/blazor.web.js"]"></script>
+</body>
+</html>

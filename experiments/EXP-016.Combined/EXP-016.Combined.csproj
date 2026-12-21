@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <RootNamespace>Experiment</RootNamespace>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+    </PropertyGroup>
+    <ItemGroup>
+        <ProjectReference Include="../../src/Sivas.Personalization.Radzen/Sivas.Personalization.Radzen.csproj" />
+        <ProjectReference Include="../../src/Sivas.Personalization.Configurator/Sivas.Personalization.Configurator.csproj" />
+        <RazorComponent Include="../EXP-016.Exchange/Components/App.razor" Link="Components/App.razor" />
+    </ItemGroup>
+    <Import Project="../EXP-016.Shared/Fixtures.props" />
+</Project>

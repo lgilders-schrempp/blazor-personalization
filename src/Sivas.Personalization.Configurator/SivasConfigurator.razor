@@ -1,0 +1,38 @@
+@* Standalone composition for hosts that already manage their own guarded session. *@
+<CascadingValue Value="_view">
+    <div class="sivas-region" data-sivas-region>
+        <div class="sivas-content" data-sivas-content>
+            @ChildContent
+        </div>
+        @if (Session.IsPreviewing)
+        {
+            <ConfiguratorTools View="_view" />
+        }
+    </div>
+</CascadingValue>
+
+@code {
+    [Parameter, EditorRequired] public PersonalizationSession Session { get; set; } = default!;
+    [Parameter, EditorRequired] public RenderFragment ChildContent { get; set; } = default!;
+
+    private PersonalizationSession? _bound;
+    private LayoutEditorView _view = default!;
+
+    protected override void OnParametersSet()
+    {
+        if (_bound == Session)
+            return;
+        _bound = Session;
+        _view = new(Session);
+    }
+
+    // Only the templates are shared. State belongs to the mounted form and tools.
+    public static LayoutConfigurator Default { get; } = new(
+        commands => @<ConfiguratorActions Commands="commands" />,
+        view => @<ConfiguratorTools View="view" />,
+        @<text>Click a field to edit its properties. Drag the field to move it or its right edge to resize it.
+            <small>Use Alt + ↑ / ↓ to reorder, Alt + ← / → to resize and Escape to stop dragging. Fields stay locked until Save or Cancel.</small></text>)
+    {
+        ReservedIds = ["personalize", "reset", "save-layout", "cancel-layout"]
+    };
+}

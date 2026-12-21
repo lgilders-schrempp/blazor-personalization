@@ -33,6 +33,7 @@ public partial class Checklist : IAsyncDisposable
     private enum Choice { Keep, Save, Discard }
     private TaskCompletionSource<Choice>? _review;
     private int _reviews;
+    private bool _editorEnabled = true;
 
     // The parent decides how to settle the batch. The form still guards the operation.
     private EventCallback<DirtyResolution> Resolver => Workflow == "custom"
@@ -43,8 +44,20 @@ public partial class Checklist : IAsyncDisposable
         var review = new TaskCompletionSource<Choice>(TaskCreationOptions.RunContinuationsAsynchronously);
         _review = review;
         _reviews++;
-        var choice = await review.Task;
-        _review = null;
+        Choice choice;
+        try
+        {
+            choice = await review.Task.WaitAsync(request.CancellationToken);
+        }
+        catch (OperationCanceledException) when (request.CancellationToken.IsCancellationRequested)
+        {
+            return;
+        }
+        finally
+        {
+            if (_review == review)
+                _review = null;
+        }
         if (choice == Choice.Save)
             await request.SaveAsync(EventCallback.Factory.Create<RecordOperation>(this, SaveAsync).InvokeAsync);
         else if (choice == Choice.Discard)

@@ -3,7 +3,8 @@ namespace Sivas.Personalization.Core.Checks;
 internal static class EditChecks
 {
     public static void Register(List<Action> checks) => checks.AddRange([
-        InspectConstrainedWidth, RestoreAutomaticWidth, ReorderAfterEarlierSlotRequest,
+        ProjectedEdgeReplay, ProjectedArrivalReplay, SharedInspectionParity, LargeFormInspection, AutomaticArrivalWithDormantOrder, ProtectedArrivalWithDormantOrder,
+        AdvertisedMoveReplay, DenseReorderBudget, DenseExportAndResetBudget, InspectConstrainedWidth, RestoreAutomaticWidth, ReorderAfterEarlierSlotRequest,
         DropSupersededOrder, DropSupersededDefaultWithFixedAndHiddenSlots, ResolveChangedSlotWinner,
         RetainNecessarySlotReservation, ReserveFixedAndHiddenSlots, ResetIndependentRequests,
         PositionResetDropsRedundantOrder, FieldResetDropsHiddenRedundantOrder, ResetRetainsIndependentReservations,
@@ -121,6 +122,266 @@ internal static class EditChecks
         var sameSlot = Accept(screen, second.Preferences, "C", new LayoutEdit.Position(2));
         ExpectPlacement(sameSlot, "ACDB|", expected);
         Check.Equal(Check.Snapshot(before.Diagnostics), Check.Snapshot(sameSlot.Result.Diagnostics));
+    }
+
+    private static void SharedInspectionParity()
+    {
+        var screen = Screen("ABCDE", "XYZ", locked: "BX", hidden: "C", revoked: "Z",
+            target: new(MaxWidthPercent: 60));
+        foreach (var preferences in new[] { Personalization.Empty,
+            Requests("""{"D":{"container":"to","order":1},"B":{"container":"to"},"Y":{"container":"from"}}"""),
+            Requests("""{"A":{"container":"remote","order":2},"X":{"order":5},"E":{"widthPercent":40}}""") })
+        {
+            var result = LayoutResolver.Resolve(screen, preferences);
+            var expected = result.Layout.Sections.SelectMany(s => s.Groups).SelectMany(g => g.Items)
+                .Where(i => i.IsVisible).Select(i => Inspect(screen, preferences, i.Id!)).ToArray();
+            Check.Equal(Check.Snapshot(expected), Check.Snapshot(LayoutEditor.InspectAll(screen, preferences, result)));
+        }
+    }
+
+    // EXP-007 compiles the same Layer 1 projection into the host and this console suite.
+    private static void ProjectedEdgeReplay()
+    {
+        var screen = Screen(locked: "B", hidden: "A");
+        var fields = LayoutEditor.InspectAll(screen, Personalization.Empty);
+        var slots = Experiment.Core.InsertionProjection.Inspect(fields)["1,3,4"];
+        Check.Equal(false, slots.ContainsKey(2));
+        Check.Equal(true, slots.ContainsKey(1));
+        Check.Equal(3, slots[3].Unshifted.Before);
+        Check.Equal(4, slots[4].Earlier.After);
+        Check.Equal(null, slots[4].Unshifted.After);
+        var before = Accept(screen, Personalization.Empty, "D", new LayoutEdit.Position(slots[3].Unshifted.Before));
+        var after = Accept(screen, Personalization.Empty, "C", new LayoutEdit.Position(slots[4].Earlier.After));
+        foreach (var outcome in new[] { before, after })
+        {
+            var replay = LayoutResolver.Resolve(Screen(locked: "B"), outcome.Preferences);
+            Check.Equal("ABDC", string.Concat(replay.Layout.Sections[0].Groups[0].Items.Select(i => i.Id)));
+        }
+    }
+
+    private static void ProjectedArrivalReplay()
+    {
+        var screen = Screen("ABC", "DE", locked: "E");
+        var fields = LayoutEditor.InspectAll(screen, Personalization.Empty);
+        var choices = Experiment.Core.InsertionProjection.Inspect(fields)["1,3"][1].Unshifted;
+        Check.Equal(1, choices.Before);
+        Check.Equal(3, choices.After);
+        var arrival = Accept(screen, Personalization.Empty, "B", new LayoutEdit.Move("to", choices.After));
+        Check.Equal("DEB", string.Concat(arrival.Result.Layout.Sections[0].Groups[1].Items.Select(i => i.Id)));
+        Reject(screen, Personalization.Empty, "B", new LayoutEdit.Move("to", 2));
+        Reject(Screen("ABC", "DE", target: new(CanReceive: false)), Personalization.Empty,
+            "B", new LayoutEdit.Move("to", choices.After));
+    }
+
+    private static void LargeFormInspection()
+    {
+        var nodes = new List<LayoutNode> { new("main", LayoutKind.Section) };
+        for (int group = 0; group < 20; group++)
+        {
+            string key = $"group{group}";
+            nodes.Add(new(key, LayoutKind.Group, "main", key));
+            for (int j = 0; j < 20; j++)
+            {
+                string id = $"field{group}-{j}";
+                nodes.Add(new(id, LayoutKind.Item, key, id, new(50, CanMove: true)));
+            }
+        }
+        var screen = new LayoutDeclaration(nodes);
+        var result = LayoutResolver.Resolve(screen, Personalization.Empty);
+        var start = GC.GetAllocatedBytesForCurrentThread();
+        var fields = LayoutEditor.InspectAll(screen, Personalization.Empty, result);
+        var bytes = GC.GetAllocatedBytesForCurrentThread() - start;
+        Check.Equal(400, fields.Length);
+        Check.Equal(20, fields[0].Destinations.Length);
+        Check.Equal(21, fields[0].Destinations[1].Order);
+        Check.Equal(true, fields[0].Destinations[1].Positions == fields[19].Destinations[1].Positions);
+        Check.Equal(true, fields[0].Positions == fields[19].Positions);
+        // Compare both public paths on the same runtime and resolved screen.
+        start = GC.GetAllocatedBytesForCurrentThread();
+        foreach (var node in nodes.Where(node => node.Kind == LayoutKind.Item))
+            _ = LayoutEditor.Inspect(screen, Personalization.Empty, node.Id!, result);
+        var individual = GC.GetAllocatedBytesForCurrentThread() - start;
+        Console.WriteLine($"400-field capability allocation {bytes / 1024} KiB shared, {individual / 1024} KiB individually");
+        Check.Equal(true, bytes < 12 * 1024 * 1024);
+
+        // Include previously moved fields in every destination. The cache must
+        // distinguish arrivals before and after the inserted field.
+        foreach (var count in new[] { 1, 20 })
+        {
+            var requests = Enumerable.Range(0, 20).SelectMany(g => Enumerable.Range(0, count)
+                .Select(i => $"\"field{g}-{i}\":{{\"container\":\"group{(g + 1) % 20}\"}}"));
+            var moved = Requests("{" + string.Join(',', requests) + "}");
+            var resolved = LayoutResolver.Resolve(screen, moved);
+            Check.Equal(0, resolved.Diagnostics.Length);
+            start = GC.GetAllocatedBytesForCurrentThread();
+            var options = LayoutEditor.InspectAll(screen, moved, resolved);
+            bytes = GC.GetAllocatedBytesForCurrentThread() - start;
+            Console.WriteLine($"400-field allocation with {count * 20} moves {bytes / 1024} KiB");
+            Check.Equal(true, bytes < 12 * 1024 * 1024);
+            Check.Equal(400, options.Length);
+            foreach (var field in options.Where((_, index) => index % 17 == 0))
+                Check.Equal(Check.Snapshot(Inspect(screen, moved, field.Id)), Check.Snapshot(field));
+        }
+    }
+
+    private static void AutomaticArrivalWithDormantOrder()
+    {
+        var screen = Screen("AB", "CD", locked: "A");
+        var entry = Requests("""{"A":{"container":"to"},"C":{"order":4}}""");
+        var current = LayoutResolver.Resolve(screen, entry);
+        Check.Equal("OrderOutOfRange", current.Diagnostics.Single().Code);
+        var move = LayoutEditor.InspectAll(screen, entry, current).Single(f => f.Id == "B")
+            .Destinations.Single(d => d.Group == "to");
+        Check.Equal(3, move.Order);
+        Check.Equal(null, move.Error);
+        foreach (var position in new int?[] { null, 3 })
+        {
+            var accepted = Accept(screen, entry, "B", new LayoutEdit.Move("to", position));
+            var replay = LayoutResolver.Resolve(screen,
+                PersonalizationJson.Read(PersonalizationJson.Write(screen, accepted.Preferences)));
+            foreach (var result in new[] { accepted.Result, replay })
+            {
+                var groups = result.Layout.Sections[0].Groups;
+                Check.Equal(0, groups[0].Items.Length);
+                Check.Equal("CDBA", string.Concat(groups[1].Items.Select(i => i.Id)));
+                Check.Equal(0, result.Diagnostics.Length);
+            }
+        }
+        Check.Equal(4, entry.Components["C"].Order);
+    }
+
+    private static void ProtectedArrivalWithDormantOrder()
+    {
+        var screen = Screen("AB", "C", locked: "AB");
+        var entry = Requests("""{"A":{"container":"to"},"C":{"order":3}}""");
+        var current = LayoutResolver.Resolve(screen, entry);
+        Check.Equal("OrderOutOfRange", current.Diagnostics.Single().Code);
+        var shared = LayoutEditor.InspectAll(screen, entry, current).Single(f => f.Id == "B");
+        foreach (var field in new[] { shared, Inspect(screen, entry, "B") })
+        {
+            var target = field.Destinations.Single(d => d.Group == "to");
+            Check.Equal(false, field.CanMove);
+            Check.Equal(true, !string.IsNullOrEmpty(target.Error));
+            Check.Equal(0, target.Positions.Length);
+            Check.Equal(target.Error, LayoutEditor.Apply(screen, entry, "B", new LayoutEdit.Move("to"), current).Error);
+        }
+        Reject(screen, entry, "B", new LayoutEdit.Move("to"));
+        // Once the competing request is reset both protected fields can move in order.
+        var reset = Accept(screen, entry, "C", new LayoutEdit.Position(null));
+        var accepted = Accept(screen, reset.Preferences, "B", new LayoutEdit.Move("to"));
+        ExpectPlacement(accepted, "|CAB", """{"A":{"container":"to"},"B":{"container":"to"}}""");
+    }
+
+    // Repeat the independent review's generated two-group cases. A shared
+    // projection is a promise about what the individual edit can actually do.
+    private static void AdvertisedMoveReplay()
+    {
+        var random = new Random(4242);
+        int checkedMoves = 0;
+        for (int sample = 0; sample < 1000; sample++)
+        {
+            int count = random.Next(2, 7);
+            var fields = Enumerable.Range(0, count).Select(i =>
+            {
+                string key = ((char)('A' + i)).ToString();
+                return new LayoutNode(key, LayoutKind.Item, random.Next(2) == 0 ? "g" : "h", key,
+                    new(50, 5, 100, CanMove: true, CanReorder: random.Next(3) > 0));
+            }).ToArray();
+            var screen = new LayoutDeclaration([
+                new("s", LayoutKind.Section), new("g", LayoutKind.Group, "s", "g"),
+                new("h", LayoutKind.Group, "s", "h"), .. fields
+            ]);
+            var entry = Requests("{" + string.Join(',', fields.Select(f =>
+                $"\"{f.Id}\":{{\"container\":\"{(random.Next(2) == 0 ? "g" : "h")}\",\"order\":{random.Next(1, count + 1)}}}")) + "}");
+            var current = LayoutResolver.Resolve(screen, entry);
+            foreach (var field in LayoutEditor.InspectAll(screen, entry, current))
+            foreach (var target in field.Destinations.Where(d => d.Error == null))
+            foreach (var slot in target.Positions.Select(i => (int?)i).Append(null))
+            {
+                if (field.Group == target.Group && (slot == null || slot == field.Order)) continue;
+                var edit = LayoutEditor.Apply(screen, entry, field.Id, new LayoutEdit.Move(target.Group, slot), current);
+                Check.Equal(null, edit.Error);
+                var result = edit.Result.Layout.Sections[0].Groups;
+                var group = result.Single(g => g.Id == target.Group);
+                Check.Equal(field.Id, group.Items[(slot ?? target.Order)!.Value - 1].Id);
+                var json = PersonalizationJson.Write(screen, edit.Preferences);
+                var replay = LayoutResolver.Resolve(screen, PersonalizationJson.Read(json)).Layout.Sections[0].Groups;
+                foreach (var expected in result)
+                    Check.Equal(true, expected.Items.SequenceEqual(replay.Single(g => g.Key == expected.Key).Items));
+                checkedMoves++;
+            }
+        }
+        // Keep the 14,419 previously successful offers in scope.
+        Check.Equal(true, checkedMoves >= 14419);
+        Console.WriteLine($"Verified {checkedMoves} advertised moves and replays");
+    }
+
+    private static void DenseExportAndResetBudget()
+    {
+        foreach (int size in new[] { 400, 1000 })
+        {
+            var screen = new LayoutDeclaration([
+                new("s", LayoutKind.Section), new("g", LayoutKind.Group, "s", "g"),
+                .. Enumerable.Range(0, size).Select(i => new LayoutNode($"f{i}", LayoutKind.Item, "g", $"f{i}"))
+            ]);
+            foreach (bool reversed in new[] { false, true })
+            {
+                var layout = Requests("{" + string.Join(',', Enumerable.Range(0, size)
+                    .Select(i => $"\"f{i}\":{{\"order\":{(reversed ? size - i : i + 1)}}}")) + "}");
+                var current = LayoutResolver.Resolve(screen, layout);
+                var reset = new LayoutEdit.Position(null);
+                // Warm the same operation before accounting only for the public call.
+                PersonalizationJson.Write(screen, layout);
+                LayoutEditor.Apply(screen, layout, "f0", reset, current);
+                var start = GC.GetAllocatedBytesForCurrentThread();
+                var json = PersonalizationJson.Write(screen, layout);
+                var exportBytes = GC.GetAllocatedBytesForCurrentThread() - start;
+                start = GC.GetAllocatedBytesForCurrentThread();
+                var edit = LayoutEditor.Apply(screen, layout, "f0", reset, current);
+                var resetBytes = GC.GetAllocatedBytesForCurrentThread() - start;
+                Console.WriteLine($"{size} fields reversed={reversed} export {exportBytes / 1024} KiB reset {resetBytes / 1024} KiB");
+                Check.Equal(true, exportBytes < 12 * 1024 * 1024 && resetBytes < 12 * 1024 * 1024);
+                Check.Equal(null, edit.Error);
+                Check.Equal(false, edit.Preferences.Components.ContainsKey("f0"));
+                if (!reversed) Check.Equal(0, PersonalizationJson.Read(json).Components.Count);
+                var replay = LayoutResolver.Resolve(screen, PersonalizationJson.Read(json));
+                var after = LayoutResolver.Resolve(screen, PersonalizationJson.Read(PersonalizationJson.Write(screen, edit.Preferences)));
+                foreach (var result in new[] { replay, edit.Result, after })
+                {
+                    Check.Equal(0, result.Diagnostics.Length);
+                    var items = result.Layout.Sections[0].Groups[0].Items;
+                    Check.Equal(size, items.Length);
+                    for (int i = 0; i < size; i++)
+                        Check.Equal($"f{(reversed ? size - 1 - i : i)}", items[i].Id);
+                }
+            }
+        }
+    }
+
+    private static void DenseReorderBudget()
+    {
+        const int size = 400;
+        var screen = new LayoutDeclaration([
+            new("s", LayoutKind.Section), new("g", LayoutKind.Group, "s", "g"),
+            .. Enumerable.Range(0, size).Select(i => new LayoutNode($"f{i}", LayoutKind.Item, "g", $"f{i}"))
+        ]);
+        var reverse = Requests("{" + string.Join(',', Enumerable.Range(0, size)
+            .Select(i => $"\"f{i}\":{{\"order\":{size - i}}}")) + "}");
+        var current = LayoutResolver.Resolve(screen, reverse);
+        var start = GC.GetAllocatedBytesForCurrentThread();
+        var edit = LayoutEditor.Apply(screen, reverse, "f0", new LayoutEdit.Position(1), current);
+        var bytes = GC.GetAllocatedBytesForCurrentThread() - start;
+        Console.WriteLine($"400-field dense reorder allocation {bytes / 1024} KiB");
+        Check.Equal(null, edit.Error);
+        Check.Equal(true, bytes < 12 * 1024 * 1024);
+        var replay = LayoutResolver.Resolve(screen, PersonalizationJson.Read(PersonalizationJson.Write(screen, edit.Preferences)));
+        foreach (var result in new[] { edit.Result, replay })
+        {
+            Check.Equal(0, result.Diagnostics.Length);
+            var items = result.Layout.Sections[0].Groups[0].Items;
+            Check.Equal("f0", items[0].Id);
+            for (int i = 1; i < size; i++) Check.Equal($"f{size - i}", items[i].Id);
+        }
     }
 
     private static void DropSupersededOrder()

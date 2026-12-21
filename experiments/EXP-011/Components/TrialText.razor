@@ -1,0 +1,18 @@
+@inherits SivasEditor
+
+@* Same shared binding tracker as the two linked trial controls. *@
+<SivasLayoutItem Reservation="Reservation">
+    <label for="@InputId">Reference</label>
+    <RadzenTextBox Name="@InputId" Value="@Value" ValueChanged="Track(ValueChanged)"
+                   ValueExpression="ValueExpression" />
+    @if (ValueExpression != null)
+    {
+        <ValidationMessage For="ValueExpression" />
+    }
+</SivasLayoutItem>
+
+@code {
+    [Parameter] public string Value { get; set; } = "";
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+    [Parameter] public Expression<Func<string>>? ValueExpression { get; set; }
+}

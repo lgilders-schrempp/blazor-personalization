@@ -1,0 +1,35 @@
+@page "/date-policies"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+
+@* Plain application controls establish the expected behavior before personalization. *@
+<main class="shell">
+    <h1>Order date policies</h1>
+    @foreach (var policy in _policies)
+    {
+        <EditForm Model="policy" @key="policy">
+            <label for="@policy.Name">@policy.Name</label>
+            <RadzenDatePicker TValue="DateTime?" Name="@policy.Name" DateFormat="yyyy-MM-dd"
+                              Culture="System.Globalization.CultureInfo.InvariantCulture" AllowInput AllowClear
+                              @bind-Value="policy.Date" @bind-Value:after="policy.Changed" />
+            @if (policy.Strict)
+            {
+                <OrderDateRule InputId="@policy.Name" Accepted="@policy.Date" Reselected="policy.Changes" />
+            }
+            <output id="@(policy.Name + "-result")">@policy.Result</output>
+        </EditForm>
+    }
+</main>
+
+@code {
+    private readonly Policy[] _policies = [new("default", false), new("strict", true)];
+
+    private sealed class Policy(string name, bool strict)
+    {
+        public string Name => name;
+        public bool Strict => strict;
+        public DateTime? Date { get; set; } = new(2026, 12, 21);
+        public int Changes { get; private set; }
+        public string Result => $"{Date:yyyy-MM-dd}/{Changes}";
+        public void Changed() => Changes++;
+    }
+}

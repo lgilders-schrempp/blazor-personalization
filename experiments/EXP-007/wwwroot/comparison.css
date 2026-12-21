@@ -1,0 +1,12 @@
+.comparison {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1.25rem;
+    padding: .5rem 4%;
+    color: #23465b;
+    background: #edf4f4;
+    font: 14px system-ui, sans-serif;
+}
+.comparison a { color: #075d57; text-decoration: none; }
+.comparison [aria-current] { font-weight: bold; text-decoration: underline; text-underline-offset: .25rem; }

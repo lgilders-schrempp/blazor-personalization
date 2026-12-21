@@ -1,6 +1,6 @@
 # Open questions
 
-[EXP-005](proposals/EXP-005-sivas-form.md) builds on the [EXP-004 integration](experiments/EXP-004-application-integration.md) and [EXP-003 comparison](experiments/EXP-003-live-configurator.md#closeout). Earlier evidence comes from the [archived demo](../../archive/attribute-demo/README.md).
+[EXP-006](experiments/EXP-006-optional-configurator.md) separates the optional editor from [EXP-005](proposals/EXP-005-sivas-form.md). Earlier work includes the [EXP-004 integration](experiments/EXP-004-application-integration.md) and [EXP-003 comparison](experiments/EXP-003-live-configurator.md#closeout). Earlier evidence comes from the [archived demo](../../archive/attribute-demo/README.md).
 
 ## Core contract
 
@@ -48,6 +48,7 @@ These candidates inform [future planning](project-state.md#investigation-candida
 | Q-019 | How should a personalized form adapt when its container narrows? | Compare wrapping with stacking fields at a breakpoint. Check readability, focus order and restoration of the saved layout when space returns. See [Q-006](#evaluation-questions). |
 | Q-020 | How should application defaults, role settings and user preferences combine? | Work through conflicting roles, a role change and which inherited value a reset should restore. |
 | Q-021 | Would undo and redo help users revise a sequence of layout edits? | Compare reversing one resize, reorder or move with the existing reset and cancel actions. Determine when edit history should end. |
+| Q-028 | When would an external interaction library reduce total development or maintenance effort? | **Closed 21 December 2026.** [EXP-007](experiments/EXP-007-interaction-libraries.md#closure) retained the existing configurator. With identical placement choices both libraries added integration code and startup cost. A future requirement such as nearby alignment or cross-tab movement can justify a new comparison. |
 
 ## Application integration
 
@@ -55,11 +56,12 @@ The [EXP-004 results](experiments/EXP-004-application-integration.md) address th
 
 | ID | Question | Findings and remaining work |
 |---|---|---|
-| Q-022 | Where does native pending-input detection need an editor adapter? | The [guard and checklist](experiments/EXP-004-application-integration.md#stage-3--reuse) handled optional fields, partial numbers, composition and buffered native text. A popup outside the form remains untested. |
+| Q-022 | Where does native pending-input detection need an editor adapter? | The [guard and checklist](experiments/EXP-004-application-integration.md#stage-3--reuse) handled optional fields, partial numbers, composition and buffered native text. [EXP-008](experiments/EXP-008-radzen-integration.md#web-069-through-web-074-results) demonstrated managed tracking of attachment and callbacks and protection of an external calendar. Under [WEB-074](sivas-web-requirements.md#application-input-rules), Layer 4 decides which input to reject. [EXP-009](experiments/EXP-009-external-popups.md) protected a filterable list and calendar during personalization. [EXP-010](experiments/EXP-010-layout-readiness.md) deferred delivery until an application-defined review state. [EXP-011](experiments/EXP-011-continuous-editing.md) kept the shipment editable across successful Save, Discard and navigation. [EXP-012](experiments/EXP-012-business-popups.md) protected both panels during delayed business operations. [EXP-013](experiments/EXP-013-unified-popups.md) covered all three workflows in an opted-in application. [EXP-014](experiments/EXP-014-optional-popup-guard.md) isolated generic protection in an optional Layer 2 library. [EXP-015](experiments/EXP-015-datepicker-delegation.md) verified delegation and a standalone fallback for the shipped calendar. Which other production editors need a local fallback, and which work with generic protection alone? |
 | Q-023 | Can one business contract support both an editable record and a parent-owned batch? | Yes for both [tested forms](experiments/EXP-004-application-integration.md#stage-2--decisions-and-layout-delivery). Late decisions could not resume on a replacement. A staged batch waited for simulated acceptance. |
 | Q-024 | Can the default controls handle both forms without page-specific synchronization? | Both use the same controls. Order navigation stays in the application. The [remaining wiring](experiments/EXP-004-application-integration.md#integration-cost) motivated the unified form API. |
 | Q-025 | How much per-screen wiring does `SivasForm` remove on each form? | The [standard workflows](experiments/EXP-005-sivas-form.md#integration-cost) removed 14 recurring additions on the order and one on the checklist relative to audited EXP-004. The custom dialog is counted separately. |
 | Q-026 | How can an application confirm ordinary edits outside the standard prompt without clearing newer browser input? | [EXP-005](experiments/EXP-005-sivas-form.md#stage-5--verification) tied decisions to request and edit revisions and rechecked the rendered record under the guard after confirmation. The same path serves independent business actions. A callback returning alone cannot clear edits. |
+| Q-027 | Can the same form consume layouts independently and accept an optional editor? | [EXP-006](experiments/EXP-006-optional-configurator.md) exercises the base consumer, a compact editor and the default add-on. The public contract still needs evaluation with a larger replacement UI. |
 
 ## Preference compatibility
 

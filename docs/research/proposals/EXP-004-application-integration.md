@@ -22,10 +22,10 @@ The first four rows account for 53 net lines and offer the clearest opportunity 
 
 ## One owner per screen
 
-Extend [SivasConfigurator](../../../src/Sivas.Personalization.Blazor/SivasConfigurator.razor) to own an internal coordinator above the keyed form. Put the toolbar, prompt and business region under that owner so they can share a cascading reference. Keep the business region stable while editors remount. Two screens on the same page get separate owners.
+Extend [SivasConfigurator](../../../src/Sivas.Personalization.Configurator/SivasConfigurator.razor) to own an internal coordinator above the keyed form. Put the toolbar, prompt and business region under that owner so they can share a cascading reference. Keep the business region stable while editors remount. Two screens on the same page get separate owners.
 
 - [PersonalizationSession](../../../src/Sivas.Personalization.Blazor/PersonalizationSession.cs) remains the source of accepted, preview and waiting preferences. The coordinator sequences operations and owns their lifetime.
-- [SivasScreen](../../../src/Sivas.Personalization.Blazor/SivasScreen.razor.cs) continues to register fields, resolve changes and report presentation. [ConfiguratorState](../../../src/Sivas.Personalization.Blazor/ConfiguratorState.cs) continues to manage selection and gestures. Avoid mirroring any of these in page flags.
+- [SivasScreen](../../../src/Sivas.Personalization.Blazor/SivasScreen.razor.cs) continues to register fields, resolve changes and report presentation. [ConfiguratorState](../../../src/Sivas.Personalization.Configurator/ConfiguratorState.cs) continues to manage selection and gestures. Avoid mirroring any of these in page flags.
 - The application identifies the record, reports unsaved changes, validation and pending work, and specifies permitted actions. Its existing Save and Discard operations return explicit outcomes. It supplies preferences and receives accepted changes if needed. Derive common state from the form where reliable. A read-only screen needs no dummy callbacks. A composite form can report aggregate readiness and save as a unit.
 - Distinguish the logical record from the current editor mount. A successful discard can replace the edit context on the same record. A real record switch invalidates old work even on A → B → A. Track a generation internally and recheck ownership after each await because [Blazor components can be re-entered](https://learn.microsoft.com/en-us/aspnet/core/blazor/components/synchronization-context?view=aspnetcore-10.0).
 
@@ -43,7 +43,7 @@ The reusable guarantee covers controls that participate in this protocol. A brow
 
 ## Controls and prompts
 
-Reuse the [toolbar](../../../src/Sivas.Personalization.Blazor/SivasConfiguratorToolbar.razor), panel and overlay in the existing library. Give the default controls the coordinator through their parent. A screen can position the toolbar once without supplying session references, busy flags or handlers for individual layout actions.
+Reuse the [toolbar](../../../src/Sivas.Personalization.Configurator/SivasConfiguratorToolbar.razor), panel and overlay in the existing library. Give the default controls the coordinator through their parent. A screen can position the toolbar once without supplying session references, busy flags or handlers for individual layout actions.
 
 | Situation | Default UI and Layer 2 | Application |
 |---|---|---|

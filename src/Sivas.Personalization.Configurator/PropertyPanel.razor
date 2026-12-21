@@ -1,0 +1,137 @@
+@implements IDisposable
+
+@if (State.Selection is { } field)
+{
+    var version = State.Version;
+    <section class="property-panel" data-field="@field.Id" aria-label="Field properties" @key="field.Id">
+        <fieldset disabled="@State.Interacting">
+            <header>
+                <h2>@field.Id</h2>
+                <span>Field properties</span>
+                <button type="button" data-reset="field" disabled="@(field.Requested == new ComponentPreference())"
+                        @onclick="() => ApplyAsync(field, version, new LayoutEdit.Reset())">Reset field</button>
+            </header>
+            <div class="properties">
+                <div class="property">
+                    <label>
+                        Width (%)
+                        <input type="number" step="any" min="@Number(field.Minimum)" max="@Number(field.Maximum)"
+                               placeholder="Auto" disabled="@(!field.CanResize)" data-edit="width"
+                               value="@_width" @oninput="args => _width = args.Value?.ToString()"
+                               @onchange="args => SetWidthAsync(field, version, args.Value?.ToString())"
+                               @onkeydown='key => key.Key == "Enter" ? SetWidthAsync(field, version, _width) : Task.CompletedTask' />
+                    </label>
+                    <button type="button" data-reset="width" aria-label="Reset width"
+                            disabled="@(field.Requested.WidthPercent == null)"
+                            @onclick="() => ApplyAsync(field, version, new LayoutEdit.Width(null))">Reset</button>
+                    <small>Default <strong data-default="width">@Percent(field.DefaultWidth)</strong>
+                        · Current <strong data-effective="width">@Percent(field.Width)</strong></small>
+                    @if (field.Requested.WidthPercent is { } requested)
+                    {
+                        <small>Requested <span data-requested="width">@Percent(requested)</span></small>
+                    }
+                    <small data-reason="width">@(field.ResizeError ?? $"{Number(field.Minimum)}–{Percent(field.Maximum)}")</small>
+                </div>
+                <div class="property">
+                    <label>
+                        Position
+                        <select data-edit="position" disabled="@(!field.CanReorder)" @bind:get="field.Order"
+                                @bind:set="(int slot) => ApplyAsync(field, version, new LayoutEdit.Position(slot))">
+                            @foreach (var position in field.Positions.Append(field.Order).Distinct().Order())
+                            {
+                                <option value="@position">@position</option>
+                            }
+                        </select>
+                    </label>
+                    <button type="button" data-reset="position" aria-label="Reset position"
+                            disabled="@(field.Requested.Order == null)"
+                            @onclick="() => ApplyAsync(field, version, new LayoutEdit.Position(null))">Reset</button>
+                    <small>Default <strong data-default="position">@field.DefaultOrder</strong>
+                        · Current <strong data-effective="position">@field.Order</strong></small>
+                    <small data-reason="position">@field.ReorderError</small>
+                </div>
+                <div class="property">
+                    <label>
+                        Group
+                        @* Binding lets Blazor restore the browser value even when an edit is rejected. *@
+                        <select data-edit="group" disabled="@(!field.CanMove)" @bind:get="@(field.Group ?? "")"
+                                @bind:set="(string? group) => GroupAsync(field, version, group)">
+                            @foreach (var target in field.Destinations)
+                            {
+                                <option value="@(target.Group ?? "")" disabled="@(target.Error != null)"
+                                        title="@target.Error">@(target.Group ?? "Original group")</option>
+                            }
+                        </select>
+                    </label>
+                    <button type="button" data-reset="group" aria-label="Reset group"
+                            disabled="@(field.Requested.Container == null)"
+                            @onclick="() => ApplyAsync(field, version, new LayoutEdit.Move(null))">Reset</button>
+                    <small>Default <strong data-default="group">@(field.DefaultGroup ?? "Unnamed")</strong>
+                        · Current <strong data-effective="group">@(field.Group ?? "Unnamed")</strong></small>
+                    <small data-reason="group">@field.MoveError</small>
+                    @foreach (var target in field.Destinations.Where(d => d.Error != null && d.Group != field.Group))
+                    {
+                        <small data-restricted-group="@target.Group">@(target.Group ?? "Original group") · @target.Error</small>
+                    }
+                </div>
+            </div>
+            @if (_error != null)
+            {
+                <p role="alert">@_error</p>
+            }
+        </fieldset>
+    </section>
+}
+
+@code {
+    [CascadingParameter] internal ConfiguratorState State { get; set; } = default!;
+    private string? _error, _width;
+
+    private static string? Number(decimal? value) =>
+        value?.ToString("0.############################", CultureInfo.InvariantCulture);
+    private static string Percent(decimal? value) => value == null ? "Auto" : Number(value) + "%";
+
+    protected override void OnInitialized()
+    {
+        State.Changed += Refresh;
+        ReadSelection();
+    }
+
+    private void ReadSelection()
+    {
+        _width = Number(State.Selection?.Width);
+        _error = State.GestureError;
+    }
+
+    private void Refresh()
+    {
+        ReadSelection();
+        StateHasChanged();
+    }
+
+    private Task SetWidthAsync(FieldOptions field, long version, string? text)
+    {
+        // TryParse can round excess digits into the permitted range. Accept only a lossless
+        // conversion, ignoring insignificant zeros and allowing a leading decimal point.
+        if (text != null && decimal.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value))
+        {
+            var normalized = text.Contains('.') ? text.TrimEnd('0').TrimEnd('.') : text;
+            if (normalized.TrimStart('0') == Number(value)!.TrimStart('0'))
+                return ApplyAsync(field, version, new LayoutEdit.Width(value));
+        }
+        _error = "Enter an exact percentage within the allowed range. Try fewer decimal places.";
+        return Task.CompletedTask;
+    }
+
+    private Task GroupAsync(FieldOptions field, long version, string? group) =>
+        ApplyAsync(field, version, new LayoutEdit.Move(string.IsNullOrEmpty(group) ? null : group));
+
+    private async Task ApplyAsync(FieldOptions field, long version, LayoutEdit edit)
+    {
+        var error = await State.EditAsync(field.Id, version, edit);
+        if (State.Version == version)
+            _error = error;
+    }
+
+    public void Dispose() => State.Changed -= Refresh;
+}

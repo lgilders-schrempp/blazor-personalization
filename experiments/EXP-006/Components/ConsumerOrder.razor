@@ -1,0 +1,74 @@
+@* Both hosts use the same editable form, with or without a layout editor. *@
+<section id="@(IdPrefix)order">
+    <SivasForm @ref="_form" IdPrefix="@IdPrefix" RecordKey="@(1)" EditContext="_context"
+               Initial="_initial" Configurator="Configurator" OnLayoutChanged="Capture"
+               OnSave="Save" OnDiscard="Restore" IsDirty="() => _order.Customer != _saved">
+        <SivasSection Id="order">
+            <SivasGroup Id="details" Title="Order details">
+                <SivasLayoutItem Id="customer" IsVisible="@(!HideCustomer)" Layout="@(new LayoutOptions(100, 25))">
+                    <label for="@(IdPrefix)customer">Customer</label>
+                    <InputText id="@(IdPrefix + "customer")" @bind-Value="_order.Customer" />
+                </SivasLayoutItem>
+                <SivasLayoutItem Id="reference" Layout="@(new LayoutOptions(50, CanResize: false))">
+                    <span>Reference</span> <strong>PO-7812</strong>
+                </SivasLayoutItem>
+            </SivasGroup>
+        </SivasSection>
+        <button id="@(IdPrefix)submit" type="submit">Save order</button>
+    </SivasForm>
+    <button id="@(IdPrefix)receive" type="button" @onmousedown:preventDefault
+            @onclick="ReceiveAsync">Receive 40% layout</button>
+    <p>Saved customer <output id="@(IdPrefix)saved">@_saved</output></p>
+    <p>Layout saves <output id="@(IdPrefix)writes">@_writes</output></p>
+    <pre id="@(IdPrefix)json">@_json</pre>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public string IdPrefix { get; set; } = "";
+    [Parameter] public bool HideCustomer { get; set; }
+    [Parameter] public LayoutConfigurator? Configurator { get; set; }
+
+    private sealed class Order
+    {
+        public string Customer { get; set; } = "Alpine Works";
+    }
+
+    private readonly Order _order = new();
+    private readonly Personalization _initial = PersonalizationJson.Read("""
+        {"version":1,"components":{"customer":{"widthPercent":75},"retired":{"widthPercent":85}}}
+        """);
+    private SivasForm _form = default!;
+    private EditContext _context = default!;
+    private string _saved = "", _json = "";
+    private int _writes, _revision;
+
+    protected override void OnInitialized()
+    {
+        _context = new(_order);
+        _saved = _order.Customer;
+    }
+
+    private void Save(RecordOperation operation)
+    {
+        _saved = _order.Customer;
+        _context.MarkAsUnmodified();
+        operation.Accept();
+    }
+
+    private void Restore(RecordOperation operation)
+    {
+        _order.Customer = _saved;
+        _context = new(_order);
+        operation.Accept();
+    }
+
+    private Task ReceiveAsync() => _form.ReceiveAsync(PersonalizationJson.Read("""
+        {"version":1,"components":{"customer":{"widthPercent":40}}}
+        """), ++_revision);
+
+    private void Capture(string json)
+    {
+        _json = json;
+        _writes++;
+    }
+}

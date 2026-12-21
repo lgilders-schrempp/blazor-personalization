@@ -1,0 +1,48 @@
+@page "/"
+@page "/{Mode}"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+
+<header class="masthead">
+    <div class="shell">
+        <strong>EXP-016 · Editor exchange</strong>
+        <nav data-enhance-nav="false" aria-label="Examples">
+            <a href="/">Native</a>
+            <a href="/manual">Manual baseline</a>
+            <a href="/radzen">Radzen</a>
+            <a href="/mixed">Mixed</a>
+            <a href="/pair">Two forms</a>
+            <a href="/options">Native options</a>
+        </nav>
+    </div>
+</header>
+<main class="shell">
+    @if (Mode == "options")
+    {
+        <NativeOptions />
+    }
+    else
+    {
+        <OrderForm Mode="@(Mode is "manual" or "radzen" or "mixed" ? Mode : "native")">
+            <VendorText Context="order">
+                <SivasTextBox Id="customer" Label="Customer" WidthPercent="50" MinWidthPercent="25" MaxWidthPercent="75" CanMove
+                              @bind-Value="order.Draft.Customer" @bind-Value:after="order.CustomerChanged"
+                              Disabled="order.Disabled" ReadOnly="order.ReadOnly" />
+            </VendorText>
+            <VendorDate Context="order">
+                <SivasDatePicker TValue="DateTime?" Id="deliveryDate" Label="Delivery date"
+                                 WidthPercent="50" MinWidthPercent="25" MaxWidthPercent="75" CanMove
+                                 @bind-Value="order.Draft.DeliveryDate" @bind-Value:after="order.DateChanged"
+                                 DateFormat="yyyy-MM-dd" AllowInput AllowClear="@(!order.ReadOnly)"
+                                 Disabled="order.Disabled" ReadOnly="order.ReadOnly" />
+            </VendorDate>
+        </OrderForm>
+        @if (Mode == "pair")
+        {
+            <OrderForm Prefix="second-" />
+        }
+    }
+</main>
+
+@code {
+    [Parameter] public string? Mode { get; set; }
+}

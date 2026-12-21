@@ -12,7 +12,8 @@ public partial class SivasScreen : IAsyncDisposable
     [Parameter] public PreferencesDocument? Preferences { get; set; }
     [Parameter] public PersonalizationSession? LayoutSession { get; set; }
     internal PersonalizationSession? Session => Owner?.Session ?? LayoutSession;
-    [CascadingParameter] internal ConfiguratorState? Configurator { get; set; }
+    [CascadingParameter] private LayoutEditorView? StandaloneView { get; set; }
+    private LayoutEditorView? _view;
     [CascadingParameter(Name = "BusinessRegion")] private SivasPersonalization? Owner { get; set; }
     [CascadingParameter] private EditContext? Form { get; set; }
     [Parameter] public object? EditSession { get; set; }
@@ -30,15 +31,23 @@ public partial class SivasScreen : IAsyncDisposable
     internal bool ReadyForInput => !_disposed && _presentedRevision == _registry.Revision &&
         Session != null && Displays(Session.Current);
 
+    private string? _exportJson;
+
     // Null withdraws a previous download while its declaration is being replaced.
     public string? ExportJson() => _disposed || _exportSuspended || _declaration == null || _applied == null
-        ? null : PersonalizationJson.Write(_declaration, _applied);
+        ? null : _exportJson ??= PersonalizationJson.Write(_declaration, _applied);
 
     internal string? HomeGroupKey(string fieldId) =>
         _declaration?.Entries.FirstOrDefault(node => node.Id == fieldId)?.ParentKey;
 
-    internal FieldOptions? Inspect(string id) =>
-        LayoutEditor.Inspect(_declaration!, _applied!, id, _result);
+    // Capture this exact publication. An old view must never inspect a later declaration.
+    internal Lazy<System.Collections.Immutable.ImmutableArray<FieldOptions>> FieldOptions()
+    {
+        var declaration = _declaration!;
+        var preferences = _applied!;
+        var result = _result!;
+        return new(() => LayoutEditor.InspectAll(declaration, preferences, result));
+    }
 
     // Reuse the normal publication path. Candidate resolutions never trigger callbacks.
     internal async Task<string?> ApplyAsync(string id, LayoutEdit edit)
@@ -74,6 +83,9 @@ public partial class SivasScreen : IAsyncDisposable
     private EditContext? _boundForm;
     private PersonalizationSession? _boundSession;
     private bool _disposed;
+    private readonly CancellationTokenSource _lifetime = new();
+    private BrowserConnection? _standalone;
+    private BrowserConnection Connection => Owner?.Connection ?? (_standalone ??= new(StateHasChanged));
 
     protected override void OnInitialized()
     {
@@ -95,6 +107,12 @@ public partial class SivasScreen : IAsyncDisposable
         }
         if (Owner != null)
             Owner.Screen = this;
+        var view = Owner == null ? StandaloneView : Owner.Commands?.View;
+        if (_view != view)
+        {
+            _view?.Detach(this);
+            _view = view;
+        }
         _boundForm = Form;
         _boundSession = Session;
         _registry.Begin();
@@ -116,17 +134,21 @@ public partial class SivasScreen : IAsyncDisposable
 
     private async Task<IJSObjectReference> CreateReaderAsync()
     {
-        await using var module = await JS.InvokeAsync<IJSObjectReference>("import",
-            "./_content/Sivas.Personalization.Blazor/SivasScreen.razor.js");
-        return await module.InvokeAsync<IJSObjectReference>("createReader", _reference);
+        var lifetime = _lifetime.Token;
+        await using var module = await Connection.ImportAsync(JS,
+            "./_content/Sivas.Personalization.Blazor/SivasScreen.razor.js", lifetime);
+        return await Connection.InvokeAsync(() => module.InvokeAsync<IJSObjectReference>("createReader", _reference), lifetime);
     }
 
     public async ValueTask DisposeAsync()
     {
         _disposed = true;
+        _lifetime.Cancel();
+        _lifetime.Dispose();
+        _standalone?.Dispose();
         if (Owner?.Screen == this)
             Owner.Screen = null;
-        Configurator?.Detach(this);
+        _view?.Detach(this);
         _presentation?.TrySetResult();
         _notifications.Clear();
         try
@@ -136,7 +158,7 @@ public partial class SivasScreen : IAsyncDisposable
             await using var reader = await _reader;
             await reader.InvokeVoidAsync("disconnect");
         }
-        catch (JSDisconnectedException)
+        catch (Exception ex) when (ex is JSDisconnectedException or OperationCanceledException)
         {
             // The browser has already gone away.
         }
@@ -153,7 +175,9 @@ public partial class SivasScreen : IAsyncDisposable
         if (_disposed || version != _registry.OrderRevision)
             return [];
 
-        var order = await reader.InvokeAsync<int[]>("read", markers, version);
+        var order = await Connection.InvokeAsync(() => version == _registry.OrderRevision
+            ? reader.InvokeAsync<int[]>("read", markers, version)
+            : ValueTask.FromResult(Array.Empty<int>()), _lifetime.Token);
         if (_disposed || version != _registry.OrderRevision)
             return [];
         if (!order.Order().SequenceEqual(Enumerable.Range(0, markers.Length)))
@@ -178,28 +202,14 @@ public partial class SivasScreen : IAsyncDisposable
         var pending = _order;
         if (!pending.IsCompletedSuccessfully && _declaration != null)
         {
-            Configurator?.Suspend(this, _registry.Sections);
+            _view?.Suspend(this, _registry.Sections);
             if (!_exportSuspended)
             {
                 _exportSuspended = true;
                 await OnExportChanged.InvokeAsync(null);
             }
         }
-        int[] order;
-        try
-        {
-            order = await pending;
-        }
-        catch (JSDisconnectedException)
-        {
-            if (_order == pending)
-            {
-                _order = null;
-                if (_reader?.IsFaulted == true)
-                    _reader = null;
-            }
-            return;
-        }
+        var order = await pending;
 
         // Only the latest pass can publish, always using its own current metadata.
         if (_disposed || revision != _registry.Revision || pending != _order)
@@ -223,6 +233,8 @@ public partial class SivasScreen : IAsyncDisposable
         {
             _result = LayoutResolver.Resolve(_declaration!, preferences);
             _applied = preferences;
+            // Live export and Save can share this immutable resolution.
+            _exportJson = null;
             ResolutionCount++;
         }
 
@@ -235,7 +247,7 @@ public partial class SivasScreen : IAsyncDisposable
 
         // Queue all outlet updates before allowing the host to send its browser unlock.
         _presentedRevision = revision;
-        Configurator?.Present(this, result);
+        _view?.Present(this, result);
         _presentation?.TrySetResult();
         _presentation = null;
 

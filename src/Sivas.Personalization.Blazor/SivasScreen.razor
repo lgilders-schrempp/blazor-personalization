@@ -1,3 +1,9 @@
+@if (_standalone?.Interrupted == true)
+{
+    <button type="button" data-sivas-retry @onclick="_standalone.Retry">Retry connection</button>
+}
 <CascadingValue Value="_registry" IsFixed="true">
-    @ChildContent
+    <CascadingValue Value="Session?.Editors">
+        @ChildContent
+    </CascadingValue>
 </CascadingValue>

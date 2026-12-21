@@ -1,0 +1,15 @@
+<SivasSection Id="shipment" MinWidthPercent="40">
+    <SivasGroup Id="dispatch" Title="Dispatch">
+        <SivasInputText Id="carrier" Label="Carrier" @bind-Value="Shipment.Carrier" WidthPercent="50" />
+        <SivasDatePicker TValue="DateTime?" Id="pickup" Label="Pickup date" DateFormat="yyyy-MM-dd"
+                         AllowClear @bind-Value="Shipment.Pickup" WidthPercent="50" CanMove />
+    </SivasGroup>
+    <SivasGroup Id="route" Title="Route">
+        <SivasInputText Id="depot" Label="Depot" @bind-Value="Shipment.Depot" WidthPercent="50" />
+        <SivasInputText Id="tracking" Label="Tracking number" @bind-Value="Shipment.Tracking" WidthPercent="50" />
+    </SivasGroup>
+</SivasSection>
+
+@code {
+    [Parameter, EditorRequired] public Shipment Shipment { get; set; } = default!;
+}

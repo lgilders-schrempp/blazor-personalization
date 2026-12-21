@@ -1,0 +1,62 @@
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.AspNetCore.Components.Web
+@using Sivas.Personalization.Blazor
+@using Sivas.Personalization.Core
+@using Sivas.Personalization.Radzen
+
+@* A raw session has no SivasForm. The popup must follow the actual lock inside the layout boundary. *@
+<div data-sivas-content>
+    <fieldset data-sivas-business data-standalone>
+        <EditForm Model="this">
+            <SivasScreen LayoutSession="_session">
+                <SivasSection Id="test">
+                    <SivasGroup Id="test-group">
+                        <SivasTextBox Id="standalone-text" Label="Carrier" @bind-Value="_text" @bind-Value:after="Pause" />
+                        <SivasDatePicker TValue="DateTime?" DateFormat="yyyy-MM-dd" Id="standalone-date" Label="Second date"
+                                         @bind-Value="_date" @bind-Value:after="Pause" />
+                    </SivasGroup>
+                </SivasSection>
+            </SivasScreen>
+        </EditForm>
+    </fieldset>
+</div>
+<button data-probe @onclick="Probe">Probe entry</button>
+<button data-finish disabled="@(_completion == null)" @onclick="Finish">Release callback</button>
+<output data-attempts>@_attempts</output>
+<output data-locks>@_locks</output>
+
+@code {
+    private PersonalizationSession _session = default!;
+    private DateTime? _date = new(2026, 12, 21);
+    private TaskCompletionSource? _completion;
+    private string _text = "";
+    private int _attempts, _locks;
+
+    protected override void OnInitialized()
+    {
+        // Count requests reaching the host. This probe never grants a business lock.
+        _session = new(Personalization.Empty, () =>
+        {
+            _locks++;
+            return Task.FromResult(false);
+        });
+    }
+
+    private async Task Probe()
+    {
+        await _session.TryPreviewAsync(_session.Accepted);
+        _attempts++;
+    }
+
+    private Task Pause()
+    {
+        _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        return _completion.Task;
+    }
+
+    private void Finish()
+    {
+        _completion?.TrySetResult();
+        _completion = null;
+    }
+}

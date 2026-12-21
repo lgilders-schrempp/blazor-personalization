@@ -1,0 +1,42 @@
+<SivasSection Id="order">
+    <SivasGroup Id="details" Title="Order details">
+        @if (Native)
+        {
+            <SivasInputText Id="customer" Label="Customer" Layout="Wide" @bind-Value="Order.Customer" />
+            <SivasInputText Id="reference" Label="Purchase order" Layout="Half" @bind-Value="Order.Reference" />
+            <SivasInputText Id="contact" Label="Contact" Layout="Half" @bind-Value="Order.Contact" />
+        }
+        else
+        {
+            <SivasTextBox Id="customer" Label="Customer" Layout="Wide" @bind-Value="Order.Customer" />
+            <SivasTextBox Id="reference" Label="Purchase order" Layout="Half" @bind-Value="Order.Reference" />
+            <SivasTextBox Id="contact" Label="Contact" Layout="Half" @bind-Value="Order.Contact" />
+        }
+    </SivasGroup>
+    <SivasGroup Id="shipping" Title="Delivery">
+        @if (Native)
+        {
+            <SivasInputText Id="carrier" Label="Carrier" Layout="Half" @bind-Value="Order.Carrier" />
+            <SivasInputDate TValue="DateTime?" Id="deliveryDate" Label="Delivery date" Layout="DateWidth"
+                            @bind-Value="Order.DeliveryDate" />
+            <SivasInputText Id="destination" Label="Destination" Layout="Wide" @bind-Value="Order.Destination" />
+        }
+        else
+        {
+            <SivasTextBox Id="carrier" Label="Carrier" Layout="Half" @bind-Value="Order.Carrier" />
+            <SivasDatePicker TValue="DateTime?" Id="deliveryDate" Label="Delivery date" Layout="DateWidth"
+                             DateFormat="yyyy-MM-dd" AllowClear @bind-Value="Order.DeliveryDate" />
+            <SivasTextBox Id="destination" Label="Destination" Layout="Wide" @bind-Value="Order.Destination" />
+        }
+    </SivasGroup>
+</SivasSection>
+
+@code {
+    [Parameter, EditorRequired] public SalesOrder Order { get; set; } = default!;
+    [Parameter] public bool Native { get; set; }
+
+    // Both implementations share the same layout keys and constraints.
+    private static readonly LayoutOptions Wide = new(100, 25, 100, CanMove: true);
+    private static readonly LayoutOptions DateWidth = new(50, 40, 100, CanMove: true);
+    private static readonly LayoutOptions Half = new(50, 25, 100, CanMove: true);
+}

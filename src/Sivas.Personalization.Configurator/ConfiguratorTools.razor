@@ -1,0 +1,16 @@
+@implements IDisposable
+
+<link rel="stylesheet" href="_content/Sivas.Personalization.Configurator/groups.css" />
+<CascadingValue Value="_state" IsFixed="true">
+    <SelectionLayer />
+    <PropertyPanel />
+</CascadingValue>
+
+@code {
+    [Parameter, EditorRequired] public LayoutEditorView View { get; set; } = default!;
+    private readonly ConfiguratorState _state = new();
+
+    protected override void OnParametersSet() => _state.Bind(View);
+
+    public void Dispose() => _state.Unbind();
+}

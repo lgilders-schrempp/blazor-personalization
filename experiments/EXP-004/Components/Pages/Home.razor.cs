@@ -122,7 +122,7 @@ public partial class Home : IDisposable
 
     private async Task ChangeFixtureAsync(Action change)
     {
-        if (!await _owner.TryChangeAsync(change))
+        if (!await _owner.TryUpdateStructureAsync(change))
             _status = "Finish editing the order before changing the example.";
     }
 

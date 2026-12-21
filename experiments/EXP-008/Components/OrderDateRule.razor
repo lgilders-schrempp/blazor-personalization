@@ -1,0 +1,8 @@
+@* The order opts into strict dates. Other screens can use the picker's parser. *@
+<order-date-rule for="@InputId" accepted="@(Accepted?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture))" reselected="@Reselected" role="alert" data-date-error hidden>Enter a complete date in YYYY-MM-DD format.</order-date-rule>
+
+@code {
+    [Parameter, EditorRequired] public DateTime? Accepted { get; set; }
+    [Parameter] public int Reselected { get; set; }
+    [Parameter, EditorRequired] public string InputId { get; set; } = "";
+}

@@ -3,7 +3,7 @@
 @if (Registry is null)
 {
     <SivasScreen Preferences="Preferences" LayoutSession="LayoutSession" EditSession="EditSession" OnResolved="NotifyStandalone">
-        <SivasSection Id="@Id" Layout="Layout" IsAuthorized="IsAuthorized" IsVisible="IsVisible">
+        <SivasSection Id="@Id" Layout="@EffectiveLayout()" IsAuthorized="IsAuthorized" IsVisible="IsVisible">
             @ChildContent
         </SivasSection>
     </SivasScreen>

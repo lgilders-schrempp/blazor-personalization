@@ -1,0 +1,31 @@
+@page "/"
+@page "/{Mode}"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+
+<header class="masthead">
+    <strong>EXP-009 · External popups</strong>
+    <nav>
+        <a href="/">Generic protection</a>
+        <a href="/lazy">On demand</a>
+        <a href="/pair">Two forms</a>
+        <a href="/baseline">EXP-008 calendar</a>
+        <a href="/control">Stock configurator</a>
+        <a href="/plain">Without configurator</a>
+    </nav>
+</header>
+<main class="shell">
+    @if (_show)
+    {
+        <PopupOrder Prefix="first-" Mode="@Mode" />
+    }
+    @if (Mode == "pair")
+    {
+        <PopupOrder Prefix="second-" Mode="@Mode" />
+    }
+    <button type="button" class="secondary" data-mount @onclick="() => _show = !_show">@(_show ? "Remove first form" : "Restore first form")</button>
+</main>
+
+@code {
+    [Parameter] public string? Mode { get; set; }
+    private bool _show = true;
+}

@@ -1,0 +1,39 @@
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.AspNetCore.Components.Web
+@using Sivas.Personalization.Blazor
+@using Sivas.Personalization.Core
+@using Sivas.Personalization.Configurator
+
+<SivasForm @ref="_form" RecordKey="1" EditContext="_context" IdPrefix="first-"
+           Configurator="SivasConfigurator.Default" OnLayoutChanged="json => _json = json">
+    <ChildContent>
+        <SivasSection Id="order">
+            <SivasGroup Id="details" Title="Order details">
+                <SivasLayoutItem Id="deliveryDate" Layout="@(new LayoutOptions(60, 25, 75))" WidthPercent="50" CanMove>
+                    <label for="first-deliveryDate">Delivery date</label>
+                    <InputDate id="first-deliveryDate" @bind-Value="_date" />
+                </SivasLayoutItem>
+                <SivasLayoutItem Id="reference"><span>Reference</span></SivasLayoutItem>
+            </SivasGroup>
+            <SivasGroup Id="shipping" Title="Shipping" Layout="@(new LayoutOptions(MaxWidthPercent: 50))">
+                <SivasLayoutItem Id="tracking"><span>Tracking</span></SivasLayoutItem>
+            </SivasGroup>
+        </SivasSection>
+    </ChildContent>
+</SivasForm>
+<label>Layout JSON <input data-import @bind="_import" /></label>
+<button data-apply @onclick="Import">Apply layout</button>
+<pre data-json>@_json</pre>
+
+@code {
+    private SivasForm _form = default!;
+    private EditContext _context = default!;
+    private DateTime? _date = new(2026, 12, 21);
+    private string _import = "";
+    private string? _json;
+    private int _revision;
+
+    protected override void OnInitialized() => _context = new(this);
+
+    private Task Import() => _form.ReceiveAsync(PersonalizationJson.Read(_import), ++_revision);
+}

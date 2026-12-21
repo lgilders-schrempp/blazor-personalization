@@ -8,6 +8,7 @@
 
     <ItemGroup>
         <ProjectReference Include="../../src/Sivas.Personalization.Core/Sivas.Personalization.Core.csproj" />
+        <Compile Include="../../experiments/EXP-007/Core/InsertionProjection.cs" Link="InsertionProjection.cs" />
         <Content Include="../../experiments/EXP-003/Datasets/*.json"
                  Link="Datasets/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>

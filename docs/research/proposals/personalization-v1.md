@@ -28,6 +28,8 @@ One document applies to one screen selected by the host. [Screen-wide coordinati
 - **Order.** The largest encodable slot is `2147483647`. The reader rejects `2147483648` as an invalid property. A valid slot beyond the resolved group size instead produces `OrderOutOfRange` during placement.
 - **Nesting.** Count the root object as depth 1. Each nested object or array adds one level, including inside unknown properties. Depth 64 is valid. At depth 65 the reader rejects the entire document with `InvalidDocument` and uses application defaults.
 
+[EXP-018](../experiments/EXP-018-reflection-free-numbers.md) verifies these numeric limits in ordinary and fully trimmed .NET 10 consumers with the same public reader.
+
 A rejected width or order produces `InvalidProperty` for that property. Independent valid settings still apply. In every case the original input remains available.
 
 ## Resolving placement
@@ -53,6 +55,12 @@ Follow the [design rules](../mvp-design.md#resolution-rules) for permission inhe
 Add optional properties under version 1 only when older readers can safely ignore them. Within the [input limits](#input-limits), skip unknown properties with a diagnostic and leave the input intact. Change the version when an existing property changes meaning or ignoring a new property would change required behavior.
 
 Use the schema to check authored datasets. Its three width alternatives cover scales up to 26, 27 and 28 within the coefficient limit. Some validators round numbers before checking them. Pass the original JSON to the reader to verify exact precision and maximum nesting. Runtime resolution can recover valid parts of a document that fails a property check. The current screen determines which IDs, destinations, positions and widths are allowed.
+
+## Exporting orders
+
+WEB-041 describes the current authorized layout. Export drops denied, blocked, out-of-range and losing slot requests. A resident requesting its declared slot keeps that reservation only if removing it would change placement. A winning explicit change of slot or an explicit position in a new container remains a preference. The replay must give the same placement on the same declarations.
+
+WEB-043 preserves the original import separately. For example, when two fields request slot 2, removing the winner in a later declaration can make the original losing request valid. Reopening the exported JSON does not restore that losing request. Keep the source if later re-evaluation matters.
 
 ## Ordering options
 

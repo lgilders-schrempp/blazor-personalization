@@ -1,0 +1,59 @@
+@page "/editor-checks"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+
+<main class="shell">
+    <h1>Editor lifetime checks</h1>
+    <div>
+        <button id="remove" @onclick="() => _editor = null">Remove editor</button>
+        <button id="replace" @onclick="() => _editor = CompactEditor.Definition">Replace editor</button>
+        <button id="unmount" @onclick="() => _mounted = false">Unmount</button>
+        <button id="arm" @onclick="Arm">Save on withdrawal</button>
+        <button id="late" @onclick="ReplayAsync">Replay old commands</button>
+        <button id="receive" @onclick="ReceiveAsync">Deliver layout</button>
+        <select id="veto" aria-label="Business state" @bind="_veto" @bind:after="Validate">
+            <option value="">Ready</option>
+            <option value="dirty">Dirty</option>
+            <option value="saving">Saving</option>
+            <option value="invalid">Invalid</option>
+        </select>
+    </div>
+    @if (_mounted)
+    {
+        <SivasForm @ref="_form" RecordKey="@(1)" EditContext="_context" Configurator="_editor"
+                   IsDirty="@(() => _veto == "dirty")" IsSaving="@(() => _veto == "saving")"
+                   Initial="_initial" OnLayoutChanged="Write">
+            <SivasSection Id="order">
+                <SivasGroup Id="details">
+                    <SivasLayoutItem Id="customer" Layout="@(new LayoutOptions(100))">
+                        <input id="customer" aria-label="Customer" />
+                    </SivasLayoutItem>
+                </SivasGroup>
+            </SivasSection>
+        </SivasForm>
+    }
+    <p>Layout writes <output id="writes">@_writes</output></p>
+    <p>Withdrawals <output id="withdrawals">@_withdrawals</output></p>
+    <p>Replays <output id="replays">@_replays</output></p>
+    <p>Deliveries <output id="deliveries">@_deliveries</output></p>
+    <pre id="json">@_json</pre>
+</main>
+
+@code {
+    private RenderFragment Actions(LayoutCommands commands)
+    {
+        _current = commands;
+        return @<div>
+            @if (commands.IsPreviewing)
+            {
+                <button id="edit" @onclick="@(() => commands.View.Current!.ApplyAsync("customer", new LayoutEdit.Width(55)))">Resize</button>
+                <button id="capture" @onclick="() => _old = commands">Hold commands</button>
+                <button id="cancel" @onclick="() => commands.FinishAsync(false)">Cancel</button>
+                <button id="save" @onclick="() => commands.FinishAsync(true)">Save</button>
+            }
+            else
+            {
+                <button id="enter" disabled="@commands.Busy" @onclick="commands.EnterAsync">Enter</button>
+            }
+        </div>;
+    }
+}

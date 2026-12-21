@@ -1,0 +1,19 @@
+<Project>
+    <!-- These are application fixtures. None is built into an optional library. -->
+    <ItemGroup>
+        <PackageReference Include="Radzen.Blazor" Version="13.6.1" />
+        <Compile Include="../EXP-014.Shared/Program.cs" Link="Program.cs" />
+        <Compile Include="../EXP-014.Shared/GuardedOrder.razor.cs" Link="Components/GuardedOrder.razor.cs" />
+        <Compile Include="../EXP-013/Components/GuardedOrder.Delivery.cs" Link="Components/GuardedOrder.Delivery.cs" />
+        <RazorComponent Include="../EXP-014.Shared/App.razor" Link="Components/App.razor" />
+        <RazorComponent Include="../EXP-014.Shared/GuardedOrder.razor" Link="Components/GuardedOrder.razor" />
+        <RazorComponent Include="../EXP-009/Components/TrialDate.razor" Link="Components/TrialDate.razor" />
+        <RazorComponent Include="../EXP-009/Components/TrialList.razor" Link="Components/TrialList.razor" />
+        <RazorComponent Include="../EXP-011/Components/TrialText.razor" Link="Components/TrialText.razor" />
+        <RazorComponent Include="../EXP-008/Components/OrderDateRule.razor" Link="Components/OrderDateRule.razor" />
+        <Content Include="../EXP-008/wwwroot/orderDate.js" Link="Fixtures/orderDate.js" CopyToOutputDirectory="PreserveNewest" />
+        <Content Include="../EXP-005/wwwroot/app.css" Link="Fixtures/app.css" CopyToOutputDirectory="PreserveNewest" />
+        <Content Include="../EXP-013/wwwroot/lab.css" Link="Fixtures/lab.css" CopyToOutputDirectory="PreserveNewest" />
+        <Content Include="../EXP-014.Shared/shipmentSearch.js" Link="Fixtures/shipmentSearch.js" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+</Project>

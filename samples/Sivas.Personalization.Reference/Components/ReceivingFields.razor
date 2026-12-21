@@ -1,0 +1,18 @@
+<SivasSection Id="receiving" MinWidthPercent="40">
+    <SivasGroup Id="inspection" Title="Inspection">
+        <SivasInputText Id="inspector" Label="Inspector" @bind-Value="Receipt.Inspector" WidthPercent="50" CanMove />
+        <SivasInputText Id="note" Label="Inspection note" @bind-Value="Receipt.Note" WidthPercent="50" CanMove />
+    </SivasGroup>
+    <SivasGroup Id="checks" Title="Checks">
+        <SivasLayoutItem Id="packaging" Layout="@(new LayoutOptions(50))">
+            <label class="check"><InputCheckbox @bind-Value="Receipt.PackagingIntact" /> Packaging intact</label>
+        </SivasLayoutItem>
+        <SivasLayoutItem Id="quantity" Layout="@(new LayoutOptions(50))">
+            <label class="check"><InputCheckbox @bind-Value="Receipt.QuantityVerified" /> Quantity verified</label>
+        </SivasLayoutItem>
+    </SivasGroup>
+</SivasSection>
+
+@code {
+    [Parameter, EditorRequired] public Receipt Receipt { get; set; } = default!;
+}

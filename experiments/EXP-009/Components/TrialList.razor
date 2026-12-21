@@ -1,0 +1,15 @@
+@inherits SivasEditor
+
+@* Same shared binding guard with a filterable, single-selection list. *@
+<SivasLayoutItem Reservation="Reservation">
+    <label for="@InputId">Carrier</label>
+    <RadzenDropDown TValue="string" Name="@InputId" Data="_carriers" AllowFiltering
+                    Value="@Value" ValueChanged="Track(ValueChanged)" ValueExpression="ValueExpression" />
+</SivasLayoutItem>
+
+@code {
+    private static readonly string[] _carriers = ["North", "South", "East", "West"];
+    [Parameter] public string Value { get; set; } = "";
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+    [Parameter] public Expression<Func<string>>? ValueExpression { get; set; }
+}

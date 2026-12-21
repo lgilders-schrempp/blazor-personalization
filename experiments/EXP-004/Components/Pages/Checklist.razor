@@ -11,7 +11,7 @@
     </div>
 </header>
 
-<SivasPersonalization @ref="_owner" RecordKey="@RecordId" Form="_context" IsDirty="() => ChangedItems.Any()"
+<SivasPersonalization Configurator="@SivasConfigurator.Default" @ref="_owner" RecordKey="@RecordId" Form="_context" IsDirty="() => ChangedItems.Any()"
                       IsSaving="() => _saving" Save="SaveAsync" Discard="Discard">
 <main class="shell">
     <div class="intro">

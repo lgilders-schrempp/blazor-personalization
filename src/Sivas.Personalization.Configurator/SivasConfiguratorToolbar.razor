@@ -1,0 +1,36 @@
+@if (Previewing)
+{
+    <button type="button" class="secondary" id="@(IdPrefix)cancel-layout" @onclick="() => OnExit.InvokeAsync(false)">Cancel</button>
+    <button type="button" class="primary" id="@(IdPrefix)save-layout" disabled="@(SavingLayout)"
+            @onclick="() => OnExit.InvokeAsync(true)">@(SavingLayout ? "Saving…" : "Save layout")</button>
+}
+else
+{
+    <button type="button" class="primary" id="@(IdPrefix)personalize" @ref="_enter" disabled="@Busy"
+            @onmousedown:preventDefault @onclick="OnEnter">Personalize</button>
+}
+<button type="button" class="secondary" id="@(IdPrefix)reset" disabled="@Busy" @onmousedown:preventDefault @onclick="OnReset">Reset layout</button>
+
+@code {
+    [Parameter] public string IdPrefix { get; set; } = "";
+    [Parameter] public bool SavingLayout { get; set; }
+    [Parameter] public bool Previewing { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter, EditorRequired] public EventCallback OnEnter { get; set; }
+    [Parameter, EditorRequired] public EventCallback<bool> OnExit { get; set; }
+    [Parameter, EditorRequired] public EventCallback OnReset { get; set; }
+
+    private ElementReference _enter;
+    private bool _returnFocus;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (Previewing)
+            _returnFocus = true;
+        else if (_returnFocus && !Busy)
+        {
+            _returnFocus = false;
+            await _enter.FocusAsync(preventScroll: true);
+        }
+    }
+}

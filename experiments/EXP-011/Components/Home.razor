@@ -1,0 +1,36 @@
+@page "/"
+@page "/{Mode}"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+
+<header class="masthead">
+    <strong>EXP-011 · Continuous editing</strong>
+    <nav>
+        <a href="/">A · Business</a>
+        <a href="/interaction">B · Interaction</a>
+        <a href="/explicit">C · Explicit</a>
+        <a href="/pair">Two forms</a>
+    </nav>
+</header>
+<main class="shell">
+    @if (_show)
+    {
+        <ContinuousForm Prefix="first-" Policy="@Strategy" />
+    }
+    @if (Mode == "pair")
+    {
+        <ContinuousForm Prefix="second-" Policy="DeliveryPolicy.Interaction" />
+    }
+    <button class="secondary" data-mount @onclick="() => _show = !_show">@(_show ? "Remove first form" : "Restore first form")</button>
+</main>
+
+@code {
+    [Parameter] public string? Mode { get; set; }
+    private bool _show = true;
+
+    private DeliveryPolicy Strategy => Mode switch
+    {
+        "interaction" or "pair" => DeliveryPolicy.Interaction,
+        "explicit" => DeliveryPolicy.Explicit,
+        _ => DeliveryPolicy.Business
+    };
+}

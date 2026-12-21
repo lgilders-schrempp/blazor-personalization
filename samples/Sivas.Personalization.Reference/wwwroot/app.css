@@ -1,0 +1,126 @@
+:root {
+    color-scheme: light;
+    font: 15px/1.5 "Segoe UI", system-ui, sans-serif;
+    --ink: #152c40;
+    --muted: #50677b;
+    --line: #d3dee6;
+    --teal: #006d62;
+    --pale: #e6f5f1;
+    --danger: #a72637;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; background: #f3f6f9; color: var(--ink); }
+.shell { width: min(1120px, 94%); margin: auto; }
+.masthead { color: white; background: #142e43; }
+.masthead .shell, nav, .sivas-form-header, .actions, .footer, .notice {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+.masthead .shell { gap: 32px; }
+.brand { font-size: 1.24rem; font-weight: 800; letter-spacing: .12em; }
+.sample { margin-left: auto; color: #b6cbd9; font-size: .88rem; }
+button, input, textarea { font: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: default; opacity: .65; }
+nav { gap: 0; }
+nav button {
+    background: transparent;
+    border: 0;
+    border-bottom: 3px solid transparent;
+    color: #c8d8e4;
+    font-size: .93rem;
+    font-weight: 600;
+    padding: 20px 16px 17px;
+}
+nav button:hover, nav button[aria-current] { background: #203d54; color: white; }
+nav button[aria-current] { border-color: #53d9be; }
+:focus-visible { outline: 3px solid #228cd1; outline-offset: 3px; }
+nav :focus-visible { outline-offset: -4px; }
+
+main.shell { padding: clamp(24px, 5vw, 58px) 0; }
+.sivas-form-header, .footer { justify-content: space-between; gap: 18px; }
+.sivas-form-header { margin-bottom: 26px; }
+.number { color: var(--teal); font-weight: 700; font-size: .86rem; letter-spacing: .08em; }
+h1 { margin: 4px 0 0; font-size: 2rem; line-height: 1.2; letter-spacing: -.025em; }
+h2 { margin: 0 0 20px; font-size: 1.12rem; }
+.primary, .secondary {
+    background: white;
+    padding: 9px 15px;
+    color: var(--ink);
+    border: 1px solid #b9c9d6;
+    border-radius: 6px;
+    font-weight: 600;
+    font-size: .92rem;
+    line-height: 1.4;
+}
+.secondary:hover { background: #e9f0f5; }
+.primary { color: white; background: var(--teal); border-color: var(--teal); }
+.primary:hover { background: #00594f; }
+.notice { padding: 14px; margin-bottom: 16px; background: var(--pale); color: #00594f; border-left: 4px solid var(--teal); }
+.notice p { margin: 0; }
+.notice.pending { background: #fff3da; color: #674112; border-color: #bf812b; justify-content: space-between; }
+
+.business { min-width: 0; padding: 0; border: 0; margin: 0; }
+.sivas-section, .transfer {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+}
+.sivas-group {
+    min-width: 0;
+    padding: clamp(16px, 2vw, 26px);
+    background: white;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    box-shadow: 0 2px 3px #14283e08;
+}
+.sivas-item { min-width: 0; }
+/* Allow a date to wrap before its calendar controls displace the text. */
+.sivas-section .sivas-item:is([data-item="deliveryDate"], [data-item="pickup"]) {
+    min-width: min(100%, 12rem);
+}
+.sivas-item label, .layout label {
+    display: block;
+    margin-bottom: 6px;
+    overflow-wrap: anywhere;
+    font-size: .89rem;
+    font-weight: 600;
+}
+.sivas-item input:not([type=checkbox]), .layout textarea {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    height: 40px;
+    padding: 7px 10px;
+    border: 1px solid #adbecc;
+    border-radius: 5px;
+    background: white;
+    color: var(--ink);
+}
+.sivas-item .check { display: flex; align-items: center; gap: 8px; }
+.check input { width: 18px; height: 18px; accent-color: var(--teal); }
+.sivas-item input.invalid { border-color: var(--danger); }
+.validation-message { font-size: .88rem; color: var(--danger); }
+.footer { margin: 20px 0 32px; }
+.footer span, .hint { color: var(--muted); font-size: .9rem; }
+.layout { border-block: 1px solid var(--line); padding: 16px 0; }
+summary { cursor: pointer; font-weight: 600; }
+.transfer { margin-top: 16px; }
+.layout textarea { height: auto; margin: 8px 0; resize: vertical; font: .85rem/1.5 Consolas, monospace; }
+.layout a { color: var(--teal); }
+
+@media (max-width: 820px) {
+    .sivas-section, .transfer { grid-template-columns: minmax(0, 1fr); }
+    .sample { display: none; }
+    .masthead .shell { gap: 8px; }
+}
+@media (max-width: 580px) {
+    .masthead .shell { padding-top: 12px; }
+    nav { width: 100%; }
+    nav button { padding: 12px 6px; flex: auto; font-size: .8rem; }
+    .actions { gap: 6px; }
+    .primary, .secondary { padding: 8px 10px; }
+}

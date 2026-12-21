@@ -130,12 +130,20 @@ public static class LayoutResolver
         ImmutableArray<LayoutDiagnostic>.Builder diagnostics)
     {
         var slots = new Placement?[members.Count];
-        var placed = new HashSet<string>(StringComparer.Ordinal);
+        FillSlots(members, sectionKey, diagnostics, slots, new bool[members.Count]);
+        return [.. slots.Select((member, index) => member!.At(index + 1))];
+    }
 
-        void Place(Placement member, int slot)
+    // The editor can replay an order in the same buffer when testing reservations.
+    internal static void FillSlots(List<Placement> members, string sectionKey,
+        ImmutableArray<LayoutDiagnostic>.Builder diagnostics, Placement?[] slots, bool[] placed)
+    {
+        Array.Clear(slots);
+        Array.Clear(placed);
+        void Place(int index, int slot)
         {
-            slots[slot - 1] = member;
-            placed.Add(member.Item.Key);
+            slots[slot - 1] = members[index];
+            placed[index] = true;
         }
 
         // Pack fixed residents from the right only when shrinking membership forces them left.
@@ -146,13 +154,14 @@ public static class LayoutResolver
             if (member.Incoming || member.CanReorder)
                 continue;
             int slot = Math.Min(lastFree, member.OriginalOrder);
-            Place(member, slot);
+            Place(index, slot);
             lastFree = slot - 1;
         }
 
         // Membership lists are already in screen traversal order, including arrivals.
-        foreach (var member in members)
+        for (int index = 0; index < members.Count; index++)
         {
+            var member = members[index];
             if (member.RequestedOrder is not { } slot)
                 continue;
 
@@ -164,7 +173,7 @@ public static class LayoutResolver
             else if (slot > slots.Length)
                 Warn("OrderOutOfRange", "The requested position exceeds the group size.");
             else if (slots[slot - 1] is not { } occupant)
-                Place(member, slot);
+                Place(index, slot);
             else if (!occupant.CanReorder)
                 Warn("FixedSlot", "The requested position belongs to a fixed resident.");
             else
@@ -173,15 +182,56 @@ public static class LayoutResolver
 
         // Fill holes with locals first, then arrivals. Hidden items still occupy a slot.
         int next = 0;
-        foreach (var member in members.Where(m => !m.Incoming).Concat(members.Where(m => m.Incoming)))
+        for (int pass = 0; pass < 2; pass++)
+        for (int index = 0; index < members.Count; index++)
         {
-            if (placed.Contains(member.Item.Key))
+            if (placed[index] || members[index].Incoming != (pass == 1))
                 continue;
             while (slots[next] != null)
                 next++;
-            Place(member, next + 1);
+            Place(index, next + 1);
         }
-        return [.. slots.Select((member, index) => member!.At(index + 1))];
+    }
+
+    // Each attempt changes only an order request. Membership and widths remain
+    // fixed, so comparing slot keys suffices. Accepted reductions can accumulate.
+    internal sealed class SlotTrial
+    {
+        private readonly List<Placement> _members;
+        private readonly Dictionary<string, int> _indices;
+        private readonly Placement?[] _slots;
+        private readonly bool[] _placed;
+        private readonly string _section;
+        private readonly ImmutableArray<LayoutDiagnostic>.Builder _diagnostics;
+
+        public SlotTrial(List<Placement> members, string section,
+            ImmutableArray<LayoutDiagnostic>.Builder diagnostics)
+        {
+            _members = members;
+            _indices = _members.Select((m, i) => (m.Item.Id, i)).Where(pair => pair.Id != null)
+                .ToDictionary(pair => pair.Id!, pair => pair.i);
+            _slots = new Placement?[_members.Count];
+            _placed = new bool[_members.Count];
+            _section = section;
+            _diagnostics = diagnostics;
+        }
+
+        public bool Contains(string key) => _indices.ContainsKey(key);
+
+        public bool MatchesWithout(string key, IReadOnlyList<ResolvedItem> expected, bool commit = false,
+            Func<ImmutableArray<LayoutDiagnostic>.Builder, bool>? accept = null)
+        {
+            var index = _indices[key];
+            var member = _members[index];
+            _members[index] = member with { RequestedOrder = null };
+            _diagnostics.Clear();
+            FillSlots(_members, _section, _diagnostics, _slots, _placed);
+            bool matches = accept == null || accept(_diagnostics);
+            for (int i = 0; matches && i < _slots.Length; i++)
+                matches = _slots[i]!.Item.Key == expected[i].Key;
+            if (!matches || !commit) _members[index] = member;
+            return matches;
+        }
     }
 
     private static ImmutableArray<LayoutDiagnostic>.Builder CollectDiagnostics(

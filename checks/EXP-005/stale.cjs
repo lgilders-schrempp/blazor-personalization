@@ -84,7 +84,10 @@ async function unrelatedChange({ page, click, field, wait }, custom, partial) {
     const units = field('checklist-quantity-1');
     const note = field('checklist-note-1');
     // 012 can send a native change on blur without changing the model value 12.
+    // focus() can return while the form is still disabled during startup.
+    await page.locator('#checklist-quantity-1:enabled').waitFor();
     await units.focus();
+    assert.ok(await units.evaluate(input => input === document.activeElement));
     await page.keyboard.press('Control+a');
     await page.keyboard.type(partial ? '-' : '012');
     await click('personalize');

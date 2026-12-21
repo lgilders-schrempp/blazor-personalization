@@ -1,0 +1,23 @@
+@page "/dense-checks"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+
+@* Exercise the full browser representation of the Core inspection budget. *@
+<SivasForm RecordKey="1" EditContext="_context" Configurator="SivasConfigurator.Default">
+    <SivasSection Id="main">
+        @for (int i = 0; i < 20; i++)
+        {
+            int group = i;
+            <SivasGroup Id="@($"group{group}")" Title="@($"Group {group}")">
+                @for (int j = 0; j < 20; j++)
+                {
+                    string id = $"field{group}-{j}";
+                    <SivasLayoutItem Id="@id" Layout="@(new LayoutOptions(50, CanMove: true))"><span>@id</span></SivasLayoutItem>
+                }
+            </SivasGroup>
+        }
+    </SivasSection>
+</SivasForm>
+
+@code {
+    private readonly EditContext _context = new(new object());
+}

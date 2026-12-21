@@ -1,0 +1,32 @@
+@page "/"
+@page "/{Mode}"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+
+<header class="masthead">
+    <strong>EXP-013 · Standard configurator</strong>
+    <nav>
+        <a href="/">Direct</a>
+        <a href="/boundary">Business boundary</a>
+        <a href="/dynamic">Dynamic</a>
+        <a href="/dynamic-boundary">Dynamic with boundary</a>
+        <a href="/lazy">On demand</a>
+        <a href="/pair">Two forms</a>
+    </nav>
+</header>
+<main class="shell">
+    @if (_show)
+    {
+        <GuardedOrder Prefix="first-" Boundary="@(Mode is "boundary" or "dynamic-boundary")" Lazy="@(Mode == "lazy")"
+                      Editor="SivasConfigurator.Default" Dynamic="@(Mode is "dynamic" or "dynamic-boundary")" />
+    }
+    @if (Mode == "pair")
+    {
+        <GuardedOrder Prefix="second-" Editor="SivasConfigurator.Default" />
+    }
+    <button class="secondary" data-mount @onclick="() => _show = !_show">@(_show ? "Remove first form" : "Restore first form")</button>
+</main>
+
+@code {
+    [Parameter] public string? Mode { get; set; }
+    private bool _show = true;
+}

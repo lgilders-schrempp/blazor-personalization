@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <RootNamespace>Experiment</RootNamespace>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+    </PropertyGroup>
+    <ItemGroup>
+        <ProjectReference Include="../../src/Sivas.Personalization.Configurator/Sivas.Personalization.Configurator.csproj" />
+        <ProjectReference Include="../../src/Sivas.Personalization.Blazor/Sivas.Personalization.Blazor.csproj" />
+        <ProjectReference Include="../../src/Sivas.Personalization.Core/Sivas.Personalization.Core.csproj" />
+        <ProjectReference Include="../../src/Sivas.Personalization.Radzen/Sivas.Personalization.Radzen.csproj" />
+        <RazorComponent Include="../EXP-006/Components/ConsumerOrder.razor" Link="Components/ConsumerOrder.razor" />
+        <!-- Reuse the exact input documents and regression fixtures of the comparison. -->
+        <Content Include="../EXP-003/Datasets/*.json" Link="Datasets/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+        <Compile Include="../EXP-003/Components/Datasets.cs" Link="Components/Datasets.cs" />
+        <RazorComponent Include="../EXP-003/Components/Audit/*.razor" Link="Components/Audit/%(Filename)%(Extension)" />
+        <RazorComponent Include="../EXP-003/Components/Pages/RegistrationChecks.razor" Link="Components/Pages/RegistrationChecks.razor" />
+        <RazorComponent Include="../EXP-003/Components/NativeText.razor;../EXP-003/Components/LocalFields.razor" Link="Components/%(Filename)%(Extension)" />
+        <RazorComponent Include="../EXP-016.Combined/Components/Dense.razor;../EXP-016.Combined/Components/ProtectedMoves.razor" Link="Components/Pages/%(Filename)%(Extension)" />
+        <Compile Include="../EXP-005/Components/**/*.cs" Link="Components/%(RecursiveDir)%(Filename)%(Extension)" />
+        <RazorComponent Include="../EXP-005/Components/Pages/*.razor" Link="Components/Pages/%(Filename)%(Extension)" />
+        <Content Include="../EXP-005/wwwroot/app.css" Link="Fixtures/app.css" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+</Project>

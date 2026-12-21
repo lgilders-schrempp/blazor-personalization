@@ -12,6 +12,7 @@ async function GuardedEntry(ctx) {
     await carrier.fill('Unsaved freight');
     await page.keyboard.press('Alt+5');
     await wait('mode', 'Unsaved changes');
+    assert.equal(await page.locator('#reset').isDisabled(), true);
     assert.equal(await read('model-carrier'), 'Nord Cargo');
     assert.equal(await read('changes'), '0 / 0');
     await click('stay');
@@ -281,7 +282,9 @@ async function SaveBoundary(ctx) {
     await click('external');
     await page.locator('#deferred').waitFor();
     await page.locator('[data-dataset=Combined]').click();
-    await click('reset');
+    assert.equal(await page.locator('#reset').isDisabled(), true);
+    // The enabled Default preset still sends a competing request to the guard.
+    await page.locator('[data-dataset=Default]').click();
     assert.equal(await read('active'), 'Default');
     assert.equal(await read('submits'), '0 / 0');
     assert.ok(await quantity.isDisabled());

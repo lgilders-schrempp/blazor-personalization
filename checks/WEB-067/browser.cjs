@@ -1,0 +1,281 @@
+const { assert, run } = require('../EXP-008/browser.cjs');
+
+function local(value) {
+    const url = new URL(value);
+    assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(url.hostname));
+    return url.href;
+}
+
+const native = local(process.env.CONFIGURATOR_ONLY_URL || 'http://127.0.0.1:5369');
+const vendor = local(process.env.RADZEN_ONLY_URL || 'http://127.0.0.1:5370');
+const legacy = local(process.env.STANDALONE_URL || 'http://127.0.0.1:5187');
+const item = '[data-sivas-item][data-item=deliveryDate]';
+const moved = '[data-group=shipping] ' + item;
+
+async function replay({ field, click }, json, width) {
+    await field('#first-deliveryDate:enabled').waitFor();
+    await field('[data-import]').fill(json);
+    await click('[data-apply]');
+    await field(moved + '[data-width="' + width + '"] #first-deliveryDate:enabled').waitFor();
+    assert.equal(await field(item).count(), 1);
+}
+
+async function edit({ page, field, click }, width, move) {
+    const script = page.waitForResponse(response => response.url().endsWith('/SelectionLayer.razor.js'));
+    await click('#first-personalize');
+    await click('[data-select-item=deliveryDate]');
+    await field('[data-edit=width]').fill(String(width));
+    await field('[data-edit=width]').press('Enter');
+    await field(item + '[data-width="' + width + '"]').waitFor();
+    if (move) await field('[data-edit=group]').selectOption('shipping');
+    await field(moved).waitFor();
+    await click('#first-save-layout');
+    await field('#first-deliveryDate:enabled').waitFor();
+    await field('[data-json]:not(:empty)').waitFor();
+    const json = await field('[data-json]').textContent();
+    assert.deepEqual(JSON.parse(json), {
+        version: 1, components: { deliveryDate: { container: 'shipping', widthPercent: width } }
+    });
+    return { json, script: await (await script).text() };
+}
+
+async function assets(page) {
+    return page.evaluate(() => performance.getEntriesByType('resource').map(e => new URL(e.name).pathname));
+}
+
+async function dateStyle({ date }) {
+    const result = await date.evaluate(input => {
+        const picker = input.closest('.rz-datepicker');
+        return [picker.offsetWidth, picker.parentElement.clientWidth,
+            parseFloat(getComputedStyle(input).paddingRight) / parseFloat(getComputedStyle(document.documentElement).fontSize)];
+    });
+    assert.ok(result[0] > 0 && Math.abs(result[0] - result[1]) <= 1, 'Calendar fills its field');
+    assert.equal(result[2], 4, 'Scoped trailing space for calendar buttons');
+}
+
+// Carry the actual exported string through two different processes and back.
+// Both consumers use the same local ID and capabilities as the combined order.
+async function crossEditorReplay(ctx) {
+    const { page, field, click, wait } = ctx;
+    const combined = page.url();
+    await page.goto(native);
+    await field('#first-deliveryDate[type=date]:enabled').waitFor();
+    const first = await edit(ctx, 40, true);
+    assert.ok(!(await assets(page)).some(p => /Radzen/i.test(p)));
+
+    await page.goto(vendor);
+    await replay(ctx, first.json, 40);
+    assert.equal(await field('#first-personalize').count(), 0);
+    await dateStyle(ctx);
+    await click(moved + ' [aria-haspopup=dialog]');
+    await click('body > [role=dialog]:visible [id$="-day-2026-12-23"]');
+    await wait('[data-value]', '2026-12-23');
+    assert.ok(!(await assets(page)).some(p => /Configurator|SelectionLayer/.test(p)));
+
+    await page.goto(combined);
+    await field('#first-personalize:enabled').waitFor();
+    await click('summary');
+    await click('[data-toggle]');
+    await field('#first-personalize').waitFor({ state: 'detached' });
+    await replay(ctx, first.json, 40);
+    await dateStyle(ctx);
+    assert.ok(!(await assets(page)).some(p => /SelectionLayer/.test(p)));
+    await click('[data-toggle]');
+    const second = await edit(ctx, 35, false);
+    assert.ok(first.script === second.script, 'Same configurator JavaScript on both hosts');
+    await wait('[data-writes]', 1);
+    await wait('[data-saves]', 0);
+
+    await page.goto(native);
+    await replay(ctx, second.json, 35);
+    await field(moved + ' input[type=date]').waitFor();
+}
+
+// No vendor assembly or assets are present in this process.
+async function isolatedReorder({ page, field, click }) {
+    await page.goto(native);
+    const group = '[data-group=details] [data-sivas-item]';
+    const order = async expected => page.waitForFunction(([selector, ids]) =>
+        Array.from(document.querySelectorAll(selector), el => el.dataset.item).join(',') === ids,
+        [group, expected]);
+    await order('deliveryDate,reference');
+    await field(item + '[data-width="50"]').waitFor();
+    for (const save of [false, true]) {
+        await click('#first-personalize');
+        await click('[data-select-item=deliveryDate]');
+        await field('[data-edit=position]').selectOption('2');
+        await order('reference,deliveryDate');
+        await click(save ? '#first-save-layout' : '#first-cancel-layout');
+        await field('#first-deliveryDate:enabled').waitFor();
+        await order(save ? 'reference,deliveryDate' : 'deliveryDate,reference');
+        if (!save) assert.equal(await field('[data-json]').textContent(), '');
+    }
+    await field('[data-json]:not(:empty)').waitFor();
+    const json = await field('[data-json]').textContent();
+    assert.equal(JSON.parse(json).components.deliveryDate.order, 2);
+    await page.reload();
+    await order('deliveryDate,reference');
+    await field('#first-personalize:enabled').waitFor();
+    await field('[data-import]').fill(json);
+    await click('[data-apply]');
+    await order('reference,deliveryDate');
+    assert.ok(!(await assets(page)).some(p => /Radzen/i.test(p)));
+}
+
+// Compare the native Radzen controls with their wrappers in one circuit.
+async function parameterParity({ page, field, click, wait }) {
+    await page.goto(new URL('/contract', vendor).href);
+    await field('#adapted-date:enabled').waitFor();
+    await field('#adapted-simple-date:enabled').waitFor();
+    await field('[data-item=text][data-width="50"]').waitFor();
+    for (const suffix of ['text', 'simple', 'date', 'simple-date']) {
+        const inspect = input => input.evaluate(el => ({
+            value: el.value, disabled: el.disabled, readOnly: el.readOnly,
+            classes: el.className, placeholder: el.placeholder, size: el.maxLength, tabIndex: el.tabIndex,
+            autoComplete: el.autocomplete, aria: el.getAttribute('aria-label'),
+            sample: el.getAttribute('data-sample'),
+            toggle: el.closest('.rz-datepicker')?.querySelector('[aria-haspopup]')?.getAttribute('aria-label')
+        }));
+        const get = prefix => field('input[name="' + prefix + '-' + suffix + '"]');
+        const actual = await inspect(get('adapted')), expected = await inspect(get('plain'));
+        assert.deepEqual(actual, expected, suffix + ' ' + JSON.stringify({ actual, expected }));
+    }
+    assert.equal(await field('[data-item=text] label').evaluate(el => el.control?.name), 'adapted-text');
+    assert.equal(await field('[data-item=date] label').evaluate(el => el.control?.name), 'adapted-date');
+
+    for (const prefix of ['plain', 'adapted']) {
+        const root = prefix === 'plain' ? '[data-original]' : '[data-adapted]';
+        const text = field('input[name="' + prefix + '-text"]');
+        await text.fill('');
+        await text.press('Tab');
+        await wait(root + ' .validation-message', 'Company required');
+        await text.fill('  West  ');
+        await text.press('Tab');
+        await wait(root + ' [data-events]', 'West/2/2026-12-21/0');
+        await field(root + ' .validation-message').waitFor({ state: 'hidden' });
+        const date = field('#' + prefix + '-date');
+        assert.equal(await date.inputValue(), '21.12.2026');
+        await click(root + ' [aria-label="Choose shipment"]');
+        const calendar = 'body > [role=dialog]:visible';
+        await field(calendar + ' [data-footer]').waitFor();
+        await click(calendar + ' [id$="-day-2026-12-23"]');
+        await wait(root + ' [data-events]', 'West/2/2026-12-23/1');
+        // The output and the input can arrive in separate server render batches.
+        await page.waitForFunction(id => document.getElementById(id)?.value === '23.12.2026', prefix + '-date');
+        assert.equal(await date.inputValue(), '23.12.2026');
+    }
+    assert.ok(!(await assets(page)).some(p => /Configurator|SelectionLayer/.test(p)));
+}
+
+async function popupModes({ page, field, click }) {
+    await page.goto(new URL('/contract', vendor).href);
+    await field('#lazy:enabled').waitFor();
+    await field('[data-item=inline] [role=gridcell]').first().waitFor();
+    assert.equal(await field('[data-date-unavailable]').count(), 0);
+    await click('[data-item=lazy] [aria-haspopup]');
+    const popup = field('body > [role=dialog]:visible');
+    await popup.waitFor();
+    assert.equal(await popup.evaluate(el => el.inert), false);
+    await field('[data-sivas-business]').evaluate(el => el.inert = true);
+    await popup.waitFor({ state: 'hidden' });
+    await field('[data-sivas-business]').evaluate(el => el.inert = false);
+    await click('[data-item=lazy] [aria-haspopup]');
+    await popup.waitFor();
+    await popup.locator('[id$="-day-2026-12-23"]').click();
+    await popup.waitFor({ state: 'hidden' });
+    // Disabling text entry must still allow selection from the calendar.
+    await click('[data-item=calendar] [aria-haspopup]');
+    await popup.waitFor();
+    await popup.locator('[id$="-day-2026-12-23"]').click();
+    await popup.waitFor({ state: 'hidden' });
+    assert.match(await field('#calendar').inputValue(), /23/);
+}
+
+async function standaloneSession({ page, field, click, wait }) {
+    await page.goto(vendor);
+    const root = field('[data-standalone]');
+    const trigger = root.locator('[aria-haspopup=dialog]');
+    await field('#standalone-date:enabled').waitFor();
+    await trigger.click();
+    const popup = field('body > [id="' + await trigger.getAttribute('aria-controls') + '"]');
+    await popup.waitFor();
+    // Only the inner business fieldset locks. Its outer layout div stays interactive.
+    await root.evaluate(el => el.inert = true);
+    await popup.waitFor({ state: 'hidden' });
+    assert.ok(await popup.evaluate(el => el.inert));
+    await root.evaluate(el => el.inert = false);
+    await trigger.click();
+    await popup.locator('[id$="-day-2026-12-23"]').click();
+    await field('[data-finish]:enabled').waitFor();
+    await click('[data-probe]');
+    await wait('[data-attempts]', 1);
+    await wait('[data-locks]', 0);
+    await click('[data-finish]');
+    await field('#standalone-date:enabled').waitFor();
+    await click('[data-probe]');
+    await wait('[data-attempts]', 2);
+    await wait('[data-locks]', 1);
+}
+
+// Hold the actual module request, so the session must veto entry even
+// before the picker has connected its browser guard.
+async function standaloneReadiness({ page, field, click, wait }) {
+    const dateModule = url => url.pathname.endsWith('/DateInput.razor.js');
+    let resume;
+    const held = new Promise(resolve => resume = resolve);
+    await page.route(dateModule, async route => {
+        await held;
+        await route.continue();
+    });
+    try {
+        const request = page.waitForRequest(r => dateModule(new URL(r.url())));
+        await page.goto(vendor);
+        await request;
+        await field('#standalone-date:disabled').waitFor();
+        await click('[data-probe]');
+        await wait('[data-attempts]', 1);
+        await wait('[data-locks]', 0);
+    } finally {
+        resume();
+    }
+    await field('#standalone-date:enabled').waitFor();
+    await click('[data-probe]');
+    await wait('[data-locks]', 1);
+    const text = field('#standalone-text');
+    await text.fill('West Freight');
+    await text.press('Tab');
+    await field('[data-finish]:enabled').waitFor();
+    await click('[data-probe]');
+    await wait('[data-attempts]', 3);
+    await wait('[data-locks]', 1);
+    await click('[data-finish]');
+    await field('[data-finish]:disabled').waitFor();
+    await click('[data-probe]');
+    await wait('[data-attempts]', 4);
+    await wait('[data-locks]', 2);
+}
+
+async function standaloneVeto({ page, field, click, wait }) {
+    await page.goto(legacy);
+    await field('#personalize:enabled').waitFor();
+    const editor = field('[data-sivas-business] #deliveryDate');
+    await editor.evaluate(input => input.setAttribute('data-sivas-unsettled', ''));
+    await click('#personalize');
+    await click('#save-order');
+    await wait('#submits', '0 / 1');
+    assert.equal(await field('#cancel-layout').count(), 0);
+    await editor.evaluate(input => input.removeAttribute('data-sivas-unsettled'));
+    await click('#personalize');
+    await click('#cancel-layout');
+    await editor.waitFor();
+}
+
+run([
+    ['parameterParity', '/', parameterParity],
+    ['popupModes', '/', popupModes],
+    ['isolatedReorder', '/', isolatedReorder],
+    ['crossEditorReplay', '/', crossEditorReplay],
+    ['standaloneSession', '/', standaloneSession],
+    ['standaloneReadiness', '/', standaloneReadiness],
+    ['standaloneVeto', '/', standaloneVeto]
+]);

@@ -1,0 +1,72 @@
+@using Microsoft.JSInterop
+@using Sivas.Personalization.Blazor
+@using Sivas.Personalization.Configurator
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+@* Actions mount before entry. The preview overlay would attach too late. *@
+<span hidden @ref="_anchor"></span>
+@if (_guard != null)
+{
+    @SivasConfigurator.Default.Actions(Commands)
+}
+else if (_failed)
+{
+    <span role="alert">Popup protection unavailable. Remove the configurator to resume saving.</span>
+}
+
+@code {
+    public static LayoutConfigurator Editor { get; } = SivasConfigurator.Default with
+    {
+        Actions = commands => @<PopupActions Commands="commands" />
+    };
+
+    [Parameter, EditorRequired] public LayoutCommands Commands { get; set; } = default!;
+    [CascadingParameter] private SivasPersonalization Owner { get; set; } = default!;
+    private ElementReference _anchor;
+    private IDisposable? _startup;
+    private IJSObjectReference? _guard;
+    private bool _disposed, _failed;
+
+    // Report module startup through the existing form-local attachment contract.
+    // On failure keep the veto until withdrawal, including for API entry.
+    protected override void OnInitialized() => _startup = Owner.Editors.BeginAttachment();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            await using var module = await JS.InvokeAsync<IJSObjectReference>(
+                "import", "./_content/EXP-009.Configurator/PopupActions.razor.js");
+            if (_disposed) return;
+            _guard = await module.InvokeAsync<IJSObjectReference>("connect", _anchor);
+            if (_disposed)
+            {
+                await DisconnectAsync();
+                return;
+            }
+            _startup?.Dispose();
+            _startup = null;
+        }
+        catch (JSDisconnectedException) { return; }
+        catch (JSException) { _failed = true; }
+        if (!_disposed) StateHasChanged();
+    }
+
+    private async Task DisconnectAsync()
+    {
+        if (_guard is not { } guard) return;
+        _guard = null;
+        await using (guard)
+            await guard.InvokeVoidAsync("dispose");
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _disposed = true;
+        _startup?.Dispose();
+        try { await DisconnectAsync(); }
+        catch (JSDisconnectedException) { }
+    }
+}

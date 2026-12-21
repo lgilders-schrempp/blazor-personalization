@@ -3,7 +3,7 @@
 
 <main class="shell">
     <h1>Sales order</h1>
-    <SivasForm RecordKey="@Order.Id"
+    <SivasForm Configurator="@SivasConfigurator.Default" RecordKey="@Order.Id"
                EditContext="@Context"
                IsDirty="@HasChanges"
                IsSaving="@IsSaving"

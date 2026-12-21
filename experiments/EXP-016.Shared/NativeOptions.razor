@@ -1,0 +1,147 @@
+@implements IDisposable
+
+@* Exercise native options independently of the shipment business rules. *@
+<SivasForm RecordKey="@Prefix" EditContext="_context" IdPrefix="@Prefix" Configurator="Editor" NoValidate OnSubmit="Save" OnSave="Save" OnDiscard="Discard">
+    <Header><h1>Native input options</h1></Header>
+    <ChildContent>
+        <DataAnnotationsValidator />
+        <SivasSection Id="options">
+            <SivasGroup Id="native" Title="Input types">
+                <SivasInputText Id="customer" Label="Name" DisplayName="Customer" WidthPercent="50"
+                                AdditionalAttributes="_attributes" @bind-Value="_value.Name" />
+                <SivasInputDate Id="day" Label="Date" WidthPercent="50" DisplayName="Dispatch day"
+                                ParsingErrorMessage="Check {0}." @bind-Value="_value.Day" />
+                <SivasInputDate TValue="TimeOnly?" Id="time" Label="Time" WidthPercent="50"
+                                Type="InputDateType.Time" @bind-Value="_value.Time" />
+                <SivasInputDate TValue="DateTimeOffset" Id="stamp" Label="Date and time" WidthPercent="50"
+                                Type="InputDateType.DateTimeLocal" @bind-Value="_value.Stamp" />
+                <SivasInputDate TValue="DateOnly" Id="month" Label="Month" WidthPercent="50"
+                                Type="InputDateType.Month" @bind-Value="_value.Month" />
+                <SivasInputText Label="Fixed text" @bind-Value="_value.Note"
+                                @oninput='() => Hold("input")' @onkeydown='() => Hold("key")'
+                                @onpointerdown='e => Hold("pointer", e.PointerId)' @ontouchstart='e => Hold("touch", e.Touches.Length)'
+                                @ondrop='e => Hold("drop", e.ClientX)' @onclick='e => Hold("mouse", e.Detail)'
+                                @onpaste='() => Hold("clipboard")' />
+                <SivasInputDate Label="Fixed date" @bind-Value="_value.Fixed" @onblur='() => Hold("blur")' />
+                @* Legal layout keys that also occur on toolbar and prompt controls. *@
+                <SivasInputText Id="reset" Label="Reset field" @bind-Value="_value.Reset" />
+                <SivasInputDate Id="discard" Label="Discard field" @bind-Value="_value.Discard" />
+                <SivasInputText Id="field-0-reset" Label="Escaped field" @bind-Value="_value.Escaped" />
+                <SivasInputText Id="save-record" Label="Save field" @bind-Value="_value.Save" />
+                <SivasInputText Id="save-layout" Label="Layout field" @bind-Value="_value.Layout"
+                                AdditionalAttributes="_events" />
+            </SivasGroup>
+        </SivasSection>
+        <button type="submit" class="primary" data-submit>Save options</button>
+    </ChildContent>
+</SivasForm>
+<div class="results">
+    <span>Day <output data-day>@(_value.Day?.ToString("yyyy-MM-dd"))</output></span>
+    <span>Time <output data-time>@(_value.Time?.ToString("HH:mm"))</output></span>
+    <span>Month <output data-month>@_value.Month.ToString("yyyy-MM")</output></span>
+    <span>Original attributes <output data-attributes>@_attributes.Count</output></span>
+</div>
+
+<div class="lab-controls">
+    <label>Pause event
+        <select data-event @bind="_pause">
+            <option value="">Off</option>
+            <option value="input">Input</option>
+            <option value="blur">Blur</option>
+            <option value="key">Key down</option>
+            <option value="pointer">Pointer down</option>
+            <option value="touch">Touch start</option>
+            <option value="drop">Drop</option>
+            <option value="mouse">Click</option>
+            <option value="clipboard">Paste</option>
+            <option value="untyped">Double click</option>
+        </select>
+    </label>
+    <button data-release disabled="@(_held.Count == 0)" @onclick="Finish">Complete oldest event</button>
+    <span>Held <output data-held>@_held.Count</output></span>
+    <span>Argument <output data-payload>@_payload</output></span>
+    <span>Attempts <output data-attempts>@_attempts</output></span>
+    <span>Discards <output data-discards>@_discards</output></span>
+    <span>Saves <output data-saves>@_saves</output></span>
+    <span>Completed <output data-completed>@_completed</output></span>
+</div>
+
+@code {
+    private readonly Queue<TaskCompletionSource> _held = new();
+    private readonly Dictionary<string, object> _events = [];
+    private double _payload;
+    private string _pause = "";
+    private int _saves, _completed, _attempts, _discards;
+
+    private async Task Hold(string name, double payload = 0)
+    {
+        if (_pause != name) return;
+        _pause = "";
+        _payload = payload;
+        var pending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _held.Enqueue(pending);
+        await pending.Task;
+        _completed++;
+    }
+
+    private void Save(RecordOperation operation)
+    {
+        _attempts++;
+        if (!_context.Validate()) return;
+
+        _saved = _value with { };
+        _context.MarkAsUnmodified();
+        _saves++;
+        operation.Accept();
+    }
+
+    private void Discard(RecordOperation operation)
+    {
+        _context = new(_value = _saved with { });
+        _discards++;
+        operation.Accept();
+    }
+
+    private void Finish()
+    {
+        if (_held.TryDequeue(out var pending)) pending.TrySetResult();
+    }
+
+    public void Dispose()
+    {
+        while (_held.TryDequeue(out var pending)) pending.TrySetCanceled();
+    }
+
+    [Parameter] public string Prefix { get; set; } = "options-";
+    [Parameter] public LayoutConfigurator? Editor { get; set; }
+    private sealed record Options
+    {
+        [Required(ErrorMessage = "Name required.")]
+        public string? Name { get; set; } = "Northwind";
+        public string? Note { get; set; }
+        public string? Reset { get; set; }
+        public DateOnly? Discard { get; set; }
+        public string? Escaped { get; set; }
+        public string? Save { get; set; }
+        public string? Layout { get; set; }
+        public DateOnly? Day { get; set; } = new DateOnly(2026, 12, 21);
+        public TimeOnly? Time { get; set; } = new TimeOnly(9, 15);
+        public DateTimeOffset Stamp { get; set; } = new(2026, 12, 21, 12, 15, 0, TimeSpan.Zero);
+        public DateOnly Month { get; set; } = new(2026, 12, 1);
+        public DateTime? Fixed { get; set; }
+    }
+
+    private Options _value = default!, _saved = new();
+    private readonly Dictionary<string, object> _attributes = [];
+    private EditContext _context = default!;
+
+    protected override void OnInitialized()
+    {
+        _value = _saved with { };
+        _context = new(_value);
+        _events["ondblclick"] = EventCallback.Factory.Create(this, () => Hold("untyped"));
+        _attributes["id"] = Prefix + "custom";
+        _attributes["class"] = "customer-name";
+        _attributes["aria-label"] = "Customer name";
+    }
+}

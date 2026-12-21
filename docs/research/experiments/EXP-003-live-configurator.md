@@ -76,7 +76,7 @@ Quantity and Carrier moved as complete fields. After Save, validation, correctio
 
 ## Integration observations
 
-The host wraps the existing form once with [SivasConfigurator](../../../src/Sivas.Personalization.Blazor/SivasConfigurator.razor) and places [SivasConfiguratorToolbar](../../../src/Sivas.Personalization.Blazor/SivasConfiguratorToolbar.razor) by its order actions. All seven existing field declarations and the Radzen wrapper remain unchanged. The host still owns business checks, dataset shortcuts, the lock and the experiment inspector. The framework supplies the panel, overlay, permission checks and gesture handling.
+The host wraps the existing form once with [SivasConfigurator](../../../src/Sivas.Personalization.Configurator/SivasConfigurator.razor) and places [SivasConfiguratorToolbar](../../../src/Sivas.Personalization.Configurator/SivasConfiguratorToolbar.razor) by its order actions. All seven existing field declarations and the Radzen wrapper remain unchanged. The host still owns business checks, dataset shortcuts, the lock and the experiment inspector. The framework supplies the panel, overlay, permission checks and gesture handling.
 
 At `fe2f200`, the [page](../../../experiments/EXP-003/Components/Pages/Home.razor) and [code-behind](../../../experiments/EXP-003/Components/Pages/Home.razor.cs) together differed by +57/−19 lines from the dataset-driven form at `8c30d16` and +342/−79 from the plain form at `550eb66` using `git diff -w --numstat`. After the audit, the corresponding changes were +58/−20 and +342/−79. This includes the JSON inspector and optional restriction fixtures.
 

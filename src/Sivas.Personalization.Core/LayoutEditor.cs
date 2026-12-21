@@ -20,13 +20,63 @@ public static class LayoutEditor
             return null;
 
         var field = group.Items.First(i => i.Key == item.Key);
+        var section = declaration.ByKey[item.ParentKey!].ParentKey!;
+        var members = LayoutResolver.PlaceSection(declaration, preferences, section,
+            ImmutableArray.CreateBuilder<LayoutDiagnostic>()).ToArray();
+        return InspectField(declaration, preferences, groups, group, field,
+            members.First(m => m.Item.Key == field.Key), members, null);
+    }
+
+    // One publication can describe many fields. Share immutable positions and section
+    // membership within it, never between records, declarations or revisions.
+    public static ImmutableArray<FieldOptions> InspectAll(LayoutDeclaration declaration,
+        Personalization preferences, ResolutionResult? current = null)
+    {
+        current ??= LayoutResolver.Resolve(declaration, preferences);
+        var groups = current.Layout.Sections.SelectMany(s => s.Groups).ToArray();
+        var result = ImmutableArray.CreateBuilder<FieldOptions>();
+        var diagnostics = ImmutableArray.CreateBuilder<LayoutDiagnostic>();
+        foreach (var section in current.Layout.Sections)
+        {
+            var members = LayoutResolver.PlaceSection(declaration, preferences, section.Key, diagnostics).ToArray();
+            var byKey = members.ToDictionary(m => m.Item.Key);
+            var shared = new ProjectionCache(members);
+            foreach (var group in section.Groups)
+            foreach (var field in group.Items)
+                if (field.IsVisible && field.Id != null)
+                    result.Add(InspectField(declaration, preferences, groups, group, field,
+                        byKey[field.Key], members, shared));
+        }
+        return result.ToImmutable();
+    }
+
+    private sealed class ProjectionCache(LayoutResolver.Placement[] members)
+    {
+        public readonly Dictionary<string, ImmutableArray<int>> Positions = [];
+        public readonly Dictionary<(string Group, int Rank, bool CanReorder), DestinationOptions> Arrivals = [];
+        private readonly Dictionary<string, int> _indices = members.Select((m, i) => (m.Item.Key, i))
+            .ToDictionary(pair => pair.Key, pair => pair.i);
+        private readonly Dictionary<string, int[]> _arrivals = members.Select((m, i) => (m, i))
+            .Where(pair => pair.m.Incoming).GroupBy(pair => pair.m.GroupKey)
+            .ToDictionary(group => group.Key, group => group.Select(pair => pair.i).ToArray());
+
+        // Two automatic arrivals have identical placement if the same incoming
+        // members precede them. A returning resident still needs its own projection.
+        public int Rank(string group, string key) => _arrivals.TryGetValue(group, out var indices)
+            ? ~Array.BinarySearch(indices, _indices[key]) : 0;
+    }
+
+    private static FieldOptions InspectField(LayoutDeclaration declaration, Personalization preferences,
+        IEnumerable<ResolvedGroup> groups, ResolvedGroup group, ResolvedItem field,
+        LayoutResolver.Placement selected, LayoutResolver.Placement[] members, ProjectionCache? shared)
+    {
+        var item = selected.Item;
+        var id = field.Id!;
         var home = declaration.ByKey[item.ParentKey!];
         var request = preferences.Components.GetValueOrDefault(id) ?? new ComponentPreference();
         var source = declaration.Rules[item.Key];
         var target = declaration.Rules[group.Key];
         var diagnostics = ImmutableArray.CreateBuilder<LayoutDiagnostic>();
-        var members = LayoutResolver.PlaceSection(declaration, preferences, home.ParentKey!, diagnostics).ToArray();
-        var selected = members.First(member => member.Item.Key == item.Key);
         // A refused move keeps its order tied to the requested group, never the fallback group.
         bool refusedMove = request.Container != null && request.Container != group.Id;
 
@@ -34,7 +84,7 @@ public static class LayoutEditor
         DestinationOptions Preview(ResolvedGroup destination)
         {
             if (destination.Key == group.Key)
-                return Options(declaration, group, field, selected.CanReorder && !refusedMove);
+                return Options(declaration, group, field, selected.CanReorder && !refusedMove, shared);
 
             diagnostics.Clear();
             var proposed = request with { Container = destination.Id, Order = null };
@@ -42,11 +92,26 @@ public static class LayoutEditor
             if (arrival.GroupKey != destination.Key)
                 return new(destination.Id, diagnostics.First(d => d.Property == "container").Message, null, [], null, false);
 
-            var projected = members.Where(m => m.GroupKey == destination.Key || m == selected)
-                .Select(m => m == selected ? arrival : m);
-            var items = LayoutResolver.OrderItems([.. projected], home.ParentKey!, diagnostics);
-            return Options(declaration, destination with { Items = items },
-                items.First(i => i.Key == item.Key), arrival.CanReorder);
+            bool reuse = shared != null && arrival.Incoming;
+            var cacheKey = (destination.Key, reuse ? shared!.Rank(destination.Key, item.Key) : 0, arrival.CanReorder);
+            if (!reuse || !shared!.Arrivals.TryGetValue(cacheKey, out var projection))
+            {
+                var projected = members.Where(m => m.GroupKey == destination.Key || m == selected)
+                    .Select(m => m == selected ? arrival : m);
+                var items = LayoutResolver.OrderItems([.. projected], home.ParentKey!, diagnostics);
+                var after = destination with { Items = items };
+                var placed = items.First(i => i.Key == item.Key);
+                projection = Options(declaration, after, placed, arrival.CanReorder);
+
+                // Protected arrivals fill free slots in declaration order. Activating
+                // a dormant request can put one on the wrong side of this insertion.
+                if (arrival.Incoming && !arrival.CanReorder &&
+                    !PreservesAutomaticOrder(declaration, destination, after, placed))
+                    projection = new(destination.Id, "This move would reorder protected fields.", null, [], null, false);
+                if (reuse) shared!.Arrivals.Add(cacheKey, projection);
+            }
+
+            return projection.Error == null ? projection with { Width = arrival.Width } : projection;
         }
 
         var destinations = groups.Where(g => (g.Id != null || g.Key == home.Key) && declaration.Rules[g.Key].IsVisible)
@@ -64,10 +129,15 @@ public static class LayoutEditor
     }
 
     private static DestinationOptions Options(LayoutDeclaration declaration, ResolvedGroup group, ResolvedItem field,
-        bool canReorder)
+        bool canReorder, ProjectionCache? shared = null)
     {
-        var positions = group.Items.Where(i => !IsFixed(declaration, group, i)).Select(i => i.Order);
-        return new(group.Id, null, field.WidthPercent, canReorder ? [.. positions] : [], field.Order, canReorder);
+        ImmutableArray<int> positions = [];
+        if (canReorder && (shared == null || !shared.Positions.TryGetValue(group.Key, out positions)))
+        {
+            positions = [.. group.Items.Where(i => !IsFixed(declaration, group, i)).Select(i => i.Order)];
+            shared?.Positions.Add(group.Key, positions);
+        }
+        return new(group.Id, null, field.WidthPercent, positions, field.Order, canReorder);
     }
 
     // Incoming fields that cannot reorder have no reserved slot.
@@ -141,6 +211,9 @@ public static class LayoutEditor
         diagnostics.Clear();
         var expected = LayoutResolver.OrderItems(after, section, diagnostics);
         var warnings = diagnostics.ToImmutable();
+        var prior = new LayoutResolver.SlotTrial(before, section, diagnostics);
+        var reduction = new LayoutResolver.SlotTrial(after, section, diagnostics);
+        bool KeepsWarnings(ImmutableArray<LayoutDiagnostic>.Builder trial) => trial.SequenceEqual(warnings);
         for (int i = 0; i < after.Count; i++)
         {
             var member = after[i];
@@ -149,22 +222,9 @@ public static class LayoutEditor
                 continue;
 
             // Preserve requests that were already redundant before this edit.
-            var without = member with { RequestedOrder = null };
-            var prior = before.ToList();
-            prior[i] = without;
-            diagnostics.Clear();
-            if (LayoutResolver.OrderItems(prior, section, diagnostics).SequenceEqual(group.Items))
-                continue;
-
-            // Keep each reduction only if later trials still reproduce the same
-            // layout and diagnostics, including the winner of any slot collision.
-            after[i] = without;
-            diagnostics.Clear();
-            if (LayoutResolver.OrderItems(after, section, diagnostics).SequenceEqual(expected) &&
-                diagnostics.SequenceEqual(warnings))
+            if (!prior.MatchesWithout(key, group.Items) &&
+                reduction.MatchesWithout(key, expected, commit: true, accept: KeepsWarnings))
                 candidate = Set(candidate, key, candidate.Components[key] with { Order = null });
-            else
-                after[i] = member;
         }
         return candidate;
     }
@@ -276,35 +336,71 @@ public static class LayoutEditor
         }
 
         if (!Matches(result))
+        {
+            // Increasing membership can activate a dormant order. Try reserving
+            // the advertised automatic position before refusing the move.
+            if (move is { Position: null } && destination.Order is { } offered &&
+                destination.Positions.Contains(offered))
+                return Place(declaration, preferences, current, field, move with { Position = offered });
             return Reject("The requested insertion cannot preserve the other fields’ order.");
+        }
 
-        // Retain a reservation, even at its declaration slot, only when replay needs it.
         if (slot.HasValue)
             changed.Add(id);
-        var reservations = expected.Values.SelectMany(order => order)
-            .Where(i => i.Id is { } key && key != id && preferences.Components.GetValueOrDefault(key)?.Order == i.Order)
-            .Select(i => i.Id!);
-        foreach (var key in changed.Concat(reservations).Distinct(StringComparer.Ordinal))
+        var section = declaration.ByKey[target.Key].ParentKey!;
+        var reduced = TrimReservations(declaration, section, preferences, current, candidate,
+            expected, changed, id, tolerated);
+        return new(reduced, reduced == candidate ? result : LayoutResolver.Resolve(declaration, reduced), null);
+    }
+
+    // Removing a slot cannot change group membership, widths or other groups.
+    // Reuse the resolver's placement algorithm and buffers for each affected group.
+    private static Personalization TrimReservations(LayoutDeclaration declaration, string section,
+        Personalization original, ResolutionResult current, Personalization candidate,
+        Dictionary<string, ResolvedItem[]> expected, List<string> changed, string id,
+        HashSet<LayoutDiagnostic> tolerated)
+    {
+        var diagnostics = ImmutableArray.CreateBuilder<LayoutDiagnostic>();
+        var members = LayoutResolver.PlaceSection(declaration, candidate, section, diagnostics)
+            .ToLookup(m => m.GroupKey);
+        var previous = LayoutResolver.PlaceSection(declaration, original, section, diagnostics)
+            .ToLookup(m => m.GroupKey);
+        var edited = changed.ToHashSet(StringComparer.Ordinal);
+
+        foreach (var (group, order) in expected)
         {
-            var reduced = Set(candidate, key, candidate.Components[key] with { Order = null });
-            var replay = LayoutResolver.Resolve(declaration, reduced);
-            if (!Matches(replay))
-                continue;
+            var after = new LayoutResolver.SlotTrial([.. members[group]], section, diagnostics);
+            var prior = new LayoutResolver.SlotTrial([.. previous[group]], section, diagnostics);
+            var originalOrder = current.Layout.Sections.SelectMany(s => s.Groups).First(g => g.Key == group).Items;
+            bool NoNewWarnings(ImmutableArray<LayoutDiagnostic>.Builder trial) => trial.All(tolerated.Contains);
+            var reservations = order.Where(i => i.Id is { } key && key != id && !edited.Contains(key) &&
+                original.Components.GetValueOrDefault(key)?.Order == i.Order).Select(i => i.Id!);
 
-            // An unchanged reservation can become redundant after this insertion. Preserve imported
-            // requests that were already dormant or redundant before the edit.
-            if (!changed.Contains(key))
+            foreach (var key in changed.Concat(reservations))
             {
-                var without = Set(preferences, key, preferences.Components[key] with { Order = null });
-                var previous = LayoutResolver.Resolve(declaration, without);
-                if (GroupOf(previous, key).Items.SequenceEqual(GroupOf(current, key).Items))
+                if (!after.Contains(key)) continue;
+                // Keep redundant requests already present on import.
+                if (!edited.Contains(key) && prior.MatchesWithout(key, originalOrder))
                     continue;
+                if (after.MatchesWithout(key, order, commit: true, accept: NoNewWarnings))
+                    candidate = Set(candidate, key, candidate.Components[key] with { Order = null });
             }
-
-            candidate = reduced;
-            result = replay;
         }
-        return new(candidate, result, null);
+        return candidate;
+    }
+
+    // Check precisely the same sibling order that Place will require. Explicit
+    // positions can move other fields, but never change the order of this subset.
+    private static bool PreservesAutomaticOrder(LayoutDeclaration declaration, ResolvedGroup before,
+        ResolvedGroup after, ResolvedItem placed)
+    {
+        bool Protected(ResolvedItem item) => declaration.ByKey[item.Key].ParentKey != after.Key &&
+            (!declaration.Rules[item.Key].CanReorder || !declaration.Rules[after.Key].CanReorder);
+
+        if (!before.Items.Any(Protected)) return true;
+        var expected = Insert(declaration, before, after, placed.Id!, placed.Order);
+        return after.Items.Where(Protected).Select(i => i.Key)
+            .SequenceEqual(expected.Where(Protected).Select(i => i.Key));
     }
 
     // Keep the new fixed slots and fill the remaining holes in the previous sibling order.

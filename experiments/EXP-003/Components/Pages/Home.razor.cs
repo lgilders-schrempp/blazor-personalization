@@ -76,7 +76,18 @@ public partial class Home : IAsyncDisposable
         _saved = _order with { };
         foreach (var name in Library.Names)
             _names.Add(Library[name], name);
-        _layouts = new PersonalizationSession(Library["Default"], TryLockCleanAsync);
+        _layouts = new PersonalizationSession(Library["Default"], TryLockCleanAsync, EditorsSettled);
+    }
+
+    private bool _retryDelivery;
+
+    private void EditorsSettled()
+    {
+        if (!_disposed && _layouts.HasDeferredUpdate)
+        {
+            _retryDelivery = true;
+            StateHasChanged();
+        }
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -103,6 +114,7 @@ public partial class Home : IAsyncDisposable
         {
             var screen = _screen!;
             await screen.WaitForPresentationAsync();
+            await _layouts.Editors.WaitForAttachmentsAsync();
             if (_disposed || screen != _screen)
                 return;
         }
@@ -118,6 +130,13 @@ public partial class Home : IAsyncDisposable
             if (!_layouts.IsPreviewing)
                 await _layouts.RetryDeferredAsync();
             StateHasChanged();
+            return;
+        }
+        if (_retryDelivery && !Busy && !Locked)
+        {
+            _retryDelivery = false;
+            await _layouts.RetryDeferredAsync();
+            if (!_disposed) StateHasChanged();
             return;
         }
         // Keep the browser lock until the accepted layout has reached the outlet.
@@ -252,6 +271,7 @@ public partial class Home : IAsyncDisposable
 
     private void RestartEditing()
     {
+        _layouts.ReplaceDraft();
         _order = _saved with { };
         _context = new EditContext(_order);
         _numberMounts = 0;
@@ -272,7 +292,7 @@ public partial class Home : IAsyncDisposable
     // Only the explicit business Save path validates and commits an order.
     private async Task SaveAsync()
     {
-        if (Locked || Busy || _guard == null)
+        if (Locked || Busy || _guard == null || !_layouts.Editors.IsReady)
             return;
         if (!_context.Validate())
         {
@@ -290,7 +310,7 @@ public partial class Home : IAsyncDisposable
         }
         // Input can change while the browser is acquiring the lock. A failed parse
         // leaves the model unchanged, so checking the model alone would admit it.
-        if (_disposed || context != _context || candidate != _order || context.GetValidationMessages().Any())
+        if (_disposed || !_layouts.Editors.IsReady || context != _context || candidate != _order || context.GetValidationMessages().Any())
         {
             _busy = false;
             _unlock = true;

@@ -1,0 +1,79 @@
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.AspNetCore.Components.Web
+@using System.ComponentModel.DataAnnotations
+@using System.Globalization
+@using Sivas.Personalization.Blazor
+@using Sivas.Personalization.Radzen
+@using Radzen.Blazor
+
+@* Compare actual vendor defaults and explicit parameters, including templates
+   and independent form names. The plain side has no personalization owner. *@
+<div data-original>
+    <EditForm Model="_plain">
+        <DataAnnotationsValidator />
+        <RadzenTextBox Name="plain-text" @bind-Value="_plain.Text" Trim Placeholder="Company" MaxLength="24"
+                       Change="_plain.Changed" data-sample="company" />
+        <ValidationMessage For="() => _plain.Text" />
+        <RadzenDatePicker TValue="DateTime?" Name="plain-date" @bind-Value="_plain.Date"
+                          DateFormat="dd.MM.yyyy" Culture="_culture" AllowClear Change="_plain.Selected"
+                          ToggleAriaLabel="Choose shipment" InputAttributes="_attributes">
+            <FooterTemplate><span data-footer>Shipment calendar</span></FooterTemplate>
+        </RadzenDatePicker>
+        <RadzenTextBox Name="plain-simple" @bind-Value="_plain.SimpleText" />
+        <RadzenDatePicker TValue="DateTime?" Name="plain-simple-date" @bind-Value="_plain.SimpleDate" />
+    </EditForm>
+    <output data-events>@_plain.Events</output>
+</div>
+
+<div data-adapted>
+    <SivasForm RecordKey="1" EditContext="_context">
+        <ChildContent>
+            <DataAnnotationsValidator />
+            <SivasSection Id="test">
+                <SivasGroup Id="group">
+                    <SivasTextBox Id="text" Name="adapted-text" Label="Company" @bind-Value="_wrapped.Text"
+                                  Trim Placeholder="Company" MaxLength="24" Change="_wrapped.Changed"
+                                  data-sample="company" WidthPercent="50" CanResize="false" />
+                    <SivasDatePicker TValue="DateTime?" Id="date" Label="Shipment" Name="adapted-date"
+                                     @bind-Value="_wrapped.Date" DateFormat="dd.MM.yyyy" Culture="_culture"
+                                     AllowClear Change="_wrapped.Selected" ToggleAriaLabel="Choose shipment"
+                                     InputAttributes="_attributes">
+                        <FooterTemplate><span data-footer>Shipment calendar</span></FooterTemplate>
+                    </SivasDatePicker>
+                    <SivasTextBox Id="simple" Name="adapted-simple" @bind-Value="_wrapped.SimpleText" />
+                    <SivasDatePicker TValue="DateTime?" Id="simple-date" Name="adapted-simple-date"
+                                     @bind-Value="_wrapped.SimpleDate" />
+                    <SivasDatePicker TValue="DateTime?" Id="lazy" @bind-Value="_wrapped.Lazy"
+                                     PopupRenderMode="Radzen.PopupRenderMode.OnDemand" />
+                    <SivasDatePicker TValue="DateTime?" Id="calendar" @bind-Value="_wrapped.Calendar" AllowInput="false" />
+                    <SivasDatePicker TValue="DateTime?" Id="inline" @bind-Value="_wrapped.Inline" Inline />
+                </SivasGroup>
+            </SivasSection>
+        </ChildContent>
+    </SivasForm>
+    <output data-events>@_wrapped.Events</output>
+</div>
+
+@code {
+    private static readonly CultureInfo _culture = CultureInfo.GetCultureInfo("de-DE");
+    private readonly Dictionary<string, object> _attributes = new() { ["aria-label"] = "Shipment" };
+    private readonly Model _plain = new(), _wrapped = new();
+    private EditContext _context = default!;
+    protected override void OnInitialized() => _context = new(_wrapped);
+
+    private sealed class Model
+    {
+        [Required(ErrorMessage = "Company required")]
+        public string Text { get; set; } = "Example";
+        public string SimpleText { get; set; } = "Default";
+        public DateTime? Date { get; set; } = new(2026, 12, 21);
+        public DateTime? SimpleDate { get; set; } = new(2026, 12, 21);
+        public DateTime? Lazy { get; set; } = new(2026, 12, 21);
+        public DateTime? Calendar { get; set; } = new(2026, 12, 21);
+        public DateTime? Inline { get; set; } = new(2026, 12, 21);
+        private int _textChanges, _dateChanges;
+        public void Changed(string value) => _textChanges++;
+        public void Selected(DateTime? value) => _dateChanges++;
+        public string Events => $"{Text}/{_textChanges}/{Date:yyyy-MM-dd}/{_dateChanges}";
+    }
+}

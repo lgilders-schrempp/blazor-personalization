@@ -196,6 +196,8 @@ async function UnnamedDestinations({ page, click }) {
     }
 
     async function beginDrag(target) {
+        // The business field can be ready before the overlay has measured its button.
+        await handle.waitFor();
         await movePointer(handle);
         await page.mouse.down();
         await movePointer(target.locator('h2'));

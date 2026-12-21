@@ -1,0 +1,26 @@
+/* Experiment controls stay outside the business lock. */
+.masthead .shell, .masthead nav, .results, .lab-controls, .switches, .exchange {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+.masthead .shell { justify-content: space-between; padding-block: 12px; }
+.masthead a { color: white; text-underline-offset: 4px; }
+main.shell { padding-block: 24px; }
+.lab { margin-bottom: 30px; }
+.results, .lab-controls, .switches, .exchange, .snapshot {
+    padding: 14px 18px;
+    margin-top: 12px;
+    background: white;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+}
+.results { color: var(--muted); justify-content: space-between; }
+.results output { color: var(--ink); font-weight: 600; }
+.switches button { text-transform: capitalize; }
+.switches button:disabled { color: white; background: var(--teal); opacity: 1; }
+.exchange input { flex: 1; min-width: 12em; padding: 7px; border: 1px solid var(--line); }
+.snapshot { display: block; font-family: monospace; overflow-wrap: anywhere; }
+.sivas-item .rz-datepicker { width: 100%; }
+.validation-message { color: var(--danger); }

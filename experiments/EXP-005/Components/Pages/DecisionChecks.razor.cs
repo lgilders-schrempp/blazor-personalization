@@ -42,6 +42,8 @@ public partial class DecisionChecks : IAsyncDisposable
         RestoreOrder();
     }
 
+    // Intentionally keep this test dialog alive to deliver obsolete decisions.
+    // The application example in Checklist observes the cancellation token.
     private async Task ResolveAsync(DirtyResolution request)
     {
         var choice = new TaskCompletionSource<Choice>(TaskCreationOptions.RunContinuationsAsynchronously);

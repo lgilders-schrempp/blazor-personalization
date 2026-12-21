@@ -1,0 +1,33 @@
+@page "/"
+@page "/{Mode}"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+
+<header class="masthead">
+    <div class="shell">
+        <strong>EXP-016 · Native adapters</strong>
+        <nav data-enhance-nav="false" aria-label="Examples">
+            <a href="/">Native</a>
+            <a href="/manual">Manual baseline</a>
+            <a href="/pair">Two forms</a>
+            <a href="/options">Native options</a>
+        </nav>
+    </div>
+</header>
+<main class="shell">
+    @if (Mode == "options")
+    {
+        <NativeOptions />
+    }
+    else
+    {
+        <OrderForm Mode="@(Mode == "manual" ? "manual" : "native")" />
+        @if (Mode == "pair")
+        {
+            <OrderForm Prefix="second-" />
+        }
+    }
+</main>
+
+@code {
+    [Parameter] public string? Mode { get; set; }
+}

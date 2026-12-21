@@ -33,7 +33,7 @@ Home
 └── Experiment inspector and standalone section                   application
 ```
 
-Wrap the existing form once. Keep the toolbar, overlay and panel **outside** the disabled fieldset and the `EditForm`. The [host guard](../../experiments/EXP-003/Components/Pages/Home.razor.js) makes the business region inert. Keep that protection intact. Leave each field, its binding and the existing [Radzen wrapper](../../experiments/EXP-003/Components/Vendor/SivasTextBox.razor) unchanged.
+Wrap the existing form once. Keep the toolbar, overlay and panel **outside** the disabled fieldset and the `EditForm`. The [host guard](../../experiments/EXP-003/Components/Pages/Home.razor.js) makes the business region inert. Keep that protection intact. Leave each field, its binding and the existing [Radzen wrapper](../../src/Sivas.Personalization.Radzen/SivasTextBox.razor) unchanged.
 
 | Proposed unit | State and contract |
 |---|---|

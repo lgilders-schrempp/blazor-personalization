@@ -1,23 +1,23 @@
 @if (_layout is { } section)
 {
-    <div @key="_session" class="sivas-section" data-section="@section.Id">
+    <div @key="_session" class="sivas-section" data-sivas-section data-section="@section.Id">
         @foreach (var group in section.Groups)
         {
-            if (!_groups.TryGetValue(group.Key, out var declaration))
+            if (!_groups.TryGetValue(group.Key, out var declaration) || !declaration.IsVisible)
                 continue;
-            <section @key="group.Key" class="sivas-group" data-group="@group.Id"
+            <section @key="group.Key" class="sivas-group" data-sivas-group data-group="@group.Id"
                      data-unnamed-group-key="@(group.Id == null ? group.Key : null)">
                 @if (declaration.Title is { } title)
                 {
                     <h2>@title</h2>
                 }
-                <div class="sivas-fields">
+                <div class="sivas-fields" data-sivas-fields>
                     @foreach (var item in group.Items)
                     {
                         if (!_content.TryGetValue(item.Key, out var content))
                             continue;
                         <div @key="item.Key" hidden="@(!item.IsVisible)"
-                             class="sivas-item" data-item="@(item.IsVisible ? item.Id : null)"
+                             class="sivas-item" data-sivas-item data-item="@(item.IsVisible ? item.Id : null)"
                              data-order="@item.Order" data-width="@item.WidthPercent?.ToString(CultureInfo.InvariantCulture)"
                              data-min-width="@item.AutomaticMinWidthPercent?.ToString(CultureInfo.InvariantCulture)"
                              data-max-width="@item.AutomaticMaxWidthPercent?.ToString(CultureInfo.InvariantCulture)">
@@ -67,7 +67,7 @@
     {
         var eligible = layout?.Groups.SelectMany(g => g.Items).Select(i => i.Key).ToHashSet() ?? [];
         _session = session;
-        _layout = layout;
+        _layout = registration.IsVisible ? layout : null;
         _groups = registration.Groups.Where(group => registration.IsAuthorized && group.IsAuthorized)
             .ToDictionary(group => group.Key);
         _content = registration.Groups.SelectMany(group => group.Items)

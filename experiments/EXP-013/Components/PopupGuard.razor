@@ -1,0 +1,62 @@
+@using Microsoft.JSInterop
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+@* One owner for the lifetime of the form. It mounts outside the optional tools. *@
+@if (_failed)
+{
+    <div role="alert" class="guard-error">
+        Popup protection unavailable. <button data-retry @onclick="Retry">Retry</button>
+    </div>
+}
+<div @ref="_surface" data-surface>
+    @ChildContent(_guard != null)
+</div>
+
+@code {
+    [Parameter, EditorRequired] public RenderFragment<bool> ChildContent { get; set; } = default!;
+    private ElementReference _surface;
+    private IJSObjectReference? _guard;
+    private bool _failed, _retry, _disposed;
+
+    private void Retry()
+    {
+        _failed = false;
+        _retry = true;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if ((!firstRender && !_retry) || _disposed || _guard != null) return;
+        _retry = false;
+        try
+        {
+            await using var module = await JS.InvokeAsync<IJSObjectReference>("import", "./popupGuard.js");
+            if (_disposed) return;
+            _guard = await module.InvokeAsync<IJSObjectReference>("connect", _surface);
+            if (_disposed)
+            {
+                await Disconnect();
+                return;
+            }
+        }
+        catch (JSDisconnectedException) { return; }
+        catch (JSException) { _failed = true; }
+        if (!_disposed) StateHasChanged();
+    }
+
+    private async ValueTask Disconnect()
+    {
+        if (_guard is not { } guard) return;
+        _guard = null;
+        await using (guard)
+            await guard.InvokeVoidAsync("dispose");
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _disposed = true;
+        try { await Disconnect(); }
+        catch (JSDisconnectedException) { }
+    }
+}

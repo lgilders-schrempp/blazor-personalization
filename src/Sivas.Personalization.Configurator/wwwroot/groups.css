@@ -1,0 +1,17 @@
+[data-sivas-region] > [data-sivas-content] .is-selected-group {
+    outline: 2px solid #65b5ab;
+    outline-offset: 1px;
+}
+
+[data-sivas-region] > [data-sivas-content] .is-allowed-target {
+    background: #e5f5f1;
+    outline: 2px dashed #006d62;
+    outline-offset: -3px;
+}
+
+[data-sivas-region] > [data-sivas-content] .is-denied-target {
+    background: repeating-linear-gradient(-45deg, #f8f9fb, #f8f9fb 6px, #eef1f4 6px, #eef1f4 8px);
+    outline: 1px dashed #8d99a6;
+    outline-offset: -3px;
+    cursor: not-allowed;
+}

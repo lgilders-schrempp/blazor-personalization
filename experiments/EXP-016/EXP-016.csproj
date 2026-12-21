@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <RootNamespace>Experiment</RootNamespace>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+    </PropertyGroup>
+    <ItemGroup Condition="'$(CheckInvalidWidth)' == 'true'">
+        <Content Include="../../checks/EXP-016/InvalidWidth.razor" Link="InvalidWidth.razor" />
+    </ItemGroup>
+    <Import Project="../EXP-016.Shared/Fixtures.props" />
+</Project>

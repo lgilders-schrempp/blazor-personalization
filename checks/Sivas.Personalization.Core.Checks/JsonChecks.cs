@@ -4,7 +4,7 @@ internal static class JsonChecks
 {
     public static void Register(List<Action> checks) => checks.AddRange([
         RoundTrip, ExportOnlyDeviations, UnreadableAndUnsupported, PartialRecovery,
-        UnknownProperties, UnavailableIds, DuplicateProperties, ExplicitSlotSurvivesExport, ExactNumbers,
+        UnknownProperties, UnavailableIds, DuplicateProperties, ExportEffectiveOrders, ExactNumbers,
         WidthPrecisionLimit, DocumentDepthLimit, OrderIntegerLimit,
         EditedLayoutReplaysWithExactValues, EditedExportKeepsNecessarySlotAndAutomaticWidth,
         ReversingRepeatedEditsRestoresEmptyExport, EditedExportOmitsUnauthorizedFieldWithoutLosingRequest,
@@ -115,14 +115,45 @@ internal static class JsonChecks
         Check.Equal(60m, prefs.Components["date"].WidthPercent);
     }
 
-    private static void ExplicitSlotSurvivesExport()
+    private static void ExportEffectiveOrders()
     {
-        var requests = PersonalizationJson.Read("""
+        const string input = """
             {"version":1,"components":{"name":{"order":1},"date":{"order":1}}}
-            """);
-        var restored = PersonalizationJson.Read(PersonalizationJson.Write(Screen(), requests));
-        Check.Equal(1, restored.Components["name"].Order);
-        Check.Equal(1, restored.Components["date"].Order);
+            """;
+        var requests = PersonalizationJson.Read(input);
+        var screen = Screen();
+        Check.Equal("""{"version":1,"components":{}}""", PersonalizationJson.Write(screen, requests));
+        Check.Equal(1, requests.Components["name"].Order);
+        Check.Equal(1, requests.Components["date"].Order);
+        Check.Equal(input, requests.SourceJson);
+
+        // A later declaration may allow the losing request. Only the original
+        // import retains it. The exported snapshot must not revive the conflict.
+        var changed = new LayoutDeclaration([
+            new("main", LayoutKind.Section), new("one", LayoutKind.Group, "main", "address"),
+            new("a", LayoutKind.Item, "one", "added"), new("d", LayoutKind.Item, "one", "date")
+        ]);
+        var snapshot = PersonalizationJson.Read(PersonalizationJson.Write(screen, requests));
+        string? First(Personalization value) =>
+            LayoutResolver.Resolve(changed, value).Layout.Sections[0].Groups[0].Items[0].Id;
+        Check.Equal("date", First(requests));
+        Check.Equal("added", First(snapshot));
+
+        foreach (var (name, date, expected) in new[]
+        {
+            (2, 2, """{"name":{"order":2}}"""),
+            (3, 5, "{}"),
+            (10, 1, """{"date":{"order":1}}""")
+        })
+        {
+            var layout = PersonalizationJson.Read(
+                "{\"version\":1,\"components\":{\"name\":{\"order\":" + name + "},\"date\":{\"order\":" + date + "}}}");
+            var exported = PersonalizationJson.Write(screen, layout);
+            Check.Equal("{\"version\":1,\"components\":" + expected + "}", exported);
+            var replay = LayoutResolver.Resolve(screen, PersonalizationJson.Read(exported));
+            Check.Equal(0, replay.Diagnostics.Length);
+            Check.Equal(Check.Snapshot(LayoutResolver.Resolve(screen, layout).Layout), Check.Snapshot(replay.Layout));
+        }
     }
 
     private static void ExactNumbers()

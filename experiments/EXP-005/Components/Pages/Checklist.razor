@@ -24,7 +24,7 @@
             </div>
         </section>
     }
-    <SivasForm @ref="_form" RecordKey="@RecordId" EditContext="_context" Label="Checklist items"
+    <SivasForm Configurator="@(_editorEnabled ? SivasConfigurator.Default : null)" @ref="_form" RecordKey="@RecordId" EditContext="_context" Label="Checklist items"
                IsDirty="() => ChangedItems.Any()" IsSaving="() => _saving" OnSubmit="SaveAsync"
                OnSave="@(Independent ? default : EventCallback.Factory.Create<RecordOperation>(this, SaveAsync))"
                OnDiscard="@(Independent ? default : EventCallback.Factory.Create<RecordOperation>(this, Discard))"
@@ -104,6 +104,7 @@
                             @onclick="() => _form.ReceiveAsync(NarrowerNote, ++_delivery)">Receive narrower note layout</button>
                     <button type="button" class="secondary" id="checklist-external" @onmousedown:preventDefault
                             @onclick="() => _form.ReceiveAsync(WiderNote, ++_delivery)">Receive wider note layout</button>
+                    <label><input id="checklist-editor" type="checkbox" @bind="_editorEnabled" /> Enable layout editor</label>
                     <label><input id="checklist-pause-save" type="checkbox" @bind="_pauseSave" /> Pause business save</label>
                     <label><input id="checklist-fail-save" type="checkbox" @bind="_failSave" /> Simulate rejected save</label>
                     @if (_pendingSave is not null || _form.Pending)

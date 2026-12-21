@@ -1,0 +1,8 @@
+<SivasConfiguratorToolbar IdPrefix="@Commands.IdPrefix" Busy="Commands.Busy"
+                          Previewing="Commands.IsPreviewing" SavingLayout="Commands.SavingLayout"
+                          OnEnter="Commands.EnterAsync" OnReset="Commands.ResetAsync"
+                          OnExit="Commands.FinishAsync" />
+
+@code {
+    [Parameter, EditorRequired] public LayoutCommands Commands { get; set; } = default!;
+}

@@ -16,7 +16,7 @@
         <small class="exp">EXP-004</small>
     </div>
 </header>
-<SivasPersonalization @ref="_owner" IdPrefix="@IdPrefix" Defaults="Library[DefaultName]" Initial="Library[Preset]" RecordKey="_record" Form="_context" IsDirty="() => _order != _saved"
+<SivasPersonalization Configurator="@SivasConfigurator.Default" @ref="_owner" IdPrefix="@IdPrefix" SaveButtonId="save-order" Defaults="Library[DefaultName]" Initial="Library[Preset]" RecordKey="_record" Form="_context" IsDirty="() => _order != _saved"
                       IsSaving="() => _saving" NavigationPending="NavigationPending" Save="SaveAsync" Discard="Discard">
 <main class="shell" @onkeydown="Shortcut">
     <div class="intro">
@@ -32,7 +32,7 @@
             <SivasPersonalizationActions />
         </div>
     </div>
-    <SivasPersonalizationNotice RecordLabel="@RecordName" SaveLabel="Save order" SaveButtonId="save-order" LayoutName="Name">
+    <SivasPersonalizationNotice RecordLabel="@RecordName" SaveLabel="Save order" LayoutName="Name">
         @{ int index = 0; }
         @foreach (var name in Library.Names)
         {

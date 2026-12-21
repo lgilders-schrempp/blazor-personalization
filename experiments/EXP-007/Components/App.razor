@@ -1,0 +1,44 @@
+@inject IConfiguration Configuration
+@inject NavigationManager Navigation
+@{
+    // One driver per document. A full navigation resets module state and any active preview.
+    var variant = DriverChoice.Read(Navigation, Configuration);
+    var imports = new Dictionary<string, string>
+    {
+        ["/_content/Sivas.Personalization.Configurator/SelectionLayer.razor.js"] = $"/{variant}/SelectionLayer.razor.js"
+    };
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <base href="/" />
+    <link rel="icon" href="data:," />
+    <title>EXP-007 · @variant</title>
+    <meta name="variant" content="@variant" />
+    @if (variant != "baseline")
+    {
+        <script type="importmap">@((MarkupString)System.Text.Json.JsonSerializer.Serialize(new { imports }))</script>
+    }
+    <link rel="stylesheet" href="@Assets["EXP-007.styles.css"]" />
+    <link rel="stylesheet" href="order.css" />
+    <link rel="stylesheet" href="comparison.css" />
+</head>
+<body>
+    <nav class="comparison" data-enhance-nav="false" aria-label="Interaction library">
+        <strong>EXP-007</strong>
+        @foreach (var driver in DriverChoice.All)
+        {
+            <a href="@Navigation.GetUriWithQueryParameter("variant", driver)" aria-current="@(driver == variant ? "page" : null)">
+                @(driver switch { "a" => "A · interact.js", "b" => "B · Hybrid", "native" => "Native", "zones" => "Zones", "virtual" => "Virtual", _ => "Baseline" })
+            </a>
+        }
+    </nav>
+    <Router AppAssembly="typeof(App).Assembly">
+        <Found Context="route"><RouteView RouteData="route" /></Found>
+    </Router>
+    <script src="@Assets["_content/Radzen.Blazor/Radzen.Blazor.js"]"></script>
+    <script src="@Assets["_framework/blazor.web.js"]"></script>
+</body>
+</html>

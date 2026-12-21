@@ -1,0 +1,107 @@
+<header class="masthead">
+    <div class="shell">
+        <span class="brand">SIVAS</span>
+        <nav aria-label="Documents">
+            @foreach (var screen in _screens)
+            {
+                <button @key="screen" aria-current="@(screen == _active ? "page" : null)"
+                        @onclick="() => OpenAsync(screen, _native)">@screen.Saved.Title</button>
+            }
+        </nav>
+        <span class="sample">Reference app</span>
+    </div>
+</header>
+
+<main class="shell">
+    <SivasForm @ref="_form" @key="(_active, _native)" RecordKey="_draft.Number" EditContext="_context"
+               Label="@_draft.Title" RecordLabel="@_draft.Number" IsDirty="HasChanges" IsSaving="() => _saving"
+               OnSave="SaveAsync" OnDiscard="Discard" NoValidate
+               Configurator="@(_draft is Shipment ? null : SivasConfigurator.Default)"
+               Initial="_active.Layout" OnLayoutChanged="StoreLayout" OnExportChanged="json => _export = json"
+               OnResolved="result => _diagnostics = result.Diagnostics">
+        <Header>
+            <div>
+                <span class="number">@_draft.Number</span>
+                <h1>@_draft.Title</h1>
+                @if (_form?.IsPreviewing == true)
+                {
+                    <span class="hint" role="status">Save or cancel the layout before switching.</span>
+                }
+            </div>
+        </Header>
+        <Actions>
+            @if (_draft is SalesOrder)
+            {
+                <button id="switch" type="button" class="secondary" disabled="@(_form?.IsPreviewing == true)"
+                        @onclick="() => OpenAsync(_active, !_native)">
+                    Use @(_native ? "Radzen" : "native") editors
+                </button>
+            }
+            else if (_draft is Shipment)
+            {
+                <button id="standard" type="button" class="secondary" @onclick="() => DeliverAsync(false)">Standard layout</button>
+                <button id="dispatch" type="button" class="primary" @onclick="() => DeliverAsync(true)">Receive dispatch layout</button>
+            }
+        </Actions>
+        <ChildContent>
+            <DataAnnotationsValidator />
+            @switch (_draft)
+            {
+                case SalesOrder order:
+                    <OrderFields Order="order" Native="_native" />
+                    break;
+                case Receipt receipt:
+                    <ReceivingFields Receipt="receipt" />
+                    break;
+                case Shipment shipment:
+                    <ShipmentFields Shipment="shipment" />
+                    break;
+            }
+            <div class="footer">
+                <span role="status" id="status">@Status</span>
+                <div class="actions">
+                    <button id="restore" type="button" class="secondary" @onclick="() => _form.DiscardAsync()">Discard</button>
+                    <button id="save" type="submit" class="primary">@(_saving ? "Saving…" : "Save record")</button>
+                </div>
+            </div>
+        </ChildContent>
+    </SivasForm>
+
+    @if (_draft is Shipment)
+    {
+        <p class="hint">Dispatch moves the pickup date to Route. Incoming layouts wait for you to save or discard edits.</p>
+    }
+    @foreach (var diagnostic in _diagnostics)
+    {
+        <p class="validation-message">@diagnostic.ComponentId @diagnostic.Property @diagnostic.Message</p>
+    }
+
+    <details @key="_active" class="layout">
+        <summary>Layout JSON</summary>
+        <div class="transfer">
+            <section>
+                <label for="generated">Current layout</label>
+                <textarea id="generated" readonly spellcheck="false" rows="6" value="@_export"></textarea>
+                @if (_export != null)
+                {
+                    <a href="@("data:application/json;charset=utf-8," + Uri.EscapeDataString(_export))"
+                       download="@($"{_draft.Number}-layout.json")">Download JSON</a>
+                }
+            </section>
+            @if (_draft is not Shipment)
+            {
+                <section>
+                    <label for="import">Import a layout</label>
+                    <textarea id="import" @bind="_import" rows="6" maxlength="6000" spellcheck="false"
+                              placeholder="Paste layout JSON for this screen"></textarea>
+                    <button type="button" class="secondary" id="preview" @onclick="ImportAsync">Preview JSON</button>
+                    @if (_error != null)
+                    {
+                        <p role="alert" class="validation-message">@_error</p>
+                    }
+                </section>
+            }
+        </div>
+    </details>
+    <p class="hint">Records and layouts are kept in this tab until you reload.</p>
+</main>

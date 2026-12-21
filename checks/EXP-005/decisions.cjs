@@ -50,7 +50,9 @@ async function confirmedSave(ctx) {
     assert.equal(await field(reference).isDisabled(), false);
     await click('decision-submit');
     await click('decision-restore');
-    await click('reset');
+    assert.equal(await field('reset').isDisabled(), true);
+    // A stale event already on its way must still be rejected by the owner.
+    await field('reset').dispatchEvent('click');
     await wait('decision-counts', '1 / 0 / 0 / 0');
     await expectEditing(ctx, draft);
 

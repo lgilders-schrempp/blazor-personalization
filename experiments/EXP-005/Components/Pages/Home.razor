@@ -18,7 +18,7 @@
     </div>
 </header>
 <main class="shell" @onkeydown="Shortcut">
-    <SivasForm @ref="_form" RecordKey="_record" EditContext="_context" IdPrefix="@IdPrefix" NoValidate
+    <SivasForm Configurator="@SivasConfigurator.Default" @ref="_form" RecordKey="_record" EditContext="_context" IdPrefix="@IdPrefix" NoValidate
                IsDirty="() => _order != _saved" IsSaving="() => _saving"
                OnSubmit="SaveAsync"
                OnSave="@(BlockOnly || Workflow == "discard-only" ? default : EventCallback.Factory.Create<RecordOperation>(this, SaveAsync))"

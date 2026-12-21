@@ -1,0 +1,68 @@
+@page "/"
+@page "/{Mode}"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+
+<header class="masthead">
+    <strong>EXP-014 · Both add-ons</strong>
+    <nav>
+        <a href="/">Direct</a>
+        <a href="/boundary">Business boundary</a>
+        <a href="/dynamic">Dynamic</a>
+        <a href="/dynamic-boundary">Dynamic with boundary</a>
+        <a href="/generic">No application rules</a>
+        <a href="/lazy">On demand</a>
+        <a href="/pair">Two forms</a>
+    </nav>
+</header>
+<main class="shell">
+    @if (_show)
+    {
+        <SivasPopupGuard @ref="_guard">
+            <GuardedOrder Prefix="first-" ApplicationPolicy="@(Mode != "generic")" Editor="SivasConfigurator.Default"
+                      Boundary="@(Mode is "boundary" or "dynamic-boundary")" Lazy="@(Mode == "lazy")" Dynamic="@(Mode is "dynamic" or "dynamic-boundary")" />
+        </SivasPopupGuard>
+    }
+    @if (Mode == "pair")
+    {
+        <SivasPopupGuard>
+            <GuardedOrder Prefix="second-" ApplicationPolicy="@(Mode != "generic")" Editor="SivasConfigurator.Default" />
+        </SivasPopupGuard>
+    }
+    @if (_show && Mode is "dynamic" or "dynamic-boundary")
+    {
+        <button type="button" class="secondary" data-guard-toggle @onclick="ToggleGuard">Toggle popup protection</button>
+        @if (_guard is { StateKnown: false })
+        {
+            <button type="button" data-reassert @onclick="() => SetGuard(_previous)">Restore last confirmed state</button>
+        }
+        <span role="status" data-guard-status>@_guardStatus</span>
+    }
+    <button class="secondary" data-mount @onclick="Mount">@(_show ? "Remove first form" : "Restore first form")</button>
+</main>
+
+@code {
+    [Parameter] public string? Mode { get; set; }
+    private bool _show = true;
+
+    private void Mount()
+    {
+        _show = !_show;
+        _guardStatus = "";
+    }
+
+    private SivasPopupGuard? _guard;
+    private string _guardStatus = "";
+
+    private bool _previous;
+    private Task ToggleGuard() => SetGuard(_guard?.Enabled != true);
+
+    private async Task SetGuard(bool enabled)
+    {
+        if (_guard == null) return;
+        var guard = _guard;
+        if (guard.StateKnown) _previous = guard.Enabled;
+        var changed = await guard.TrySetEnabledAsync(enabled);
+        if (!_show || guard != _guard) return;
+        _guardStatus = !guard.StateKnown ? "Unknown" : changed ? guard.Enabled ? "Protected" : "Unprotected" : "Busy — unchanged";
+    }
+}

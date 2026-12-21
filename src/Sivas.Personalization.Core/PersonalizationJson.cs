@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 
@@ -58,11 +59,13 @@ public static class PersonalizationJson
     private static IEnumerable<IGrouping<string, JsonProperty>> Properties(JsonElement element) =>
         element.EnumerateObject().GroupBy(p => p.Name, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal);
 
+    // TryGetDecimal can round. Compare the candidate with the original JSON number
+    // exactly, including exponent notation, without reflection-based serialization.
     private static bool Number(JsonElement element, out decimal number)
     {
         number = 0;
         return element.ValueKind == JsonValueKind.Number && element.TryGetDecimal(out number) &&
-               JsonElement.DeepEquals(element, JsonSerializer.SerializeToElement(number));
+               JsonElement.DeepEquals(element, JsonElement.Parse(number.ToString(CultureInfo.InvariantCulture)));
     }
 
     private static LayoutDiagnostic Unknown(string name, string? id = null) =>
@@ -145,56 +148,58 @@ public static class PersonalizationJson
         LayoutDeclaration declaration, Personalization preferences)
     {
         var requests = ImmutableSortedDictionary.Create<string, ComponentPreference>(StringComparer.Ordinal);
-        var defaultSlots = new List<string>();
+        if (preferences.Components.Count == 0) return requests;
+
         var diagnostics = ImmutableArray.CreateBuilder<LayoutDiagnostic>();
         foreach (var section in declaration.Children[null])
-        foreach (var group in declaration.Children[section.Key])
+        foreach (var group in LayoutResolver.PlaceSection(declaration, preferences, section.Key, diagnostics)
+            .GroupBy(member => member.GroupKey))
         {
-            int position = 0;
-            foreach (var item in declaration.Children[group.Key])
+            var members = group.ToList();
+            var hasOrder = members.Any(m => m.RequestedOrder.HasValue);
+            if (hasOrder) RetainEffectiveOrders(members, section.Key, diagnostics);
+
+            foreach (var placement in members)
             {
-                position++;
+                var item = placement.Item;
                 if (item.Id is not { } id || !preferences.Components.TryGetValue(id, out var request))
                     continue;
 
-                // Use the resolver's placement before collision handling. A denied move discards
-                // its slot. Two permitted but competing requests still need their reservations.
-                diagnostics.Clear();
-                var placement = LayoutResolver.ResolveItem(declaration, group, item, position, request, diagnostics);
                 var source = placement.Source;
                 var deviation = new ComponentPreference(
                     request.WidthPercent is { } width && width != item.Layout?.WidthPercent && source.CanResize &&
                         width >= source.Minimum && width <= source.Maximum ? width : null,
                     placement.Incoming ? request.Container : null,
-                    placement.CanReorder ? placement.RequestedOrder : null);
-                if (deviation == new ComponentPreference())
-                    continue;
-
-                requests = requests.Add(id, deviation);
-                if (deviation.Container == null && deviation.Order == position)
-                    defaultSlots.Add(id);
+                    placement.RequestedOrder);
+                if (deviation != new ComponentPreference())
+                    requests = requests.Add(id, deviation);
             }
         }
-
-        // A default slot may protect a field from a sibling's move. Only export that reservation
-        // if removing it changes the order. The extra resolutions are limited to export.
-        if (defaultSlots.Count == 0)
-            return requests;
-
-        IEnumerable<string> Sequence(ImmutableSortedDictionary<string, ComponentPreference> values) =>
-            LayoutResolver.Resolve(declaration, new Personalization(null, values, [])).Layout.Sections
-                .SelectMany(section => section.Groups).SelectMany(group => group.Items).Select(item => item.Key);
-
-        var expected = Sequence(requests).ToArray();
-        foreach (string id in defaultSlots)
-        {
-            var withoutOrder = requests[id] with { Order = null };
-            var candidate = withoutOrder == new ComponentPreference()
-                ? requests.Remove(id)
-                : requests.SetItem(id, withoutOrder);
-            if (expected.SequenceEqual(Sequence(candidate)))
-                requests = candidate;
-        }
         return requests;
+    }
+
+    // Work on a private placement list. Retain the original requests and diagnostics
+    // in the loaded document, but only export orders that won a slot in this group.
+    private static void RetainEffectiveOrders(List<LayoutResolver.Placement> members, string section,
+        ImmutableArray<LayoutDiagnostic>.Builder diagnostics)
+    {
+        var expected = LayoutResolver.OrderItems(members, section, diagnostics);
+        for (int i = 0; i < members.Count; i++)
+        {
+            var member = members[i];
+            if (member.RequestedOrder is { } slot && (!member.CanReorder || slot > expected.Length ||
+                expected[slot - 1].Key != member.Item.Key))
+                members[i] = member with { RequestedOrder = null };
+        }
+
+        // A declared slot may still protect a field from a sibling's move. Test
+        // removal after filtering collisions, without re-resolving other groups.
+        var trial = new LayoutResolver.SlotTrial(members, section, diagnostics);
+        for (int i = 0; i < members.Count; i++)
+        {
+            var member = members[i];
+            if (member.Incoming || member.RequestedOrder != member.OriginalOrder) continue;
+            trial.MatchesWithout(member.Item.Id!, expected, commit: true);
+        }
     }
 }

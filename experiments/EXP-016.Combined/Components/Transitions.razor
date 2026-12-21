@@ -1,0 +1,153 @@
+@page "/transition-checks"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@implements ILayoutReadiness
+
+@* A real unmount makes losing a delivery permanent. Observe acceptance at the callback boundary. *@
+@if (!_left)
+{
+    <button id="clean" @onclick="() => _dirty = false">Clean record</button>
+    <button id="attempt" @onclick="Attempt">Try departure</button>
+    <button id="rebind" @onclick="Rebind">Rebind record</button>
+    <button id="structure" @onclick="UpdateStructure">Update declarations</button>
+    <button id="prepend" @onclick="() => _prepend = !_prepend">Toggle preceding form</button>
+    <button id="incoming" @onclick="Send">Send</button>
+    <button id="navigate" @onclick="Navigate">Navigate</button>
+    <button id="block" @onclick="() => _blocked = true">Block layout</button>
+    <button id="allow" @onclick="Allow">Allow layout</button>
+    <button id="dual" @onclick="() => _showSecond = true">Add form</button>
+    @if (_prepend)
+    {
+        <div id="before">
+            <SivasForm RecordKey="3" EditContext="_second" Configurator="SivasConfigurator.Default">
+                <SivasSection Id="main">
+                    <SivasGroup Id="group">
+                        <SivasTextBox Id="customer" Label="Earlier label" @bind-Value="_b.Value" WidthPercent="50" />
+                    </SivasGroup>
+                </SivasSection>
+            </SivasForm>
+        </div>
+    }
+    <div id="one">
+        <SivasForm @ref="_owner" RecordKey="@_record" EditContext="_first" OnSave="Complete" OnDiscard="Complete"
+                   IsDirty="() => _dirty" LayoutReadiness="this" Configurator="SivasConfigurator.Default">
+            <SivasSection Id="main">
+                <SivasGroup Id="group">
+                    @if (_extra)
+                    {
+                        <SivasLayoutItem Id="extra"><span>New declaration</span></SivasLayoutItem>
+                    }
+                    <SivasInputText Id="customer" Label="First label" @bind-Value="_a.Value" WidthPercent="50" />
+                </SivasGroup>
+            </SivasSection>
+        </SivasForm>
+    </div>
+    @if (_showSecond)
+    {
+        <div id="two">
+            <SivasForm RecordKey="2" EditContext="_second" Configurator="SivasConfigurator.Default">
+                <SivasSection Id="main">
+                    <SivasGroup Id="group">
+                        <SivasInputText Id="customer" Label="Second label" @bind-Value="_b.Value" WidthPercent="50" />
+                    </SivasGroup>
+                </SivasSection>
+            </SivasForm>
+        </div>
+    }
+}
+<output id="record">@_record</output>
+<output id="attempts">@_attempts</output>
+<output id="departures">@_departures</output>
+<output id="dirty">@_dirty</output>
+<output id="outcome">@_outcome</output>
+<output id="result">@(_left ? _accepted ? "accepted" : "lost" : "active")</output>
+<output id="operations">@_operations</output>
+<output id="deliveries">@_revision</output>
+<output id="blocked">@_blocked</output>
+<output id="leases">@_leases</output>
+
+@code {
+    private sealed class Model { public string Value { get; set; } = "sample"; }
+    private readonly Model _a = new(), _b = new();
+    private SivasForm _owner = default!;
+    private EditContext _first = default!, _second = default!;
+    private bool _left, _accepted, _showSecond, _blocked, _dirty = true;
+    private int _record = 1;
+    private int _operations, _revision, _leases, _departures, _attempts;
+    private bool _prepend, _extra;
+    private string _outcome = "";
+    private Sivas.Personalization.Core.Personalization? _latest;
+
+    protected override void OnInitialized()
+    {
+        _first = new(_a);
+        _second = new(_b);
+    }
+
+    private Task Send()
+    {
+        _latest = PersonalizationJson.Read(_revision == 0
+            ? """{"version":1,"components":{"customer":{"widthPercent":40}}}"""
+            : """{"version":1,"components":{"customer":{"widthPercent":75}}}""");
+        return _owner.ReceiveAsync(_latest, ++_revision);
+    }
+
+    private void Leave()
+    {
+        _departures++;
+        _accepted = ReferenceEquals(_owner.Accepted, _latest);
+        _left = true;
+    }
+
+    private Task Navigate() => _owner.RequestChangeAsync(EventCallback.Factory.Create(this, Leave),
+        "Save before leaving?");
+
+    private async Task Attempt()
+    {
+        _outcome = await _owner.TryChangeAsync(Leave) ? "left" : "blocked";
+        _attempts++;
+    }
+
+    private async Task Rebind()
+    {
+        _outcome = await _owner.TryRebindRecordAsync(() =>
+        {
+            _record++;
+            _first = new(_a);
+        }) ? "rebound" : "blocked";
+    }
+
+    private async Task UpdateStructure() =>
+        _outcome = await _owner.TryUpdateStructureAsync(() => _extra = true) ? "updated" : "blocked";
+
+    private void Complete(RecordOperation operation)
+    {
+        _dirty = false;
+        _first.MarkAsUnmodified();
+        _operations++;
+        operation.Accept();
+        Ready?.Invoke();
+    }
+
+    private void Allow()
+    {
+        _blocked = false;
+        Ready?.Invoke();
+    }
+
+    public event Action? Ready;
+    public IDisposable? TryReserve()
+    {
+        if (_dirty || _blocked) return null;
+        _leases++;
+        return new Handle(this);
+    }
+
+    private sealed class Handle(Transitions page) : IDisposable
+    {
+        public void Dispose()
+        {
+            page._leases--;
+            _ = page.InvokeAsync(page.StateHasChanged);
+        }
+    }
+}

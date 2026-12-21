@@ -26,9 +26,18 @@ function endDelivery(event) {
     }
 }
 
+// Preserve single-form IDs. A second unprefixed form gets a private prefix
+// before it becomes interactive, without changing its layout keys.
 export function watch(root, receiver) {
-    if (!root?.isConnected || regions.has(root)) return;
+    if (!root?.isConnected) return false;
+    if (regions.has(root)) return regions.get(root).duplicate;
+    // The mounted owner keeps its claim across DOM reordering and module retries.
+    // A detached root stops participating immediately, before asynchronous disposal.
+    const unprefixed = root.hasAttribute('data-sivas-default-ids');
+    const duplicate = unprefixed && !!root.ownerDocument.querySelector('[data-sivas-id-owner]');
+    if (unprefixed && !duplicate) root.setAttribute('data-sivas-id-owner', '');
     regions.set(root, {
+        duplicate,
         receiver,
         generation: root.dataset.sivasRecord,
         edited: false,
@@ -40,7 +49,7 @@ export function watch(root, receiver) {
         inertOwnership: null
     });
 
-    if (regions.size > 1) return;
+    if (regions.size > 1) return duplicate;
 
     // Blazor delegates some events in document capture. Intercept them before they
     // reach Blazor, including submit events whose target is the descendant form.
@@ -53,6 +62,7 @@ export function watch(root, receiver) {
     window.addEventListener('click', endDelivery, { signal: listeners.signal });
     removalObserver = new MutationObserver(removeDetachedElements);
     removalObserver.observe(document, { childList: true, subtree: true });
+    return duplicate;
 }
 
 // A new logical record must not inherit edits from its predecessor. Inspect
@@ -62,6 +72,7 @@ function syncRecord(root, region) {
     region.generation = root.dataset.sivasRecord;
     region.edited = false;
     region.decision = null;
+    region.editor = region.returnTarget = null;
     region.pending.clear();
     region.rejected.clear();
     region.composing.clear();
@@ -96,6 +107,7 @@ function onEvent(event) {
 
     switch (event.type) {
         case 'input':
+            owner.editor = target;
             owner.revision++;
             owner.edited = true;
             owner.pending.add(target);
@@ -148,12 +160,39 @@ export function editStamp(root, requestId = null) {
     const revision = region.revision;
     region.decision = requestId != null && region.pending.size === 1
         ? { requestId, revision } : null;
-    return { revision };
+    if (requestId != null)
+        region.returnTarget = root.contains(document.activeElement) ? document.activeElement :
+            region.editor ?? document.activeElement;
+    // A setup veto alone must never start a business decision. Retain the
+    // distinction between buffered text and edits already delivered on blur.
+    const edited = region.edited || region.composing.size > 0 || hasRejectedInput(root) ||
+        !!root.querySelector('[data-sivas-unsettled]:not([data-sivas-unsettled="busy"])');
+    return { revision, pendingInput: region.pending.size > 0, edited };
+}
+
+// Restore keyboard position only after the prompt and the lock have gone.
+export function restoreFocus(root, invalid) {
+    const region = regions.get(root);
+    if (!region || !root.isConnected || region.lease !== null) return;
+    const error = invalid && root.querySelector('input.invalid, textarea.invalid, select.invalid, [aria-invalid=true], input:invalid, select:invalid, textarea:invalid');
+    const previous = region.returnTarget;
+    region.returnTarget = null;
+    const target = [error, previous, root.querySelector('input:not([type=hidden]), textarea, select, button')]
+        .find(node => node?.isConnected && node !== document.body && !node.matches(':disabled') && !node.closest('[inert]') && node.getClientRects().length);
+    if (target && target !== document.body) target.focus();
+}
+
+function hasRejectedInput(root) {
+    return Array.from(root.querySelectorAll('input, textarea, select')).some(input =>
+        input.validity?.badInput || input.validity?.customError);
 }
 
 function settled(root, region) {
-    return ![...region.pending, ...region.composing, ...region.rejected].some(target => root.contains(target)) &&
-        !Array.from(root.querySelectorAll('input')).some(input => input.validity?.badInput);
+    // Composed editors can veto a clean lock or Save synchronously, including
+    // an edit which is invisible to native validity and the EditContext.
+    return !root.querySelector('[data-sivas-unsettled]') &&
+        ![...region.pending, ...region.composing, ...region.rejected].some(target => root.contains(target)) &&
+        !hasRejectedInput(root);
 }
 
 // A caller may acknowledge Discard before replacing the invalid editor.
@@ -167,6 +206,8 @@ export function confirmed(root, lease) {
 
 export function tryLock(root, lease, mode, expectedRevision) {
     const region = regions.get(root);
+    // A disconnected reply can leave the browser holding the requested lease.
+    if (region && root.isConnected && region.lease === lease && lease !== null) return true;
     if (!region || !root.isConnected || !Number.isSafeInteger(lease) ||
         lease <= (latestLeases.get(root) ?? -Infinity) ||
         (mode !== 'clean' && mode !== 'save' && mode !== 'discard')) return false;
@@ -223,6 +264,7 @@ export function dispose(root) {
     if (!region) return;
 
     release(root, region.lease, false);
+    root.removeAttribute('data-sivas-id-owner');
     regions.delete(root);
     if (regions.size === 0) {
         removalObserver.disconnect();

@@ -158,7 +158,9 @@ async function SelectionTransitions(ctx) {
     await selected(page, null);
     assert.equal(await read('active'), 'Reordered');
     assert.equal(await carrier.inputValue(), 'Unsaved freight');
-    await click('reset');
+    assert.equal(await page.locator('#reset').isDisabled(), true);
+    // The enabled Default preset still sends a competing request to the guard.
+    await page.locator('[data-dataset=Default]').click();
     await click('discard');
     await wait('mode', 'Preview');
     await wait('active', 'Combined');

@@ -71,7 +71,7 @@ At a 1440 × 940 viewport the quantity wrapper measured 454.70 of 606.28 CSS pix
 
 ## Step 7 · Browser evidence
 
-The [experiment page](../../../experiments/EXP-003/Components/Pages/Home.razor) owns the model, edit context and application permissions. It starts with the [Core fixture](EXP-003-core.md#dataset-results). The **Use Radzen for carrier** switch replaces the native text wrapper with [SivasTextBox](../../../experiments/EXP-003/Components/Vendor/SivasTextBox.razor) at the same declaration position. Both runs use the same adapted Blazor number editor unless the stock comparison is selected. The Blazor library references only Core and the ASP.NET Core shared framework.
+The [experiment page](../../../experiments/EXP-003/Components/Pages/Home.razor) owns the model, edit context and application permissions. It starts with the [Core fixture](EXP-003-core.md#dataset-results). The **Use Radzen for carrier** switch replaces the native text wrapper with [SivasTextBox](../../../src/Sivas.Personalization.Radzen/SivasTextBox.razor) at the same declaration position. Both runs use the same adapted Blazor number editor unless the stock comparison is selected. The Blazor library references only Core and the ASP.NET Core shared framework.
 
 | Requirement | Browser check and observed result |
 |---|---|
@@ -109,4 +109,4 @@ The seven original cases failed against `9e4f632`. The [regression checks](../..
 - The adapted number editor uses `type="text"` with `inputmode="decimal"` because Chrome exposes an incomplete numeric edit as an empty value. Blazor parses on change and the form validates the model. The adapter gives up native spinners and browser enforcement of `min`, `max` and `step`. The stock input remains available for comparison.
 - One text or number input per field was exercised. The numeric adapter targets non-nullable value types and was tested with integers. Other controls, multi-input composites, nullable parsing, IME interaction and reconnects remain open.
 - The width rule uses typed CSS `attr()`. Desktop Chrome and a 390 × 844 phone-sized viewport were checked. Other engines, real mobile devices and screen readers remain unverified.
-- The Radzen wrapper lives in the experiment. No production SIVAS host integration, general vendor library, paired-page overhead measurement or performance claim follows from these checks. The [plain-page comparison](../verification-plan.md#implementation-overhead) is still pending.
+- The Radzen wrapper originally lived in the experiment and moved to the [Layer 3 library](EXP-008-radzen-integration.md#standalone-radzen-library) in EXP-008. No production SIVAS host integration, general vendor library, paired-page overhead measurement or performance claim follows from these checks. The [plain-page comparison](../verification-plan.md#implementation-overhead) is still pending.

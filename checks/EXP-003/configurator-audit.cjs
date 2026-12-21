@@ -29,7 +29,8 @@ async function requests(page) {
 async function advertisedDestination(page, id) {
     return await page.locator('button[data-move-item][data-destinations]').evaluateAll((buttons, id) =>
         buttons.some(button => button.checkVisibility({ visibilityProperty: true }) &&
-            JSON.parse(button.dataset.destinations).some(option => option.group === id)), id);
+            JSON.parse(button.dataset.destinations).some(index =>
+                JSON.parse(button.closest('[data-movement]').dataset.movement).targets[index].group === id)), id);
 }
 
 function downloadedRequests(href) {
@@ -152,7 +153,10 @@ async function StaleDestinationReorder(ctx) {
     // A stale archive move blocks local placement without removing other legal destinations.
     const handle = page.locator('button[data-move-item=quantity]');
     assert.equal(await handle.getAttribute('data-positions'), '');
-    const destinations = JSON.parse(await handle.getAttribute('data-destinations'));
+    const destinations = await handle.evaluate(button => {
+        const table = JSON.parse(button.closest('[data-movement]').dataset.movement);
+        return JSON.parse(button.dataset.destinations).map(i => table.targets[i]);
+    });
     assert.ok(destinations.some(option => option.group === 'shipping' && !option.error));
     assert.equal(await order(), defaultOrder);
     await width('quantity', 50);
