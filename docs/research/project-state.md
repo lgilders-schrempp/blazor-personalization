@@ -1,6 +1,12 @@
 # Project state
 
-**Full stack audit · [External layout policy and verification](application-readiness.md#full-stack-audit)**
+## MVP 02 roadmap
+
+[MVP 01](application-readiness.md#full-stack-audit) is frozen at `mvp-01` and remains the regression baseline. **Next, review the implementation and propose the MVP 02 scope.** Agree on the feature set after the review and before implementation.
+
+1. **Review and refine.** Review the code in all [four layers](scope-and-architecture.md#four-layers) in detail. Identify unnecessary complexity, technical debt and gaps between the implementation and the [Web requirements](sivas-web-requirements.md). Inspect the Angebote/Aufträge clickdummy for realistic workflows and component needs. Propose changes to requirements and layer responsibilities where the findings warrant them.
+2. **Expand the framework.** Implement the selected features in their respective layers and verify them in the reference application. Candidates include card reordering, positioning and alignment, additional Layer 3 Radzen components, configurator enhancements and possible Layer 2 support for organizing cards into tabs. The [planned Layer 2 requirements for grid snapping and responsive stacking](sivas-web-requirements.md#planned-sizing) are also candidates for MVP 02.
+3. **Validate in the clickdummy.** Integrate the expanded framework into Angebote/Aufträge using Layer 3 components throughout. Exercise the configurator in the workflows identified during review. Record integration effort and gaps, then use the findings to refine the framework and its requirements.
 
 ## Current decision
 
