@@ -12,7 +12,7 @@
     </div>
 </header>
 
-<main class="shell" @ref="_root" data-allow-draft="@(AllowDraft ? "" : null)">
+<main class="shell" data-documents @ref="_root" data-allow-draft="@(AllowDraft ? "" : null)">
     <SivasForm @ref="_form" @key="(_active, _native)" EditContext="_context"
                Label="@_draft.Title" CanPersonalize="CanPersonalize" ReservedIds="Reserved"
                OnPreviewRefused="ReviewAsync" OnSubmit="SubmitAsync" NoValidate
@@ -48,22 +48,15 @@
             }
         </Actions>
         <Feedback>
-            @if (_unavailable && _form?.IsPersonalizing != true)
+            @if (_cleanup != null && !_working)
             {
-                <p data-editor-unavailable role="status">Wait for the current operation to finish, then try again.</p>
+                <p role="alert">Could not unlock the form.
+                    <button class="secondary" type="button" @onclick="RetryReleaseAsync">Retry unlock</button>
+                </p>
             }
-            @if (_decision is { } choice)
+            else if (_notice != null && _form?.IsPersonalizing != true)
             {
-                <div class="notice pending" role="alert" id="entry-prompt">
-                    <div><strong>Finish editing @_draft.Number</strong>
-                        <p>@(choice.Next == null ? "Save or discard changes, then request the layout again." : "Save or discard this record before switching.")</p>
-                    </div>
-                    <div class="actions">
-                        <button type="button" id="stay" @onclick="() => StayAsync(choice)">Keep editing</button>
-                        <button type="button" id="discard" @onclick="() => CompleteAsync(false, choice)">Discard changes</button>
-                        <button type="button" class="primary" id="save-record" @onclick="() => CompleteAsync(true, choice)">Save changes</button>
-                    </div>
-                </div>
+                <p data-editor-unavailable role="alert">@_notice</p>
             }
         </Feedback>
         <ChildContent>
@@ -83,12 +76,27 @@
             <div class="footer">
                 <span role="status" id="status">@Status</span>
                 <div class="actions">
-                    <button id="restore" type="button" class="secondary" @onclick="() => CompleteAsync(false)">Discard</button>
+                    <button id="restore" type="button" class="secondary" @onclick="() => RunAsync(Operation.Discard)">Discard</button>
                     <button id="save" type="submit" class="primary">@(_saving ? "Saving…" : "Save record")</button>
                 </div>
             </div>
         </ChildContent>
     </SivasForm>
+
+    @if (_decision is { } choice)
+    {
+        <dialog @key="choice" @ref="_prompt" id="entry-prompt" aria-labelledby="entry-title" aria-describedby="entry-description">
+            <h2 id="entry-title">Finish editing @_draft.Number</h2>
+            <p id="entry-description">@(choice.Next == null
+                ? "Save or discard changes, then request the layout again."
+                : "Save or discard this record before switching.")</p>
+            <div class="actions">
+                <button type="button" id="stay" autofocus class="secondary" @onclick="() => StayAsync(choice)">Keep editing</button>
+                <button type="button" id="discard" class="secondary" @onclick="() => RunAsync(Operation.Discard, choice)">Discard changes</button>
+                <button type="button" id="save-record" class="primary" @onclick="() => RunAsync(Operation.Save, choice)">Save changes</button>
+            </div>
+        </dialog>
+    }
 
     @if (_draft is Shipment)
     {

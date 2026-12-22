@@ -1,6 +1,6 @@
 # Project state
 
-**Layer 1 and Layer 2 audit resolved · [Migration and verification](application-readiness.md#layer-1-and-layer-2-audit)**
+**Layer 3 and Layer 4 audit resolved · [Reference workflow and verification](application-readiness.md#layer-3-and-layer-4-audit)**
 
 ## Current decision
 
@@ -8,7 +8,7 @@
 
 **Sizing.** Keep WEB-003 and JSON v1. [WEB-075 and WEB-076](sivas-web-requirements.md#planned-sizing) specify optional grid snapping and responsive stacking. Both are planned Layer 2 work. Existing screens retain percentage or automatic widths and natural wrapping.
 
-**Lifecycle.** Layer 4 finishes active editing, manages detached UI and pending business callbacks, and chooses when to apply incoming layouts. A clean record is optional. Layer 2 owns layout operations, exposes personalization state and isolates direct interaction and submission during preview. Layer 3 registers fields and forwards the underlying control's API. See the [requirements](sivas-web-requirements.md#personalization-mode), [transition policy](scope-and-architecture.md#form-transition-policy), [form markup](scope-and-architecture.md#form-markup) and [acceptance criteria](acceptance-criteria.md#form-lifecycle-responsibility).
+**Lifecycle.** Layer 4 finishes active editing, manages detached UI and pending business callbacks, and chooses when to apply incoming layouts. A clean record is optional. The sample order uses a modal decision and a final browser check. A single application lock covers record operations, clean departure and incoming layouts. Layer 2 owns layout operations, exposes personalization state and isolates direct interaction and submission during preview. Layer 3 registers fields and forwards the underlying control's API. See the [requirements](sivas-web-requirements.md#personalization-mode), [transition policy](scope-and-architecture.md#form-transition-policy), [form markup](scope-and-architecture.md#form-markup) and [acceptance criteria](acceptance-criteria.md#form-lifecycle-responsibility).
 
 **Rendering decision.** [EXP-019 is closed](experiments/EXP-019-editor-identity.md#closure). Keep the existing nested renderer. Named slots preserved editor instances and geometry, but the framework would still need lifecycle safeguards alongside additional Shadow DOM and JavaScript. The comparison remains available for regression checks.
 
@@ -18,9 +18,9 @@
 
 ### Current verification
 
-The [audit corrections and regression results](application-readiness.md#layer-1-and-layer-2-audit) cover 2,575 distinct cases. The Release build passed across 46 projects. All 31 current form cases passed. The 28 reference application cases passed on development and published hosts.
+The [audit corrections and regression results](application-readiness.md#layer-3-and-layer-4-audit) cover 2,588 distinct cases. The Release build passed across 48 projects. All 31 current form cases passed. All 39 reference application cases passed on development and published hosts.
 
-The [four shipping consumers](../../README.md#web-067-architecture-checks) verify the renderer alone, the configurator, Radzen and both together. The checks compare project origins and Release assemblies. Automatic ID allocation works independently of the preview module. The first permitted preview request loads isolation.
+The [six shipping consumers](../../README.md#web-067-architecture-checks) exercise the renderer, the Native adapters and the Radzen adapters, each with and without the configurator. The checks compare project origins and Release assemblies. Automatic ID allocation works independently of the preview module. The first permitted preview request loads isolation.
 
 ### Layer 1 verification
 

@@ -1,0 +1,16 @@
+@page "/"
+@using Microsoft.AspNetCore.Components.Web
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <base href="/" />
+    <link rel="icon" href="data:," />
+    <title>WEB-067 · Native only</title>
+    <link rel="stylesheet" href="@Assets["NativeOnly.styles.css"]" />
+</head>
+<body>
+    <Consumer @rendermode="@(new InteractiveServerRenderMode(prerender: false))" />
+    <script src="@Assets["_framework/blazor.web.js"]"></script>
+</body>
+</html>

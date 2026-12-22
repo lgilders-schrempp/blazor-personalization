@@ -6,10 +6,12 @@ function local(value) {
     return url.href;
 }
 
-const native = local(process.env.CONFIGURATOR_ONLY_URL || 'http://127.0.0.1:5369');
+const configuratorOnly = local(process.env.CONFIGURATOR_ONLY_URL || 'http://127.0.0.1:5369');
 const vendor = local(process.env.RADZEN_ONLY_URL || 'http://127.0.0.1:5370');
 const blazorOnly = local(process.env.BLAZOR_ONLY_URL || 'http://127.0.0.1:5371');
 const currentCombined = local(process.env.CURRENT_COMBINED_URL || 'http://127.0.0.1:5372');
+const nativeOnly = local(process.env.NATIVE_ONLY_URL || 'http://127.0.0.1:5373');
+const nativeConfigured = local(process.env.NATIVE_CONFIGURED_URL || 'http://127.0.0.1:5374');
 const legacy = local(process.env.STANDALONE_URL || 'http://127.0.0.1:5187');
 const item = '[data-sivas-item][data-item=deliveryDate]';
 const moved = '[data-group=shipping] ' + item;
@@ -98,10 +100,97 @@ async function currentCombinedReplay(ctx) {
     const requests = await assets(page);
     assert.ok(requests.some(p => p.endsWith('/SelectionLayer.razor.js')));
     assert.ok(!requests.some(p => /DateInput\.razor\.js|PopupGuard/.test(p)));
-    for (const target of [native, vendor]) {
+    for (const target of [configuratorOnly, vendor]) {
         await page.goto(target);
         await replay(ctx, json, 40);
     }
+}
+
+// Both hosts use the shipping Native library without Radzen or PopupGuard.
+async function nativeIdentities({ page, field }) {
+    const ids = [];
+    for (const [label, expected] of [['Delivery date', 'first-deliveryDate'], ['Customer', 'explicit-customer'],
+        ['Fixed text'], ['Fixed time']]) {
+        const element = page.getByText(label, { exact: true });
+        const id = await element.evaluate(el => el.control.id);
+        if (expected) assert.equal(id, expected);
+        else {
+            assert.ok(id.startsWith('first-'));
+            assert.equal(await element.evaluate(el => el.closest('[data-sivas-item]').hasAttribute('data-item')), false);
+        }
+        await element.click();
+        assert.equal(await page.evaluate(() => document.activeElement.id), id);
+        ids.push(id);
+    }
+    assert.equal(new Set(ids).size, 4);
+    assert.equal(await field('#explicit-customer').getAttribute('maxlength'), '20');
+    assert.equal(await field('#' + ids[2]).evaluate(el => el.readOnly), true);
+    assert.equal(await field('#' + ids[3] + '[type=time]').inputValue(), '10:30');
+    return ids;
+}
+
+async function nativeEdits(ctx, ids, json, written) {
+    const { page, date, field, click, wait } = ctx;
+    await field(moved + ' input[type=date]:enabled').waitFor();
+    assert.deepEqual(await nativeIdentities(ctx), ids);
+    const requests = await assets(page);
+    assert.ok(!requests.some(p => /Radzen|PopupGuard/i.test(p)));
+    assert.equal(requests.some(p => /Configurator|SelectionLayer/.test(p)), written);
+
+    // Keep an application validation error attached while the text editor moves.
+    const customer = field('#explicit-customer');
+    await customer.fill('');
+    await customer.press('Tab');
+    await wait('[data-item=reference] .validation-message', 'Enter a customer.');
+    const next = JSON.parse(json);
+    next.components.reference = { container: 'shipping' };
+    await field('[data-import]').fill(JSON.stringify(next));
+    await click('[data-apply]');
+    await wait('[data-group=shipping] [data-item=reference] .validation-message', 'Enter a customer.');
+    assert.equal(await customer.getAttribute('aria-invalid'), 'true');
+    assert.deepEqual(await nativeIdentities(ctx), ids);
+    await customer.fill('North');
+    await customer.press('Tab');
+    await wait('[data-text]', 'North/2');
+    await field('[data-item=reference] .validation-message').waitFor({ state: 'detached' });
+    assert.equal(await customer.getAttribute('aria-invalid'), null);
+
+    // Bypass Chrome date normalization to reach the real InputDate parsing path.
+    await date.evaluate(input => {
+        input.type = 'text';
+        input.value = 'unparseable';
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await wait(moved + ' .validation-message', 'Check Dispatch day.');
+    await wait('[data-day]', '2026-12-21/0');
+    await date.fill('2026-12-22');
+    await date.press('Tab');
+    await wait('[data-day]', '2026-12-22/1');
+    await field(moved + ' .validation-message').waitFor({ state: 'detached' });
+    assert.equal(await field('[data-json]').textContent(), written ? json : '');
+    await date.press('F7');
+    await wait('[data-key]', 'F7');
+    await date.press('F8');
+    await wait('[data-failure]', 'Rejected F8');
+}
+
+async function nativeConfiguredReplay(ctx) {
+    const ids = await nativeIdentities(ctx);
+    const { json } = await edit(ctx, 40, true);
+    await nativeEdits(ctx, ids, json, true);
+    await ctx.page.goto(vendor);
+    await replay(ctx, json, 40);
+    await dateStyle(ctx);
+}
+
+async function nativeOnlyReplay(ctx) {
+    const { json } = await edit(ctx, 40, true);
+    await ctx.page.goto(nativeOnly);
+    await ctx.date.waitFor();
+    const ids = await nativeIdentities(ctx);
+    assert.equal(await ctx.field('#first-personalize').count(), 0);
+    await replay(ctx, json, 40);
+    await nativeEdits(ctx, ids, json, false);
 }
 
 // Carry the actual exported string through two different processes and back.
@@ -109,7 +198,7 @@ async function currentCombinedReplay(ctx) {
 async function crossEditorReplay(ctx) {
     const { page, field, click, wait } = ctx;
     const combined = page.url();
-    await page.goto(native);
+    await page.goto(configuratorOnly);
     await field('#first-deliveryDate[type=date]:enabled').waitFor();
     const first = await edit(ctx, 40, true);
     assert.ok(!(await assets(page)).some(p => /Radzen/i.test(p)));
@@ -137,14 +226,14 @@ async function crossEditorReplay(ctx) {
     await wait('[data-writes]', 1);
     await wait('[data-saves]', 0);
 
-    await page.goto(native);
+    await page.goto(configuratorOnly);
     await replay(ctx, second.json, 35);
     await field(moved + ' input[type=date]').waitFor();
 }
 
 // No vendor assembly or assets are present in this process.
 async function isolatedReorder({ page, field, click }) {
-    await page.goto(native);
+    await page.goto(configuratorOnly);
     const group = '[data-group=details] [data-sivas-item]';
     const order = async expected => page.waitForFunction(([selector, ids]) =>
         Array.from(document.querySelectorAll(selector), el => el.dataset.item).join(',') === ids,
@@ -305,6 +394,8 @@ async function standaloneVeto({ page, field, click, wait }) {
 run([
     ['layoutOnlyColdStart', currentCombined, layoutOnlyColdStart],
     ['currentCombinedReplay', currentCombined, currentCombinedReplay],
+    ['nativeConfiguredReplay', nativeConfigured, nativeConfiguredReplay],
+    ['nativeOnlyReplay', currentCombined, nativeOnlyReplay],
     ['parameterParity', currentCombined, parameterParity],
     ['popupModes', currentCombined, popupModes],
     ['isolatedReorder', currentCombined, isolatedReorder],

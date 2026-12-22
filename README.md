@@ -17,7 +17,7 @@ Open [SIVAS on localhost](http://127.0.0.1:5340/). The three screens share one I
 
 | Screen | Try it |
 |---|---|
-| [Sales order](samples/Sivas.Personalization.Reference/Components/OrderFields.razor) | Edit the customer and select Personalize. Save or discard changes, then select Personalize again. Move or resize a field and save the layout. Switch between Radzen and native editors to replay it. Expand Layout JSON to download or preview a saved layout. |
+| [Sales order](samples/Sivas.Personalization.Reference/Components/OrderFields.razor) | Edit the customer and select Personalize. The modal blocks the form and navigation. Press Escape to keep editing. After Save or Discard, select Personalize again. Move or resize a field and save the layout. Switch between Radzen and native editors to replay it. Expand Layout JSON to download or preview a saved layout. |
 | [Receiving checklist](samples/Sivas.Personalization.Reference/Components/ReceivingFields.razor) | Change a check and personalize before saving the record. Move the note into Checks. Verify that layout Save leaves the record modified. Return to the order to verify its independent layout. |
 | [Shipment](samples/Sivas.Personalization.Reference/Components/ShipmentFields.razor) | Change the tracking number and select Receive dispatch layout. Save or discard the record to move the pickup date to Route. Repeat with **Allow layout changes with unsaved edits**. This screen consumes layouts with the configurator disabled. |
 
@@ -481,7 +481,7 @@ The [audit checks](docs/research/experiments/EXP-008-radzen-integration.md#audit
 
 The [WEB-069 through WEB-074 checks](docs/research/experiments/EXP-008-radzen-integration.md#web-069-through-web-074-results) record the original evidence. Current checks enforce independent use, the typed API, direct callback forwarding, script-free adapters and application-owned readiness. The compiler check expects only the type mismatch in the opt-in invalid example. Run it before launching the test hosts.
 
-Build all four dependency combinations with the existing .NET 10 SDK and local cache. The [graph check](checks/WEB-067/dependencies.cjs) checks each resolved project path under `src`, compares the compiled DLLs with the shipping outputs and checks Release assets and source boundaries. The [Blazor-only](checks/WEB-067/BlazorOnly/) and [combined](checks/WEB-067/Combined/) consumers exercise the current libraries.
+Build all six shipping consumers with the existing .NET 10 SDK and local cache. The [graph check](checks/WEB-067/dependencies.cjs) checks each resolved project path under `src`, compares the compiled DLLs with the shipping outputs and checks Release assets and source boundaries. The [Native-only](checks/WEB-067/NativeOnly/) and [Native with configurator](checks/WEB-067/NativeConfigured/) hosts use the [same fields](checks/WEB-067/NativeOrder.razor) without Radzen or PopupGuard. The existing ConfiguratorOnly host exercises plain Blazor content. See the [Layer 3 and Layer 4 audit](docs/research/application-readiness.md#layer-3-and-layer-4-audit).
 
 ```powershell
 dotnet restore Sivas.Personalization.slnx --source "$env:USERPROFILE\.nuget\packages" -p:NuGetAudit=false
@@ -498,6 +498,8 @@ dotnet run --project checks/WEB-067/ConfiguratorOnly -c Release --no-build -- --
 dotnet run --project checks/WEB-067/RadzenOnly -c Release --no-build -- --environment Development --urls http://127.0.0.1:5370
 dotnet run --project checks/WEB-067/BlazorOnly -c Release --no-build -- --environment Development --urls http://127.0.0.1:5371
 dotnet run --project checks/WEB-067/Combined -c Release --no-build -- --environment Development --urls http://127.0.0.1:5372
+dotnet run --project checks/WEB-067/NativeOnly -c Release --no-build -- --environment Development --urls http://127.0.0.1:5373
+dotnet run --project checks/WEB-067/NativeConfigured -c Release --no-build -- --environment Development --urls http://127.0.0.1:5374
 ```
 
 Use the [Chrome and Playwright setup](#run-exp-003) to run the [handoff and standalone checks](checks/WEB-067/browser.cjs). Override the addresses when using alternate loopback ports.
@@ -509,6 +511,8 @@ $env:CONFIGURATOR_ONLY_URL = "http://127.0.0.1:5369"
 $env:RADZEN_ONLY_URL = "http://127.0.0.1:5370"
 $env:BLAZOR_ONLY_URL = "http://127.0.0.1:5371"
 $env:CURRENT_COMBINED_URL = "http://127.0.0.1:5372"
+$env:NATIVE_ONLY_URL = "http://127.0.0.1:5373"
+$env:NATIVE_CONFIGURED_URL = "http://127.0.0.1:5374"
 node checks/WEB-067/browser.cjs
 node checks/EXP-008/integration.cjs native-pendingChange radzen-pendingChange nativeReplacement
 ```

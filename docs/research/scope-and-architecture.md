@@ -120,6 +120,8 @@ Failure to isolate prevents the first preview mutation. A failed presentation or
 
 The application can refuse immediately, allow an unsaved record or offer Save, Discard and Keep editing. Any prompt, asynchronous preparation or failed business operation stays in Layer 4. Recheck the intended screen and issue a fresh request after a decision. A readiness test is synchronous and side-effect free. It never acquires an application reservation or starts a workflow.
 
+In the [reference application](application-readiness.md#layer-3-and-layer-4-audit), the browser isolates a modal decision from the rest of the page. A form-specific edit signal covers the time before preview isolation, including selections in the linked calendar. A separate application lock covers business operations, clean departure and incoming layouts. Only its owner can release it. Retrying cleanup cannot repeat the record operation. These choices implement the sample's policy. A host whose form is already read-only can use a simple permission check.
+
 ### Incoming layout readiness
 
 Layer 4 decides which revision is current for each preference scope. While editing or previewing it can coalesce updates, replace an older one or discard them. After Save or Cancel it decides whether the latest incoming layout still applies, including any conflict with a local Save. It submits a fresh request explicitly. Exiting preview, releasing a lock or completing a callback never triggers delivery in Layer 2. Application-initiated changes do not consult the preview permission hook.

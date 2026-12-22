@@ -61,7 +61,20 @@ h2 { margin: 0 0 20px; font-size: 1.12rem; }
 .primary:hover { background: #00594f; }
 .notice { padding: 14px; margin-bottom: 16px; background: var(--pale); color: #00594f; border-left: 4px solid var(--teal); }
 .notice p { margin: 0; }
-.notice.pending { background: #fff3da; color: #674112; border-color: #bf812b; justify-content: space-between; }
+#entry-prompt {
+    width: min(32rem, 94vw);
+    padding: clamp(18px, 4vw, 28px);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    color: var(--ink);
+    box-shadow: 0 16px 48px #142e433d;
+}
+#entry-prompt::backdrop { background: #10283e80; }
+#entry-prompt h2 { margin: 0; font-size: 1.3rem; }
+#entry-prompt p { margin: 8px 0 22px; color: var(--muted); }
+#entry-prompt .actions { justify-content: flex-end; }
+#entry-prompt #discard { color: var(--danger); }
+[data-editor-unavailable] { color: var(--danger); }
 
 .business { min-width: 0; padding: 0; border: 0; margin: 0; }
 .sivas-section, .transfer {

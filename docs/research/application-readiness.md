@@ -28,7 +28,7 @@ The [integrated form](../../src/Sivas.Personalization.Blazor/SivasForm.razor.cs)
 </SivasForm>
 ```
 
-For example, a screen with a separate review mode can use `private bool CanPersonalize() => _reviewing && !_saving;`. The host must keep editing finished through the change. On continuously editable screens a cancellable `sivas-before-layout` event offers a final browser veto before preview isolation. The [reference host](../../samples/Sivas.Personalization.Reference/wwwroot/documents.js) uses this to detect edits made during the server round trip.
+For example, a screen with a separate review mode can use `private bool CanPersonalize() => _reviewing && !_saving;`. The host must keep editing finished through the change. On continuously editable screens a cancellable `sivas-before-layout` event offers a final browser veto before preview isolation. The [reference host](../../samples/Sivas.Personalization.Reference/wwwroot/documents.js) uses this to detect edits made during the server round trip, including [calendar interactions](#layer-3-and-layer-4-audit).
 
 Check `IsPersonalizing` before starting an incompatible action. For work already in flight, finish it first, defer the result or invalidate its request when entering review or changing records. Recheck the record and request version after an await. A result can arrive after personalization has ended. A check in `@bind-Value:after` runs after assignment. Guard the setter or prevent the edit earlier when assignment itself would be unsafe.
 
@@ -75,6 +75,49 @@ Counts compare the files immediately before this change with the migrated files.
 Keeping previous behavior reproducible adds five non-packable [historical projects](../../experiments/Mvp01/README.md) and 30 pinned files with 1,942 nonblank lines including CSS. They share unchanged sources. This increases repository maintenance without adding those projects to the shipping application. Historical workflow passes establish compatibility of the fixtures only.
 
 ## Verification
+
+### Layer 3 and Layer 4 audit
+
+The [reference order](../../samples/Sivas.Personalization.Reference/Components/Workspace.razor) requires a clean record. The checklist permits drafts and the shipment has a user-selectable policy. The application owns all three choices. The public framework API, the two adapter libraries and layout JSON are unchanged.
+
+**One decision at a time.** Layer 4 renders a native modal dialog for Save, Discard or Keep editing. The browser prevents interaction with background documents, fields and detached panels. Escape keeps the draft. Only the current dialog can answer the request. Completing a decision about a refused preview never starts it automatically.
+
+**One application lock.** The [workspace](../../samples/Sivas.Personalization.Reference/Components/Workspace.razor.cs) uses the same acquisition and release path for clean departure, record operations and incoming layouts. Each operation has a token. If a browser reply is lost, the host retires the token and retries only the unlock. If both attempts fail, Retry unlock is available outside the locked fieldset. Focus restoration is best effort. A new shipment preference arriving during release gets a fresh policy check, even after failed validation. An unchanged refused delivery waits for a new application decision.
+
+**Browser checks.** The [sample script](../../samples/Sivas.Personalization.Reference/wwwroot/documents.js) remembers an edit until Save or Discard. It covers the last round trip before preview isolation, including calendar selection and clearing, which can bypass ordinary input events. It checks the trigger, panel and role before relying on PopupGuard. The two sample calendars render their panels up front. Other editors, render modes and application callbacks need their own readiness assessment. Native partial input stays available for correction.
+
+The modal removes the need to compare edit revisions while deciding. The sample now has one lock implementation in place of three separate paths. Handling calendar events, actionable feedback and interrupted calls increases the [measured reference workflow](#before-and-after) from 406 to 520 nonblank lines. The three screens keep the same field declarations. A screen that already ends editing before entry needs none of this sample-specific tracking.
+
+| Requirement | Evidence |
+|---|---|
+| WEB-009, WEB-056 · Clean order | [calendarDuringAcquisition, calendarClearDuringAcquisition and calendarPreview](../../checks/Reference/browser.cjs) select a different day and clear the date while acquisition is paused, then challenge an isolated preview separately. |
+| WEB-063, WEB-064 · Modal decision | `modalDecision`, `dirtyNavigation` and `decisionFocus` check keyboard focus, background isolation, Escape, invalid and successful Save, navigation and Discard. |
+| WEB-056, WEB-072 · Detached panel | `brokenCalendarLink` removes the trigger association or changes the panel role before preview, Save and incoming delivery. |
+| WEB-008, WEB-056 · Delivery | `shipmentDuringRelease` and `shipmentReleasePolicy` cover superseding layouts, failed validation and draft permission withdrawal. |
+| WEB-056, WEB-063 · Recovery | `acquireFailure`, `releaseFailure`, `manualUnlock` and `decisionFocusFailure` cover lost replies, repeated unlock failure, failed focus and single execution of Save. |
+| WEB-074 · Native input | `incompleteNativeDate` rejects direct and modal Save with specific guidance. Correcting the date allows Save and a record round trip. |
+| WEB-067, WEB-068, WEB-071 · Independent Native | [nativeOnlyReplay and nativeConfiguredReplay](../../checks/WEB-067/browser.cjs) exchange real JSON with Radzen across hosts. Both check moved fields, labels, fixed and explicit IDs, parsing, validation and callback success and failure. [Dependency checks](../../checks/WEB-067/dependencies.cjs) cover all six hosts. |
+
+The initial eight new application cases failed against the earlier published build. Three additional cases cover keyboard clearing, manual recovery and draft policy during release. The functional checks use Chrome and Interactive Server. The modal also fit at 320, 390 and 1440 CSS pixels. The fault probes simulate interrupted calls on a live circuit. Process loss, reconnection, persistent record storage and AOT remain outside this verification.
+
+| Distinct checks | Passed |
+|---|---:|
+| Core | 88 |
+| Native and Radzen contracts | 13 |
+| Current form | 31 |
+| Reference application | 39 |
+| WEB-067 consumers and comparisons | 11 |
+| EXP-003 through EXP-006 | 477 |
+| EXP-007, including projected variants | 1,246 |
+| EXP-008 through EXP-016 | 641 |
+| Historical integration contracts | 42 |
+| **Total** | **2,588** |
+
+Passed: 2588, Failed: 0, Skipped: 0
+
+Each configured case counts once. The 39 reference cases passed in development and again against the published application. All 48 Release projects built with the same Core DLL. The six packaged library DLLs and five library scripts matched the published files. Dependency, compiler rejection and package checks passed. Both numeric publish modes passed. Direct forwarding passed trimming without warnings. The five historical variants retain their [documented diagnostics](experiments/EXP-017-trimming.md#diagnostics).
+
+Two parallel runs of the historical EXP-015 host each timed out opening a calendar. The affected cases were `delegated-lazy-reopen` and `dynamic-date-business-release`. All 129 cases passed together on an isolated run with unchanged assertions and timeouts. The cause of the intermittent opening failures remains unverified. The 17 known control behaviors, 72 EXP-019 observations, EXP-007 comparisons, dense layouts and EXP-011 timings are separate from the case total. See [reproduction](#reproduction).
 
 ### Layer 1 and Layer 2 audit
 
@@ -152,7 +195,7 @@ Outside the count, the run reproduced 17 known control behaviors and collected 7
 
 ### Reproduction
 
-Use the [Release build, package, publish and experiment procedure](mvp-01-closeout.md#reproduction) and the [browser prerequisites](../../README.md#run-exp-003). Run the [four shipping consumers and two historical comparisons](../../README.md#web-067-architecture-checks). Include [EXP-017](../../README.md#run-exp-017), [EXP-018](../../README.md#run-exp-018) and [EXP-019](../../README.md#run-exp-019). Start the [form and historical hosts](../../README.md#form-contract-checks) and [reference host](../../README.md#run-the-reference-application) at their documented loopback addresses. Run the application checks again against the published host.
+Use the [Release build, package, publish and experiment procedure](mvp-01-closeout.md#reproduction) and the [browser prerequisites](../../README.md#run-exp-003). Run the [six shipping consumers and two historical comparisons](../../README.md#web-067-architecture-checks). Include [EXP-017](../../README.md#run-exp-017), [EXP-018](../../README.md#run-exp-018) and [EXP-019](../../README.md#run-exp-019). Start the [form and historical hosts](../../README.md#form-contract-checks) and [reference host](../../README.md#run-the-reference-application) at their documented loopback addresses. Run the application checks again against the published host.
 
 ```powershell
 node checks/Reference/lifecycle.cjs

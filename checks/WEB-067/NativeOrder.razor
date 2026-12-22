@@ -1,0 +1,57 @@
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.AspNetCore.Components.Web
+@using Sivas.Personalization.Blazor
+@using Sivas.Personalization.Core
+@using Sivas.Personalization.Native
+
+@* Both isolated hosts compile these declarations against the shipping wrappers. *@
+<SivasForm @ref="_form" EditContext="_context" IdPrefix="first-" Configurator="Configurator"
+           OnLayoutChanged="json => _json = json">
+    <DataAnnotationsValidator />
+    <SivasSection Id="order">
+        <SivasGroup Id="details" Title="Order details">
+            <SivasInputDate TValue="DateOnly?" Id="deliveryDate" Label="Delivery date"
+                            DisplayName="Dispatch day" ParsingErrorMessage="Check {0}."
+                            WidthPercent="50" MinWidthPercent="25" MaxWidthPercent="75" CanMove
+                            @bind-Value="_day" @bind-Value:after="() => _dateChanges++" @onkeydown="KeyAsync" />
+            <SivasInputText Id="reference" Label="Customer" AdditionalAttributes="_attributes"
+                            WidthPercent="50" CanMove @bind-Value="Customer" @bind-Value:after="() => _textChanges++" />
+            <SivasInputText Label="Fixed text" @bind-Value="_note" readonly />
+            <SivasInputDate TValue="TimeOnly?" Label="Fixed time" Type="InputDateType.Time" @bind-Value="_time" />
+        </SivasGroup>
+        <SivasGroup Id="shipping" Title="Shipping"><ChildContent></ChildContent></SivasGroup>
+    </SivasSection>
+</SivasForm>
+<label>Layout JSON <input data-import @bind="_import" /></label>
+<button data-apply @onclick="Import">Apply layout</button>
+<pre data-json>@_json</pre>
+<output data-text>@Customer/@_textChanges</output>
+<output data-day>@_day?.ToString("yyyy-MM-dd")/@_dateChanges</output>
+<output data-key>@_key</output>
+
+@code {
+    [Parameter] public LayoutConfigurator? Configurator { get; set; }
+    [Required(ErrorMessage = "Enter a customer.")] public string? Customer { get; set; } = "West";
+
+    private readonly Dictionary<string, object> _attributes = new() { ["id"] = "explicit-customer", ["maxlength"] = 20 };
+    private SivasForm _form = default!;
+    private EditContext _context = default!;
+    private DateOnly? _day = new(2026, 12, 21);
+    private TimeOnly? _time = new(10, 30);
+    private int _textChanges, _dateChanges;
+    private string? _note, _key, _json;
+    private string _import = "";
+
+    protected override void OnInitialized() => _context = new(this);
+
+    private Task Import() => _form.TryApplyLayoutAsync(PersonalizationJson.Read(_import));
+
+    // Exercise both outcomes of an asynchronous event after the date moves.
+    private async Task KeyAsync(KeyboardEventArgs args)
+    {
+        await Task.Yield();
+        if (args.Key == "F8") throw new InvalidOperationException("Rejected F8");
+        _key = args.Key;
+    }
+}

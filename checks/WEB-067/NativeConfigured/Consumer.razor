@@ -1,0 +1,7 @@
+@using Microsoft.AspNetCore.Components.Web
+@using Sivas.Personalization.Configurator
+
+<ErrorBoundary>
+    <ChildContent><NativeOrder Configurator="SivasConfigurator.Default" /></ChildContent>
+    <ErrorContent><output data-failure>@context.Message</output></ErrorContent>
+</ErrorBoundary>

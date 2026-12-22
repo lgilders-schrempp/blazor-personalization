@@ -7,7 +7,7 @@ const output = path.join(process.env.BaseOutputPath || 'bin', 'Release', 'net10.
 const library = name => 'Sivas.Personalization.' + name;
 const core = library('Core'), blazor = library('Blazor');
 const configurator = library('Configurator'), adapter = library('Radzen');
-const vendor = 'Radzen.Blazor';
+const native = library('Native'), vendor = 'Radzen.Blazor';
 
 function checkGraph(folder, name, projects, direct) {
     const file = path.join(root, folder, name, output, name);
@@ -59,10 +59,12 @@ checkGraph('src', core, [], []);
 checkGraph('src', blazor, [core], [core]);
 checkGraph('src', configurator, [core, blazor], [blazor]);
 checkGraph('src', adapter, [core, blazor], [blazor, vendor]);
-checkGraph('src', library('Native'), [core, blazor], [blazor]);
+checkGraph('src', native, [core, blazor], [blazor]);
 checkGraph('src', library('PopupGuard'), [core, blazor], [blazor]);
 checkGraph('checks/WEB-067', 'BlazorOnly', [core, blazor], [blazor]);
 checkGraph('checks/WEB-067', 'ConfiguratorOnly', [core, blazor, configurator], [configurator]);
+checkGraph('checks/WEB-067', 'NativeOnly', [core, blazor, native], [native]);
+checkGraph('checks/WEB-067', 'NativeConfigured', [core, blazor, configurator, native], [configurator, native]);
 checkGraph('checks/WEB-067', 'RadzenOnly', [core, blazor, adapter], [adapter]);
 checkGraph('checks/WEB-067', 'Combined', [core, blazor, configurator, adapter], [configurator, adapter]);
 
@@ -95,7 +97,7 @@ inspect(path.join(root, 'samples/Sivas.Personalization.Reference'), [
 ]);
 inspect(path.join(root, 'src', configurator), [...common, vendorHooks, /EditorReadiness|data-sivas-unsettled|data-sivas-business/i]);
 // WEB-070–074. Thin adapters forward callbacks without a lifecycle service or scripts.
-for (const name of [adapter, library('Native')]) {
+for (const name of [adapter, native]) {
     inspect(path.join(root, 'src', name), [...common, editorHooks,
         /\b(?:OnAfterRender(?:Async)?|OnInitialized(?:Async)?|IJSRuntime|IJSObjectReference|BeginChange|BeginAttachment|Track|TrackAttributes|EditorReadiness|IsPersonalizing|PopupGuard)\b/
     ], undefined, file => assert.doesNotMatch(file, /\.(?:m?js|ts)$/, 'Unexpected adapter script'));
@@ -107,5 +109,5 @@ inspect(path.join(root, 'src'), [
 assert.doesNotMatch(fs.readFileSync(path.join(root, 'experiments/EXP-008/wwwroot/orderDate.js'), 'utf8'),
     /aria-controls|gridcell|-day-|data-sivas|SivasPersonalization/i);
 inspect(path.join(root, 'experiments/EXP-008'), [vendorHooks], /\.(css|js)$/);
-console.log('Passed WEB-067 library boundaries, four shipping consumer graphs, DLL provenance and asset ownership');
+console.log('Passed WEB-067 library boundaries, six shipping consumer graphs, DLL provenance and asset ownership');
 console.log('Passed WEB-070–074 script-free adapters, host lifecycle and application input boundaries');

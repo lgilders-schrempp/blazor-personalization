@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <RootNamespace>Boundary</RootNamespace>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+    </PropertyGroup>
+    <ItemGroup>
+        <Compile Include="../Program.cs" Link="Program.cs" />
+        <RazorComponent Include="../NativeOrder.razor" Link="NativeOrder.razor" />
+        <ProjectReference Include="../../../src/Sivas.Personalization.Configurator/Sivas.Personalization.Configurator.csproj" />
+        <ProjectReference Include="../../../src/Sivas.Personalization.Native/Sivas.Personalization.Native.csproj" />
+    </ItemGroup>
+</Project>

@@ -37,6 +37,8 @@ async function dirtyNavigation(page) {
     await edit(page, '#customer', '');
     await nav(page, 'Receiving checklist');
     await page.click('#save-record');
+    // Field validation can already be visible behind the modal before Save runs.
+    await page.locator('#entry-prompt').waitFor({ state: 'detached' });
     await text(page, 'Enter a customer.');
     await ready(page);
     assert.equal(await page.textContent('h1'), 'Sales order');
@@ -135,9 +137,8 @@ async function checklistIsolation(page) {
     assert.equal(await page.getByLabel('Quantity verified').isChecked(), false);
 }
 
-// Hold the network round trip before the region becomes inert. The new
-// text has not reached EditContext when the application must veto the move.
-async function inputDuringAcquisition(page) {
+// Pause the browser round trip before the region becomes inert.
+async function pauseAcquisition(page) {
     await page.route(url => url.pathname.endsWith('/SivasPersonalization.razor.js') && !url.search,
         route => route.fulfill({ contentType: 'text/javascript', body: `
             export * from './SivasPersonalization.razor.js?real';
@@ -150,6 +151,11 @@ async function inputDuringAcquisition(page) {
     await ready(page);
     await page.click('#personalize');
     await page.waitForFunction(() => !!window.resumeAcquire);
+}
+
+// The new text has not yet reached EditContext when the host must veto entry.
+async function inputDuringAcquisition(page) {
+    await pauseAcquisition(page);
     await page.fill('#customer', 'Arrived late');
     await page.evaluate(() => window.resumeAcquire());
     await page.locator('#entry-prompt').waitFor();
@@ -159,6 +165,63 @@ async function inputDuringAcquisition(page) {
     await page.locator('#entry-prompt').waitFor({ state: 'detached' });
     assert.equal(await page.inputValue('#customer'), 'Arrived late');
     assert.equal(await page.locator('[data-sivas-business][inert]').count(), 0);
+}
+
+// The picker updates the model through a managed callback, without a text change.
+async function calendarDuringAcquisition(page) {
+    await pauseAcquisition(page);
+    await page.locator('[data-item=deliveryDate] [aria-haspopup=dialog]').click();
+    await page.locator('body > [role=dialog]:visible [id$="-day-2026-12-24"]').click();
+    await page.waitForFunction(() => document.getElementById('deliveryDate').value === '2026-12-24');
+    await text(page, 'Unsaved changes');
+    await page.evaluate(() => window.resumeAcquire());
+    await page.locator('dialog#entry-prompt:modal').waitFor();
+    assert.equal(await page.locator('#save-layout').count(), 0);
+    await page.click('#stay');
+    await text(page, 'Unsaved changes');
+    await ready(page);
+    assert.equal(await page.inputValue('#deliveryDate'), '2026-12-24');
+}
+
+async function calendarClearDuringAcquisition(page) {
+    await pauseAcquisition(page);
+    await page.locator('[data-date-editor] button:not([aria-haspopup])').first().press('Enter');
+    await page.waitForFunction(() => document.getElementById('deliveryDate').value === '');
+    await page.evaluate(() => window.resumeAcquire());
+    await page.locator('dialog#entry-prompt:modal').waitFor();
+    assert.equal(await page.locator('#save-layout').count(), 0);
+    await page.click('#stay');
+    await page.locator('#entry-prompt').waitFor({ state: 'detached' });
+    assert.equal(await page.inputValue('#deliveryDate'), '');
+}
+
+async function modalDecision(page) {
+    await edit(page, '#customer', 'Keep this draft');
+    const trigger = page.locator('[data-item=deliveryDate] [aria-haspopup=dialog]');
+    await trigger.click();
+    const day = page.locator('body > [role=dialog]:visible [id$="-day-2026-12-24"]');
+    await day.waitFor();
+    // Request navigation without first dismissing the detached panel by pointer.
+    await page.getByRole('button', { name: 'Shipment', exact: true }).evaluate(el => el.click());
+    await page.locator('dialog#entry-prompt:modal').waitFor();
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'stay');
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'discard');
+    for (const target of [page.locator('#customer'), page.locator('nav button').last(), day]) {
+        if (!await target.isVisible()) continue;
+        assert.ok(await target.evaluate(el => {
+            el.focus();
+            const r = el.getBoundingClientRect();
+            const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+            return document.activeElement.closest('dialog:modal') != null && !el.contains(hit);
+        }));
+    }
+    await page.keyboard.press('Escape');
+    await page.locator('#entry-prompt').waitFor({ state: 'detached' });
+    await ready(page);
+    assert.equal(await page.textContent('h1'), 'Sales order');
+    assert.equal(await page.inputValue('#customer'), 'Keep this draft');
+    assert.equal(await page.inputValue('#deliveryDate'), '2026-12-23');
 }
 
 async function shipmentDraftPolicy(page) {
@@ -391,6 +454,72 @@ async function shipmentDuringSave(page) {
     assert.equal(await page.locator('#deferred').count(), 0);
 }
 
+// Dispatch is already presented, but its final release reply has not arrived.
+async function pauseUnlock(page) {
+    await page.evaluate(() => {
+        const release = documents.release;
+        documents.release = async (...args) => {
+            const result = await release(...args);
+            if (!window.resumeRelease)
+                await new Promise(resolve => window.resumeRelease = resolve);
+            return result;
+        };
+    });
+}
+
+// Failed validation must still release an eligible layout. A revoked draft
+// permission, by contrast, must be honored before the next presentation.
+async function shipmentReleasePolicy(page) {
+    await visit(page, 'Shipment');
+    await page.check('#allow-draft');
+    await edit(page, '#carrier', '');
+    await pauseUnlock(page);
+    await page.click('#save');
+    await page.waitForFunction(() => !!window.resumeRelease);
+    await page.click('#dispatch');
+    await page.locator('#deferred').waitFor();
+    await page.evaluate(() => window.resumeRelease());
+    await page.locator('[data-group=route] [data-item=pickup]').waitFor();
+    await page.locator('#deferred').waitFor({ state: 'detached' });
+    await text(page, 'Enter a carrier.');
+    assert.equal(await page.inputValue('#carrier'), '');
+
+    await page.evaluate(() => { delete window.resumeRelease; });
+    await page.click('#standard');
+    await page.waitForFunction(() => !!window.resumeRelease);
+    await page.uncheck('#allow-draft');
+    await page.click('#dispatch');
+    await page.locator('#deferred').waitFor();
+    await page.evaluate(() => window.resumeRelease());
+    // The dirty record keeps Standard until the user grants permission again.
+    await nav(page, 'Sales order');
+    await page.locator('dialog:modal').waitFor();
+    await page.click('#stay');
+    await page.locator('#entry-prompt').waitFor({ state: 'detached' });
+    await page.locator('[data-group=dispatch] [data-item=pickup]').waitFor();
+    await page.locator('#deferred').waitFor();
+    await page.check('#allow-draft');
+    await page.locator('[data-group=route] [data-item=pickup]').waitFor();
+    await page.locator('#deferred').waitFor({ state: 'detached' });
+}
+
+async function shipmentDuringRelease(page) {
+    await visit(page, 'Shipment');
+    await pauseUnlock(page);
+    await page.click('#dispatch');
+    await page.waitForFunction(() => !!window.resumeRelease);
+    await page.locator('[data-group=route] [data-item=pickup]').waitFor();
+    await page.click('#standard');
+    await page.locator('#deferred').waitFor();
+    await page.evaluate(() => window.resumeRelease());
+    await page.locator('[data-group=dispatch] [data-item=pickup][data-width="50"]').waitFor();
+    await page.locator('#deferred').waitFor({ state: 'detached' });
+    await ready(page);
+    await visit(page, 'Sales order');
+    await visit(page, 'Shipment');
+    await page.locator('[data-group=dispatch] [data-item=pickup][data-width="50"]').waitFor();
+}
+
 // Test the actual reference wrappers with no DatePicker-specific module.
 async function calendarPreview(page) {
     const trigger = page.locator('[data-item=deliveryDate] [aria-haspopup=dialog]');
@@ -405,7 +534,8 @@ async function calendarPreview(page) {
         const panel = document.getElementById(id);
         return !panel?.getClientRects().length || panel.inert;
     }, id);
-    await panel.locator('[id$="-day-2026-12-23"]').evaluate(el => el.click());
+    assert.equal(date, '2026-12-23');
+    await panel.locator('[id$="-day-2026-12-24"]').evaluate(el => el.click());
     await finish(page, false);
     assert.equal(await page.inputValue('#deliveryDate'), date);
     assert.equal(await page.evaluate(() => performance.getEntriesByType('resource')
@@ -450,6 +580,150 @@ async function calendarLock(page) {
     await trigger.click();
     await calendar.locator('[id$="-day-2026-12-23"]').click();
     await page.waitForFunction(() => document.querySelector('#pickup').value === '2026-12-23');
+}
+
+// A broken vendor association cannot be treated as a protected calendar.
+async function brokenCalendarLink(page) {
+    for (const damage of ['unlinked', 'wrongRole']) {
+        for (const action of ['personalize', 'save', 'dispatch']) {
+            if (damage !== 'unlinked' || action !== 'personalize') {
+                await page.reload();
+                await ready(page);
+            }
+            const shipment = action === 'dispatch';
+            if (shipment) await visit(page, 'Shipment');
+            const trigger = page.locator('[aria-haspopup=dialog][aria-controls]').first();
+            await trigger.click();
+            await page.locator('body > [role=dialog]:visible').waitFor();
+            await trigger.evaluate((el, damage) => {
+                if (damage === 'unlinked') el.removeAttribute('aria-controls');
+                else document.getElementById(el.getAttribute('aria-controls')).role = 'listbox';
+            }, damage);
+            await page.locator('#' + action).evaluate(el => el.click());
+            await page.locator('[data-editor-unavailable]').filter({ hasText: /calendar/i }).waitFor();
+            await ready(page);
+            assert.equal(await page.locator('#cancel-layout, #entry-prompt').count(), 0);
+            assert.equal(await page.textContent('#status'), 'Record loaded');
+            if (shipment) await page.locator('[data-group=dispatch] [data-item=pickup]').waitFor();
+            assert.equal(await page.inputValue(shipment ? '#pickup' : '#deliveryDate'),
+                shipment ? '2026-12-22' : '2026-12-23');
+        }
+    }
+}
+
+// Simulate a lost reply after the browser has actually changed the lock.
+async function interruptRecord(page, operation) {
+    await edit(page, '#customer', 'Changed customer');
+    await page.evaluate(operation => {
+        const block = operation === 'blockRelease';
+        if (block) operation = 'release';
+        const original = documents[operation];
+        window.saves = 0;
+        let saving = false;
+        new MutationObserver(() => {
+            const active = document.getElementById('status')?.textContent === 'Saving record…';
+            if (active && !saving) window.saves++;
+            saving = active;
+        }).observe(document.querySelector('main'), { subtree: true, childList: true, characterData: true });
+        documents[operation] = async (...args) => {
+            if (block && !window.allowRelease) {
+                window.interrupted = true;
+                throw new Error('Unlock unavailable');
+            }
+            const result = await original(...args);
+            if (!window.interrupted) {
+                window.interrupted = true;
+                throw new Error('Reply lost');
+            }
+            return result;
+        };
+    }, operation);
+    await page.click('#save');
+    await page.waitForFunction(() => window.interrupted);
+    if (operation !== 'blockRelease') await ready(page);
+}
+
+async function acquireFailure(page) {
+    await interruptRecord(page, 'acquire');
+    await page.locator('[data-editor-unavailable]').filter({ hasText: /try again/i }).waitFor();
+    assert.equal(await page.inputValue('#customer'), 'Changed customer');
+    assert.equal(await page.evaluate(() => window.saves), 0);
+    await page.click('#restore');
+    await text(page, 'Changes discarded');
+    assert.equal(await page.inputValue('#customer'), 'Alpine Works');
+}
+
+async function releaseFailure(page) {
+    await interruptRecord(page, 'release');
+    await text(page, 'Record saved');
+    await visit(page, 'Shipment');
+    await visit(page, 'Sales order');
+    assert.equal(await page.inputValue('#customer'), 'Changed customer');
+    assert.equal(await page.evaluate(() => window.saves), 1);
+}
+
+async function manualUnlock(page) {
+    await interruptRecord(page, 'blockRelease');
+    const retry = page.getByRole('button', { name: 'Retry unlock' });
+    await retry.waitFor();
+    assert.ok(await page.isDisabled('#customer'));
+    assert.equal(await page.evaluate(() => window.saves), 1);
+    await page.evaluate(() => { window.allowRelease = true; });
+    await retry.click();
+    await ready(page);
+    await retry.waitFor({ state: 'detached' });
+    await edit(page, '#customer', 'Another draft');
+    await page.click('#restore');
+    await text(page, 'Changes discarded');
+    assert.equal(await page.inputValue('#customer'), 'Changed customer');
+    assert.equal(await page.evaluate(() => window.saves), 1);
+}
+
+async function decisionFocusFailure(page) {
+    await edit(page, '#customer', '');
+    await page.click('#personalize');
+    await page.locator('dialog#entry-prompt:modal').waitFor();
+    await page.locator('#customer').evaluate(el => {
+        window.failedFocus = 0;
+        el.focus = () => {
+            if (++window.failedFocus === 2) delete el.focus;
+            throw new Error('Focus unavailable');
+        };
+    });
+    await page.click('#stay');
+    await page.waitForFunction(() => window.failedFocus === 1);
+    await page.click('#save');
+    await page.waitForFunction(() => window.failedFocus === 2);
+    await text(page, 'Enter a customer.');
+    await ready(page);
+    await page.click('#restore');
+    await text(page, 'Changes discarded');
+    assert.equal(await page.inputValue('#customer'), 'Alpine Works');
+}
+
+async function incompleteNativeDate(page) {
+    await page.click('#switch');
+    const date = page.locator('#deliveryDate[type=date]:enabled');
+    await date.press('Backspace');
+    await date.press('Tab');
+    assert.ok(await date.evaluate(el => el.validity.badInput));
+    await page.click('#save');
+    const notice = page.locator('[data-editor-unavailable]');
+    await notice.filter({ hasText: /complete.*date/i }).waitFor();
+    assert.ok(await date.evaluate(el => el.validity.badInput));
+    await nav(page, 'Shipment');
+    await page.click('#save-record');
+    await page.locator('#entry-prompt').waitFor({ state: 'detached' });
+    await notice.filter({ hasText: /complete.*date/i }).waitFor();
+    assert.equal(await page.textContent('h1'), 'Sales order');
+    assert.ok(await date.evaluate(el => el.validity.badInput));
+    await edit(page, '#deliveryDate', '2026-12-24');
+    await page.click('#save');
+    await text(page, 'Record saved');
+    assert.equal(await notice.count(), 0);
+    await visit(page, 'Shipment');
+    await visit(page, 'Sales order');
+    assert.equal(await date.inputValue(), '2026-12-24');
 }
 
 // A failed focus request must leave both layout actions and the form circuit usable.
@@ -733,7 +1007,10 @@ const cases = [focusFailure, ownerStartup, inputDuringAcquisition, gestureRecove
     displayNames, animatedPopup, popupNoExpansion, popupRemovedExpansion, popupReopened,
     dirtyNavigation, adapterReplay, layoutTransfer, checklistIsolation, shipmentDelivery,
     shipmentNavigation, shipmentDraftPolicy, receivingMinimum, browserDirtyStatus, retainedBrowserInput, decisionFocus,
-    dateMinimum, calendarOwnership, calendarLock, calendarPreview, calendarDelivery, shipmentDuringSave];
+    dateMinimum, calendarOwnership, calendarLock, calendarPreview, calendarDelivery, shipmentDuringSave,
+    calendarDuringAcquisition, calendarClearDuringAcquisition, modalDecision, brokenCalendarLink,
+    shipmentDuringRelease, shipmentReleasePolicy, manualUnlock,
+    acquireFailure, releaseFailure, decisionFocusFailure, incompleteNativeDate];
 async function run() {
     const names = process.argv.slice(2);
     const selected = cases.filter(test => !names.length || names.includes(test.name));

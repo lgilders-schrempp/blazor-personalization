@@ -24,17 +24,23 @@ public partial class Workspace
     private bool _native, _saving;
     private LayoutDocument? _pendingLayout;
     private string _status = "", _import = "";
-    private string? _export, _error;
+    private string? _export, _error, _notice;
     private IReadOnlyList<LayoutDiagnostic> _diagnostics = [];
 
     protected override void OnInitialized() => Open(_screens[0], false);
 
     [Inject] private IJSRuntime JS { get; set; } = default!;
-    private static readonly HashSet<string> Reserved = ["entry-prompt", "stay", "discard", "save-record"];
-    private sealed record Decision(long Revision, Screen? Next, bool Native);
+    private static readonly HashSet<string> Reserved =
+        ["entry-prompt", "entry-title", "entry-description", "stay", "discard", "save-record"];
+    private enum Operation { Review, Leave, Save, Discard, Layout }
+    private sealed record Decision(Screen? Next, bool Native);
+    private sealed record Unlock(long Token, bool Completed, bool RestoreFocus);
     private Decision? _decision;
-    private ElementReference _root;
-    private bool _working, _unavailable, _pendingInput;
+    private Unlock? _cleanup;
+    private ElementReference _root, _prompt;
+    private long _sequence;
+    private bool _working, _pendingInput;
+    private const string Retry = "Could not start the operation. Please try again.";
     private bool _allowShipmentDraft;
     private bool AllowDraft => _draft is Receipt || (_draft is Shipment && _allowShipmentDraft);
     private bool Dirty => _draft != _active.Saved || _context.IsModified() || _context.GetValidationMessages().Any();
@@ -43,7 +49,8 @@ public partial class Workspace
         _context.GetValidationMessages().Any() ? "Correct the highlighted fields." :
         Dirty || _pendingInput ? "Unsaved changes" : _status;
 
-    private bool CanPersonalize() => !_working && _decision == null && (AllowDraft || !Dirty);
+    private bool ReadyForLayout => _decision == null && _cleanup == null && (AllowDraft || !Dirty);
+    private bool CanPersonalize() => !_working && ReadyForLayout;
 
     private void Restore(string status)
     {
@@ -52,98 +59,182 @@ public partial class Workspace
         _status = status;
     }
 
-    // A refused preview owns no command. Finishing the record never reopens it.
-    private Task ReviewAsync(LayoutDocument _) => ReviewAsync(null, false);
-
-    private async Task ReviewAsync(Screen? next, bool native)
+    // The browser makes the rest of the page inert, including detached popups.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (_working || _form.IsPersonalizing || _decision != null) return;
-        _working = true;
-        try
+        if (_decision is not { } choice || _working) return;
+        try { await JS.InvokeVoidAsync("documents.show", _prompt); }
+        catch (Exception ex) when (InteropFailed(ex))
         {
-            var revision = await JS.InvokeAsync<long>("documents.review", _root);
-            if (next != null && revision == 0 && !Dirty &&
-                await JS.InvokeAsync<bool>("documents.acquire", _root, 0, false))
-            {
-                // A clean departure stays locked until this keyed document is removed.
-                if (!Dirty) Open(next, native);
-                else await JS.InvokeVoidAsync("documents.release", _root, false);
-            }
-            else if (Dirty || revision != 0)
-                _decision = new(revision, next, native);
-            else
-                _unavailable = true;
+            if (!ReferenceEquals(_decision, choice)) return;
+            _decision = null;
+            _notice = Retry;
+            StateHasChanged();
         }
-        finally { _working = false; }
     }
 
     private async Task StayAsync(Decision choice)
     {
         if (_working || !ReferenceEquals(_decision, choice)) return;
+        _working = true;
         _decision = null;
-        _pendingInput = await JS.InvokeAsync<bool>("documents.focus", _root, false);
+        try { _pendingInput = await JS.InvokeAsync<bool>("documents.focus", _root, false); }
+        catch (Exception ex) when (InteropFailed(ex)) { /* Editing can continue without focus. */ }
+        finally { _working = false; }
+        await ApplyPendingAsync();
     }
 
-    private Task SubmitAsync() => CompleteAsync(true);
+    private Task ReviewAsync(LayoutDocument _) => RunAsync(Operation.Review, new(null, false));
+    private Task OpenAsync(Screen next, bool native) => next == _active && native == _native
+        ? Task.CompletedTask : RunAsync(Operation.Leave, new(next, native));
+    private Task SubmitAsync() => RunAsync(Operation.Save);
 
-    private async Task CompleteAsync(bool save, Decision? choice = null)
+    // Serialize application work. Recheck the latest delivery and the current
+    // policy after unlock, including after failed validation or a lost reply.
+    private async Task RunAsync(Operation operation, Decision? choice = null)
     {
-        if (_working || _form.IsPersonalizing || _form.IsBusy || !ReferenceEquals(choice, _decision)) return;
+        if (_working || _cleanup != null || _form.IsPersonalizing) return;
+        var answer = operation is Operation.Save or Operation.Discard ? choice : null;
+        if (!ReferenceEquals(_decision, answer)) return;
+
         _working = true;
-        _unavailable = false;
-        _decision = null;
-        var held = false;
-        var completed = false;
         try
         {
-            held = await JS.InvokeAsync<bool>("documents.acquire", _root, choice?.Revision, save);
-            if (!held)
+            do
             {
-                _unavailable = true;
-                return;
-            }
-            if (save)
+                if (_form.IsBusy)
+                {
+                    _notice = Retry;
+                    return;
+                }
+                var pending = _pendingLayout;
+                var token = ++_sequence;
+                if (await TryAcquireAsync(operation, choice, token))
+                    await ExecuteAsync(operation, choice, token);
+                // Never reissue a refused request. Each new arrival gets its own lock.
+                if (operation == Operation.Layout && ReferenceEquals(pending, _pendingLayout)) return;
+                operation = Operation.Layout;
+                choice = null;
+            } while (_pendingLayout != null && ReadyForLayout);
+        }
+        finally { _working = false; }
+    }
+
+    private async Task<bool> TryAcquireAsync(Operation operation, Decision? choice, long token)
+    {
+        _notice = null;
+        string result;
+        try
+        {
+            result = await JS.InvokeAsync<string>("documents.acquire", _root, operation.ToString(), token, AllowDraft);
+        }
+        catch (Exception ex) when (InteropFailed(ex))
+        {
+            _decision = null;
+            _notice = Retry;
+            // The browser may have locked the form before losing the response.
+            await ReleaseAsync(new(token, false, false));
+            return false;
+        }
+
+        _decision = null;
+        if (result == "held") return true;
+        if (result == "review") _decision = choice;
+        else
+        {
+            if (result == "invalid") _pendingInput = true;
+            _notice = result switch
             {
-                if (!_context.Validate()) return;
-                _saving = true;
-                StateHasChanged();
-                await Task.Delay(400);
-                _active.Saved = _draft with { };
-                _context.MarkAsUnmodified();
-                _status = "Record saved";
-            }
-            else
+                "calendar" => "Cannot protect the calendar. Close it and try again.",
+                "invalid" => "Enter a complete, valid date before saving.",
+                "pending" => "Finish editing the current field and try again.",
+                _ => Retry
+            };
+        }
+        return false;
+    }
+
+    private async Task ExecuteAsync(Operation operation, Decision? choice, long token)
+    {
+        var completed = false;
+        var leaving = false;
+        try
+        {
+            switch (operation)
             {
-                Restore("Changes discarded");
-                // Mount the replacement EditContext before requesting its pending layout.
-                if (choice?.Next == null) StateHasChanged();
+                case Operation.Layout:
+                    if (!ReadyForLayout || _pendingLayout is not { } next) return;
+                    if (await _form.TryApplyLayoutAsync(next) && ReferenceEquals(_pendingLayout, next))
+                        _pendingLayout = null;
+                    break;
+                case Operation.Leave when Dirty:
+                    _decision = choice;
+                    return;
+                case Operation.Save:
+                    if (!_context.Validate()) return;
+                    _saving = true;
+                    StateHasChanged();
+                    await Task.Delay(400);
+                    _active.Saved = _draft with { };
+                    _context.MarkAsUnmodified();
+                    _status = "Record saved";
+                    completed = true;
+                    break;
+                case Operation.Discard:
+                    Restore("Changes discarded");
+                    if (choice?.Next == null) StateHasChanged();
+                    completed = true;
+                    break;
             }
-            _pendingInput = false;
-            completed = true;
+
+            if (completed) _pendingInput = false;
+            if (choice?.Next is { } destination)
+            {
+                Open(destination, choice.Native);
+                leaving = true;
+            }
         }
         finally
         {
             _saving = false;
             // Navigation replaces the whole region. Never reopen the outgoing form.
-            if (held && (!completed || choice?.Next == null))
-                await JS.InvokeVoidAsync("documents.release", _root, completed);
-            _working = false;
+            if (!leaving)
+                await ReleaseAsync(new(token, completed, operation == Operation.Save));
         }
-        if (choice?.Next is { } next) Open(next, choice.Native);
-        else if (completed) await ApplyPendingAsync();
     }
 
-    private Task OpenAsync(Screen next, bool native)
+    private static bool InteropFailed(Exception error) =>
+        error is JSException or JSDisconnectedException or OperationCanceledException;
+
+    private async Task RetryReleaseAsync()
     {
-        if (next == _active && native == _native || _form.IsPersonalizing || _working) return Task.CompletedTask;
-        _unavailable = _form.IsBusy;
-        return _unavailable ? Task.CompletedTask : ReviewAsync(next, native);
+        if (_working || _cleanup is not { } cleanup) return;
+        _working = true;
+        try { await ReleaseAsync(cleanup); }
+        finally { _working = false; }
+        await ApplyPendingAsync();
+    }
+
+    private async Task ReleaseAsync(Unlock cleanup)
+    {
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            try
+            {
+                await JS.InvokeVoidAsync("documents.release", _root, cleanup.Completed, cleanup.RestoreFocus, cleanup.Token);
+                _cleanup = null;
+                return;
+            }
+            catch (Exception ex) when (InteropFailed(ex)) { /* Retry only the idempotent unlock. */ }
+        }
+        _cleanup = cleanup;
     }
 
     private void Open(Screen screen, bool native)
     {
         _decision = null;
-        _pendingInput = _unavailable = false;
+        _pendingInput = false;
+        _notice = null;
         // An incoming shipment layout is already stored on that screen for its next mount.
         _pendingLayout = null;
         _active = screen;
@@ -176,28 +267,6 @@ public partial class Workspace
         return ApplyPendingAsync();
     }
 
-    // Only the shipment accepts incoming layouts. The application coalesces them
-    // and holds its own business boundary through each presentation.
-    private async Task ApplyPendingAsync()
-    {
-        if (_pendingLayout == null || _working || _form.IsBusy || !CanPersonalize()) return;
-        _working = true;
-        var held = false;
-        try
-        {
-            held = await JS.InvokeAsync<bool>("documents.acquireLayout", _root, AllowDraft);
-            if (!held || (!AllowDraft && Dirty)) return;
-
-            while (_pendingLayout is { } next)
-            {
-                if (!await _form.TryApplyLayoutAsync(next)) return;
-                if (ReferenceEquals(_pendingLayout, next)) _pendingLayout = null;
-            }
-        }
-        finally
-        {
-            if (held) await JS.InvokeVoidAsync("documents.release", _root, false, false);
-            _working = false;
-        }
-    }
+    private Task ApplyPendingAsync() => _pendingLayout != null && CanPersonalize()
+        ? RunAsync(Operation.Layout) : Task.CompletedTask;
 }
