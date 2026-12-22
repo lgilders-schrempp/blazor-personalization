@@ -1,0 +1,33 @@
+<section data-protected-movement>
+    <h3>Protected movement</h3>
+    <SivasConfiguratorToolbar Previewing="_session.IsPreviewing" OnEnter="Enter" OnExit="_session.FinishPreview"
+                              OnReset="() => _session.TryPreviewAsync(Personalization.Empty)" />
+    <SivasConfigurator Session="_session">
+        <fieldset class="business" disabled="@_session.IsPreviewing" inert="@_session.IsPreviewing">
+            <SivasScreen LayoutSession="_session" OnExportChanged="json => _export = json">
+                <SivasSection Id="protected-movement">
+                    <SivasGroup Id="g" Title="Origin">
+                        <SivasLayoutItem Id="A" CanMove CanReorder="false"><span>Alpha</span></SivasLayoutItem>
+                        <SivasLayoutItem Id="B" CanMove CanReorder="false"><span>Bravo</span></SivasLayoutItem>
+                    </SivasGroup>
+                    <SivasGroup Id="h" Title="Protected">
+                        <SivasLayoutItem Id="C"><span>Charlie</span></SivasLayoutItem>
+                    </SivasGroup>
+                    <SivasGroup Id="other" Title="Available">
+                        <SivasLayoutItem Id="D"><span>Delta</span></SivasLayoutItem>
+                    </SivasGroup>
+                </SivasSection>
+            </SivasScreen>
+        </fieldset>
+    </SivasConfigurator>
+    <output data-protected-export>@_export</output>
+</section>
+
+@code {
+    // Moving B into h activates C's dormant third slot. A and B cannot cross each other.
+    private readonly PersonalizationSession _session = new(PersonalizationJson.Read(
+        """{"version":1,"components":{"A":{"container":"h"},"C":{"order":3}}}"""));
+    private string? _export;
+
+    private Task Enter() => _session.TryPreviewAsync(_session.Accepted);
+}

@@ -1,9 +1,0 @@
-{
-  "schemaVersion": 1,
-  "scope": "Customer.Details",
-  "items": {
-    "Fax": { "visible": false },
-    "ContactName": { "order": 3 },
-    "Email": { "span": 12 }
-  }
-}

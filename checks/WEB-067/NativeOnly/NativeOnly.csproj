@@ -6,6 +6,7 @@
         <Nullable>enable</Nullable>
     </PropertyGroup>
     <ItemGroup>
+        <Content Include="../NativeInvalidWidth.razor" Link="NativeInvalidWidth.razor" Condition="'$(CheckInvalidWidth)' == 'true'" />
         <Compile Include="../Program.cs" Link="Program.cs" />
         <RazorComponent Include="../NativeOrder.razor" Link="NativeOrder.razor" />
         <ProjectReference Include="../../../src/Sivas.Personalization.Native/Sivas.Personalization.Native.csproj" />

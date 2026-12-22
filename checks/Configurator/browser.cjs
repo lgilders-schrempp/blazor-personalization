@@ -17,7 +17,8 @@ const gestures = require('./gestures.cjs');
 const configurator = require('./configurator.cjs');
 const configuratorAudit = require('./configurator-audit.cjs');
 const ordering = require('./order.cjs');
-const registrationChecks = [...audit.registrationChecks, ...ordering.registrationChecks];
+const layoutChecks = require('./layout.cjs');
+const registrationChecks = [...audit.registrationChecks, ...ordering.registrationChecks, ...layoutChecks];
 
 const layouts = ['Default', 'Resized', 'Reordered', 'Relocated', 'Combined', 'Invalid', 'Outdated'];
 const initial = 'customerName quantity deliveryDate reference | carrier tracking | costCenter';
@@ -369,7 +370,7 @@ async function main() {
     const scenarios = [Registration, DatasetSequence, KeyboardOrder, Restrictions,
         NoLayoutChange, SessionReplacement, WidthAndSlotAudit, AutomaticWidthBounds,
         ...modeChecks, ...Object.values(configurator), ...configuratorAudit, ...panelChecks, ...exportChecks,
-        ...resizeChecks, ...reorderChecks, ...moveChecks, ...mixedChecks, ...gestures.checks,
+        ...resizeChecks, ...reorderChecks, ...moveChecks, ...mixedChecks, ...gestures.checks, ...gestures.recoveryChecks,
         ...audit.editorChecks, ...ordering.editorChecks, ...registrationChecks];
     const names = process.argv.slice(2);
     const selected = scenarios.filter(test => !names.length || names.includes(test.name));

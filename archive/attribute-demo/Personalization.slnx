@@ -1,5 +1,0 @@
-<Solution>
-  <Project Path="Personalization/Personalization.csproj" />
-  <Project Path="Demo/Demo.csproj" />
-  <Project Path="Checks/Checks.csproj" />
-</Solution>

@@ -1,6 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk.Razor">
-    <Import Project="../Historical.props" />
-    <ItemGroup>
-        <ProjectReference Include="../../../src/Sivas.Personalization.Core/Sivas.Personalization.Core.csproj" />
-    </ItemGroup>
-</Project>

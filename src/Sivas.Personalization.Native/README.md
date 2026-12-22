@@ -27,6 +27,6 @@ Return the complete business task from `DateChanged`. The input receives the ori
 - The underlying Blazor input owns parsing, change timing, validation association and CSS state. The wrapper forwards `ValueChanged` and copies unmatched attributes without rewriting their callbacks. The application decides which work to finish, defer or ignore. A hook in `@bind-Value:after` runs after assignment. Guard the setter or prevent editing earlier when the assignment itself is unsafe.
 - Native controls keep their own date input UI and browser conventions. A shared layout carries placement and size. It does not convert values or change how the editor interprets text.
 
-The [direct forwarding probe](../../checks/EXP-017/Direct.cs) checks the current native library in a trimmed Windows x64 console consumer. The date wrapper matches the trimming annotation on `InputDate<TValue>`. Earlier EXP-017 tracking variants use the historical fixture. The probe does not establish support for a fully trimmed application or AOT.
+The [direct forwarding probe](../../checks/release/Native/Direct.cs) checks the current native library in a trimmed Windows x64 console consumer. The date wrapper matches the trimming annotation on `InputDate<TValue>`. The probe does not establish support for a fully trimmed application or AOT.
 
 The wrappers expose component parameters. Code that needs the native component instance through `@ref` can still declare the original input inside `SivasLayoutItem`. Neither path registers business tasks with the layout engine.

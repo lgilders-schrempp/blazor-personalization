@@ -49,6 +49,41 @@
     {
         <UnnamedDestinationConfigurator />
     }
+    <button type="button" id="mount-dense-movement" disabled="@_dense"
+            @onclick="() => _dense = true">Mount dense movement fixture</button>
+    <label><input id="single-group" type="checkbox" @bind="_singleGroup" disabled="@_dense" /> Use one group</label>
+    @if (_dense)
+    {
+        <DenseMovement SingleGroup="_singleGroup" />
+    }
+    <button type="button" id="mount-protected-movement" disabled="@_protected"
+            @onclick="() => _protected = true">Mount protected movement fixture</button>
+    @if (_protected)
+    {
+        <ProtectedMovement />
+    }
+    <button type="button" id="mount-standalone-restrictions" disabled="@_standalone"
+            @onclick="() => _standalone = true">Mount standalone restrictions fixture</button>
+    @if (_standalone)
+    {
+        <StandaloneRestrictions />
+    }
+    <button type="button" id="mount-scoped-forms" disabled="@_scopedForms"
+            @onclick="() => _scopedForms = true">Mount default form scopes</button>
+    @if (_scopedForms)
+    {
+        <button type="button" id="prepend-form" @onclick="() => _beforeForm = !_beforeForm">Toggle earlier form</button>
+        <button type="button" id="append-form" @onclick="() => _afterForm = !_afterForm">Toggle later form</button>
+        @if (_beforeForm)
+        {
+            <ScopedForm Name="Before" />
+        }
+        <ScopedForm Name="Original" />
+        @if (_afterForm)
+        {
+            <ScopedForm Name="After" />
+        }
+    }
 </main>
 
 @code {
@@ -58,6 +93,8 @@
     private SivasScreen? _screen;
     private Personalization _preferences = Personalization.Empty;
     private bool _insert, _reversed, _mountConfigurators, _mountUnnamedDestinations;
+    private bool _dense, _singleGroup, _protected, _standalone;
+    private bool _scopedForms, _beforeForm, _afterForm;
     private int _iteration, _count;
     private string _diagnostics = "";
 

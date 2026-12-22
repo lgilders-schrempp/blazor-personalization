@@ -1,0 +1,24 @@
+<div data-form-scope="@Name">
+    <SivasForm EditContext="_context" Configurator="SivasConfigurator.Default">
+        <ChildContent>
+            <SivasSection Id="scoped-fields">
+                <SivasGroup Id="scoped-details">
+                    <NativeText Id="scoped-customer" Label="Customer" Layout="@(new LayoutOptions(50))"
+                                @bind-Value="_order.CustomerName" />
+                    <SivasLayoutItem Id="scoped-reference" Layout="@(new LayoutOptions(50))">
+                        <span>Reference</span>
+                    </SivasLayoutItem>
+                </SivasGroup>
+            </SivasSection>
+        </ChildContent>
+    </SivasForm>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Name { get; set; } = "";
+
+    private readonly Order _order = new();
+    private EditContext _context = default!;
+
+    protected override void OnInitialized() => _context = new(_order);
+}

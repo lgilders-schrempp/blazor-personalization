@@ -1,8 +1,0 @@
-<Project>
-    <Import Project="../EXP-014.Shared/Fixtures.props" />
-    <ItemGroup>
-        <ProjectReference Include="../Mvp01/Sivas.Personalization.Radzen/Sivas.Personalization.Radzen.csproj" />
-        <RazorComponent Remove="../EXP-009/Components/TrialDate.razor" />
-        <RazorComponent Include="../EXP-015.Shared/TrialDate.razor" Link="Components/TrialDate.razor" />
-    </ItemGroup>
-</Project>

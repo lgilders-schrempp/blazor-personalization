@@ -7,6 +7,7 @@
     <Project Path="checks/WEB-067/BlazorOnly/BlazorOnly.csproj" />
     <Project Path="checks/WEB-067/Combined/Combined.csproj" />
     <Project Path="checks/WEB-067/ConfiguratorOnly/ConfiguratorOnly.csproj" />
+    <Project Path="checks/WEB-067/GuardOnly/GuardOnly.csproj" />
     <Project Path="checks/WEB-067/NativeOnly/NativeOnly.csproj" />
     <Project Path="checks/WEB-067/NativeConfigured/NativeConfigured.csproj" />
     <Project Path="checks/WEB-067/RadzenOnly/RadzenOnly.csproj" />
@@ -16,5 +17,6 @@
     <Project Path="checks/Sivas.Personalization.Native.Checks/Sivas.Personalization.Native.Checks.csproj" />
     <Project Path="samples/Sivas.Personalization.Reference/Sivas.Personalization.Reference.csproj" />
     <Project Path="checks/Configurator/Host/Host.csproj" />
-    <Project Path="checks/EXP-018/EXP-018.csproj" />
+    <Project Path="checks/release/Core/Numeric.csproj" />
+    <Project Path="checks/release/Native/Direct.csproj" />
 </Solution>

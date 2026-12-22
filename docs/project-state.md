@@ -10,7 +10,7 @@
 2. **Expand the framework.** Implement the selected features in their respective layers and verify them in the reference application. Candidates include card reordering, positioning and alignment, additional Layer 3 Radzen components, configurator enhancements and possible Layer 2 support for organizing cards into tabs. The [planned Layer 2 requirements for grid snapping and responsive stacking](requirements.md#planned-sizing) are also candidates for MVP 02.
 3. **Validate in the clickdummy.** Integrate the expanded framework into Angebote/Aufträge using Layer 3 components throughout. Exercise the configurator in the workflows identified during review. Record integration effort and gaps, then use the findings to refine the framework and its requirements.
 
-The first [regression migration](verification.md#configurator) moved EXP-003 onto shipping libraries and separated the active solution from historical projects. For subsequent suites, identify the supported behavior and preserve distinguishing assertions before retiring a comparison. The [frozen results](verification.md#frozen-mvp-01-results) remain the historical baseline.
+[Regression consolidation](verification.md#coverage-migration) moved the remaining supported checks onto shipping libraries. The working tree now holds the active suites and release probes. Use the [frozen results](verification.md#frozen-mvp-01-results) for the original comparisons.
 
 ## Open review findings
 
@@ -56,7 +56,7 @@ git show 112dc7a:docs/research/mvp-02-layer-1-review.md
 
 | Subject | Location under `mvp-01:docs/research/` |
 |---|---|
-| Final shipping audit, earlier workflow and migration | `application-readiness.md`, `mvp-01-closeout.md`, `lifecycle-migration.md`. The [historical fixture](../experiments/Mvp01/) preserves the older form behavior. |
+| Final shipping audit, earlier workflow and migration | `application-readiness.md`, `mvp-01-closeout.md`, `lifecycle-migration.md`. The earlier form is under `mvp-01:experiments/Mvp01/`. |
 | Original designs, plans, assessment and decisions | `mvp-design.md`, `mvp-design-audit.md`, `open-questions.md`, `proposals/`, `sivas-web-requirement-ratings-v1.md` and the implementation and verification plans |
 | Results and comparisons | `experiments/` contains EXP-001–019. EXP-003 at `b2c3c65` preserves the earlier mid-edit baseline that informed WEB-009 and WEB-012. For reproductions see [historical checks](verification.md#historical-checks). |
-| [Archived attribute demo](../archive/attribute-demo/README.md) | `demo/`, `known-limitations.md` and EXP-001–002. Retrofitting arbitrary forms is outside the framework's scope. |
+| Attribute demo at `mvp-01:archive/attribute-demo/README.md` | `demo/`, `known-limitations.md` and EXP-001–002. Retrofitting arbitrary forms is outside the framework's scope. |

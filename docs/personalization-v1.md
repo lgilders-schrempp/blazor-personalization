@@ -28,7 +28,7 @@ One document applies to one screen selected by the host. [Screen-wide coordinati
 - **Order.** The largest encodable slot is `2147483647`. The reader rejects `2147483648` as an invalid property. A valid slot beyond the resolved group size instead produces `OrderOutOfRange` during placement.
 - **Nesting.** Count the root object as depth 1. Each nested object or array adds one level, including inside unknown properties. Depth 64 is valid. At depth 65 the reader rejects the entire document with `InvalidDocument` and uses application defaults.
 
-[EXP-018](verification.md#numeric-and-trimming-probes) verifies these numeric limits in ordinary and fully trimmed .NET 10 consumers with the same public reader.
+The [numeric publish probe](verification.md#numeric-and-trimming-probes) verifies these numeric limits in ordinary and fully trimmed .NET 10 consumers with the same public reader.
 
 The [reader](../src/Sivas.Personalization.Core/PersonalizationJson.cs) compares names and IDs exactly, including case. It retains the original input in `SourceJson`.
 

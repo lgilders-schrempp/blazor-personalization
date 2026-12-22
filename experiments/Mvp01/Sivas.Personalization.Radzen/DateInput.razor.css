@@ -1,8 +1,0 @@
-/* Reserve space for the calendar and clear buttons within the field width. */
-[data-date-editor] ::deep .rz-datepicker {
-    width: 100%;
-}
-
-[data-date-editor] ::deep .rz-datepicker input[type=text] {
-    padding-right: 4rem;
-}

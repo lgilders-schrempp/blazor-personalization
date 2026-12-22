@@ -145,6 +145,7 @@ async function nativeEdits(ctx, ids, json, written) {
     await click('[data-apply]');
     await wait('[data-group=shipping] [data-item=reference] .validation-message', 'Enter a customer.');
     assert.equal(await customer.getAttribute('aria-invalid'), 'true');
+    await wait('[data-attributes]', 4);
     assert.deepEqual(await nativeIdentities(ctx), ids);
     await customer.fill('North');
     await customer.press('Tab');
@@ -165,10 +166,126 @@ async function nativeEdits(ctx, ids, json, written) {
     await wait('[data-day]', '2026-12-22/1');
     await field(moved + ' .validation-message').waitFor({ state: 'detached' });
     assert.equal(await field('[data-json]').textContent(), written ? json : '');
+    // A missing nullable value reaches the host. A malformed value above stayed in InputDate.
+    await date.fill('');
+    await date.press('Tab');
+    await wait('[data-day]', '/2');
+    await field('form').evaluate(el => el.requestSubmit());
+    await wait('[data-submits]', 1);
+    await wait(moved + ' .validation-message', 'Choose a delivery date.');
+    assert.equal(await date.getAttribute('aria-invalid'), 'true');
+    assert.equal(await field('[data-saved]').textContent(), '');
+    await date.fill('2026-12-23');
+    await date.press('Tab');
+    await wait('[data-day]', '2026-12-23/3');
+    await field(moved + ' .validation-message').waitFor({ state: 'detached' });
+    await field('form').evaluate(el => el.requestSubmit());
+    await wait('[data-submits]', 2);
+    await wait('[data-saved]', 'North/2026-12-23');
     await date.press('F7');
     await wait('[data-key]', 'F7');
     await date.press('F8');
     await wait('[data-failure]', 'Rejected F8');
+}
+
+async function nativeOptions({ page, field, wait }) {
+    const ids = await nativeIdentities({ page, field });
+    assert.equal(await field('#explicit-customer.customer-name').getAttribute('aria-label'), 'Customer name');
+    assert.equal(await field('#first-stamp[type=datetime-local]').inputValue(), '2026-12-21T12:15');
+    const month = field('#first-month[type=month]');
+    const reference = field('#first-reset[placeholder="Reference"]');
+    for (const [button, attribute] of [['readonly', 'readOnly'], ['disabled', 'disabled']]) {
+        for (const expected of [true, false]) {
+            await field('[data-' + button + ']').click();
+            await page.waitForFunction(([key, value]) => ['first-month', 'first-reset'].every(id =>
+                document.getElementById(id)[key] === value), [attribute, expected]);
+        }
+    }
+    assert.equal(await reference.inputValue(), '');
+    assert.equal(await month.inputValue(), '2026-12');
+    await month.fill('2027-01');
+    await month.press('Tab');
+    await wait('[data-options]', '2027-01/10:30');
+    const time = field('#' + ids[3]);
+    await time.fill('16:20');
+    await time.press('Tab');
+    await wait('[data-options]', '2027-01/16:20');
+    await wait('[data-event]', 'blur');
+    await reference.fill('North');
+    await wait('[data-event]', 'input-North');
+
+    // Verify that captured DOM events reach the original receiver with their payload.
+    for (const [kind, expected] of Object.entries({
+        pointer: 'pointer-31', touch: 'touch-1', drop: 'drop-42', mouse: 'mouse-3', clipboard: 'paste', untyped: 'untyped'
+    })) {
+        const input = kind === 'untyped' ? page.getByLabel('Save field') : field('#' + ids[2]);
+        await input.evaluate((el, kind) => {
+            const opts = { bubbles: true, cancelable: true };
+            const dispatch = {
+                pointer: () => new PointerEvent('pointerdown', { ...opts, pointerId: 31 }),
+                touch: () => new TouchEvent('touchstart', { ...opts,
+                    touches: [new Touch({ identifier: 2, target: el })] }),
+                drop: () => new DragEvent('drop', { ...opts, clientX: 42, dataTransfer: new DataTransfer() }),
+                mouse: () => new MouseEvent('click', { ...opts, detail: 3 }),
+                clipboard: () => new ClipboardEvent('paste', opts),
+                untyped: () => new MouseEvent('dblclick', opts)
+            };
+            el.dispatchEvent(dispatch[kind]());
+        }, kind);
+        await wait('[data-event]', expected);
+    }
+}
+
+async function nativePreviewIsolation({ page, field, click, wait }) {
+    await field('#first-personalize:enabled').waitFor();
+    const keys = ['reset', 'field-0-reset', 'save-layout'];
+    async function labelTargets(preview) {
+        const ids = [];
+        for (const key of keys) {
+            const label = field('[data-item="' + key + '"] label');
+            const id = await label.evaluate(el => el.control === el.closest('[data-item]').querySelector('input')
+                ? el.control.id : null);
+            assert.ok(id?.startsWith('first-field-'), key);
+            assert.equal(await field('#' + id).count(), 1);
+            if (!preview) {
+                await label.click();
+                assert.equal(await page.evaluate(() => document.activeElement.id), id);
+            }
+            ids.push(id);
+        }
+        assert.equal(new Set(ids).size, keys.length);
+        return ids;
+    }
+    const ids = await labelTargets(false);
+    await click('#first-personalize');
+    await field('#first-save-layout:enabled').waitFor();
+    assert.deepEqual(await labelTargets(true), ids);
+    for (const input of [field('#explicit-customer'), field('#first-deliveryDate')]) {
+        assert.equal(await input.isDisabled(), true);
+        assert.equal(await input.evaluate(el => {
+            const original = el.value;
+            let hits = 0;
+            const onChange = () => hits++;
+            el.addEventListener('change', onChange);
+            try {
+                el.value = el.type === 'date' ? '2026-12-24' : 'Blocked customer';
+                if (el.value === original) throw new Error('Test requires a distinct value');
+                el.dispatchEvent(new Event('change', { bubbles: true }));
+                return hits;
+            } finally {
+                el.removeEventListener('change', onChange);
+                el.value = original;
+            }
+        }), 0);
+    }
+    await field('form').evaluate(el => el.requestSubmit());
+    await click('#first-cancel-layout');
+    await field('#first-deliveryDate:enabled').waitFor();
+    assert.deepEqual(await labelTargets(false), ids);
+    await wait('[data-text]', 'West/0');
+    await wait('[data-day]', '2026-12-21/0');
+    await wait('[data-submits]', 0);
+    assert.equal(await field('[data-json]').textContent(), '');
 }
 
 async function nativeConfiguredReplay(ctx) {
@@ -383,6 +500,8 @@ run([
     // Install the request interception before navigating to the cold-start fixture.
     ['layoutOnlyColdStart', null, layoutOnlyColdStart],
     ['currentCombinedReplay', currentCombined, currentCombinedReplay],
+    ['nativeOptions', nativeOnly, nativeOptions],
+    ['nativePreviewIsolation', nativeConfigured, nativePreviewIsolation],
     ['nativeConfiguredReplay', nativeConfigured, nativeConfiguredReplay],
     ['nativeOnlyReplay', currentCombined, nativeOnlyReplay],
     ['parameterParity', radzenContract, parameterParity],

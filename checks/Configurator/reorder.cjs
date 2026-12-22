@@ -275,4 +275,57 @@ async function ReorderRestrictions(ctx) {
     await unchanged(ctx);
 }
 
-module.exports = [ReorderPointer, ReorderKeyboardReplay, ReorderRestrictions];
+async function ResponsiveRelocation(ctx) {
+    const { page, apply, click, order } = ctx;
+    const items = page.locator('form [data-item]');
+    const originals = new Map();
+    for (const item of await items.elementHandles()) {
+        originals.set(await item.getAttribute('data-item'), item);
+    }
+    assert.equal(originals.size, 7);
+
+    await apply('Combined');
+    await click('save-layout');
+    await editing(ctx);
+    const placement = 'deliveryDate carrier customerName reference | quantity tracking | costCenter';
+    assert.equal(await order(), placement);
+    for (const [id, original] of originals) {
+        const moved = id === 'carrier' || id === 'quantity';
+        assert.equal(await original.evaluate(item => item.isConnected), !moved, id + ' placement identity');
+        assert.equal(await items.and(page.locator('[data-item="' + id + '"]')).count(), 1);
+    }
+
+    const groups = page.locator('form [data-group]');
+    const sequence = placement.split(' | ').flatMap(group => group.split(' '));
+    for (const viewport of [390, 640, 641, 1440]) {
+        await page.setViewportSize({ width: viewport, height: 980 });
+        const layout = await groups.evaluateAll(nodes => nodes.map(group => {
+            const bounds = group.getBoundingClientRect();
+            const fields = [...group.querySelectorAll('[data-item]')].map(item => {
+                const input = item.querySelector('input');
+                const label = item.querySelector('label');
+                const box = item.getBoundingClientRect();
+                const editor = input?.getBoundingClientRect();
+                return {
+                    id: item.dataset.item, x: box.x, y: box.y,
+                    fits: label?.control === input && editor?.width > 0 &&
+                        editor.left >= box.left - 1 && editor.right <= box.right + 1
+                };
+            });
+            fields.sort((a, b) => Math.abs(a.y - b.y) < 1 ? a.x - b.x : a.y - b.y);
+            return { x: bounds.x, y: bounds.y, fields };
+        }));
+
+        assert.deepEqual(layout.flatMap(g => g.fields.map(f => f.id)), sequence);
+        assert.ok(layout.every(g => g.fields.every(f => f.fits)));
+        const [details, shipping] = layout;
+        if (viewport <= 640) assert.ok(details.x === shipping.x && details.y < shipping.y);
+        else assert.ok(details.x < shipping.x && details.y === shipping.y);
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+        assert.equal(await page.locator('form [tabindex]').evaluateAll(nodes => nodes.some(el => el.tabIndex > 0)), false);
+        await followFocus(ctx, sequence, 'Tab');
+        await followFocus(ctx, [...sequence].reverse(), 'Shift+Tab');
+    }
+}
+
+module.exports = [ReorderPointer, ReorderKeyboardReplay, ReorderRestrictions, ResponsiveRelocation];

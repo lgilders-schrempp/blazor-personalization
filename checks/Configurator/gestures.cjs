@@ -265,4 +265,94 @@ async function PendingPress({ page, click, wait, read, order, controls }) {
     assert.equal(await order(), original);
 }
 
-module.exports = { observe, checks: [FieldHitbox, PendingPress, FractionalResize, CaptureLoss, LateDrop] };
+async function overlayRecovery(ctx, failure) {
+    const { page, click, wait, read, order } = ctx;
+    const before = await order();
+    const firstImport = url => url.pathname.endsWith('/SelectionLayer.razor.js') && !url.search;
+    const connectFailure = `
+        import { connect as original } from './SelectionLayer.razor.js?original';
+
+        let prior;
+        export function connect(...args) {
+            const connection = original(...args);
+            if (!prior) {
+                prior = connection;
+                throw new Error('Selection connection reply interrupted');
+            }
+            window.sameSelectionConnection = connection === prior;
+            return connection;
+        }
+    `;
+    await page.route(firstImport, route => route.fulfill({
+        contentType: 'text/javascript',
+        body: failure === 'connect' ? connectFailure : 'throw new Error("Selection import interrupted");'
+    }));
+    await click('personalize');
+    await page.locator('[data-selection-unavailable]').waitFor();
+    assert.equal(await order(), before);
+    assert.ok(await page.locator('form #submit').isDisabled());
+
+    if (failure !== 'cancel') {
+        await page.locator('[data-selection-retry]').click();
+        await page.locator('[data-selection-unavailable]').waitFor({ state: 'detached' });
+        const handle = page.locator('[data-select-item=reference]');
+        await handle.waitFor();
+        await handle.press('Alt+ArrowUp');
+        await page.locator('form [data-item=reference][data-order="3"]').waitFor();
+        await wait('notifications', '2 / 2');
+        if (failure === 'connect') assert.equal(await page.evaluate(() => window.sameSelectionConnection), true);
+    }
+
+    await click('cancel-layout');
+    await wait('mode', 'Editing');
+    await page.locator('fieldset[aria-label="Order fields"]:enabled:not([inert])').waitFor();
+    assert.equal(await read('accepted'), 'Default');
+    assert.equal(await order(), before);
+    await click('submit');
+    await wait('submits', '1 / 0');
+}
+
+async function OverlayImportRetry(ctx) {
+    await overlayRecovery(ctx, 'import');
+}
+
+async function OverlayConnectRetry(ctx) {
+    await overlayRecovery(ctx, 'connect');
+}
+
+async function OverlayCancel(ctx) {
+    await overlayRecovery(ctx, 'cancel');
+}
+
+async function KeyboardGestureFocus({ page, click, wait }) {
+    await page.locator('#personalize').press('Enter');
+    const button = page.getByRole('button', { name: /^Select quantity$/i });
+    await button.waitFor();
+    await button.press('Enter');
+    const selected = page.getByRole('button', { name: /^Select quantity$/i, pressed: true });
+    const checkFocus = async () => {
+        await selected.waitFor();
+        assert.ok(await selected.evaluate(el => document.activeElement === el));
+        const shortcuts = (await selected.getAttribute('aria-keyshortcuts')).split(' ');
+        assert.deepEqual(new Set(shortcuts),
+            new Set(['Alt+ArrowUp', 'Alt+ArrowDown', 'Alt+ArrowLeft', 'Alt+ArrowRight']));
+    };
+    await checkFocus();
+    await page.keyboard.press('Alt+ArrowUp');
+    const field = page.locator('form [data-item=quantity][data-order="1"]');
+    await field.waitFor();
+    await checkFocus();
+    await page.keyboard.press('Alt+ArrowRight');
+    await field.and(page.locator('[data-width="76"]')).waitFor();
+    await checkFocus();
+    await click('cancel-layout');
+    await wait('mode', 'Editing');
+    await page.locator('form [data-item=quantity][data-order="2"][data-width="75"]').waitFor();
+    await page.waitForFunction(() => document.activeElement?.id === 'personalize');
+}
+
+module.exports = {
+    observe,
+    checks: [FieldHitbox, PendingPress, FractionalResize, CaptureLoss, LateDrop],
+    recoveryChecks: [OverlayImportRetry, OverlayConnectRetry, OverlayCancel, KeyboardGestureFocus]
+};

@@ -1,0 +1,40 @@
+<section data-dense-movement>
+    <h3>Dense movement metadata</h3>
+
+    <SivasConfiguratorToolbar Previewing="_session.IsPreviewing" Busy="@(!_resolved)" OnEnter="Enter" OnExit="_session.FinishPreview"
+                              OnReset="() => _session.TryPreviewAsync(Personalization.Empty)" />
+    <SivasConfigurator Session="_session">
+        <fieldset class="business" disabled="@_session.IsPreviewing" inert="@_session.IsPreviewing">
+            <SivasScreen LayoutSession="_session" OnResolved="_ => _resolved = true">
+                <SivasSection Id="dense-movement">
+                    @for (int index = 0; index < GroupCount; index++)
+                    {
+                        // Group content is rendered after this loop advances.
+                        int group = index;
+                        string groupId = $"group{group}";
+                        <SivasGroup @key="groupId" Id="@groupId" Title="@($"Group {group}")">
+                            @for (int field = 0; field < FieldsPerGroup; field++)
+                            {
+                                string id = $"field{group}-{field}";
+                                <SivasLayoutItem @key="id" Id="@id" Layout="@(new LayoutOptions(50, CanMove: true))">
+                                    <span>@id</span>
+                                </SivasLayoutItem>
+                            }
+                        </SivasGroup>
+                    }
+                </SivasSection>
+            </SivasScreen>
+        </fieldset>
+    </SivasConfigurator>
+</section>
+
+@code {
+    [Parameter] public bool SingleGroup { get; set; }
+
+    private readonly PersonalizationSession _session = new(Personalization.Empty);
+    private bool _resolved;
+    private int GroupCount => SingleGroup ? 1 : 20;
+    private int FieldsPerGroup => SingleGroup ? 400 : 20;
+
+    private Task Enter() => _session.TryPreviewAsync(_session.Accepted);
+}

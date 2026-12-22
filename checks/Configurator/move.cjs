@@ -292,4 +292,63 @@ async function MoveUnavailableTarget(ctx) {
     assert.deepEqual(await documentRequests(page), {});
 }
 
-module.exports = [MoveRoundTrip, MovePastFixedField, MoveRestrictions, MoveUnavailableTarget];
+async function OccludedDestination(ctx) {
+    const { page, read, group } = ctx;
+    await preview(ctx);
+    const before = await read('resolutions');
+    const requests = await documentRequests(page);
+    await begin(page, 'quantity');
+
+    const shipping = outlet(page, 'shipping').locator('h2');
+    await hover(page, shipping);
+    await showTarget(page, 'shipping', 3, 50);
+    const box = await shipping.boundingBox();
+    assert.ok(box);
+    const point = { x: box.x + box.width / 2 + 1, y: box.y + box.height / 2 };
+
+    // An overlapping denied group takes precedence over the allowed rectangle beneath it.
+    const billing = outlet(page, 'billing');
+    await billing.evaluate((group, { x, y }) => {
+        Object.assign(group.style, { position: 'fixed', left: x - 25 + 'px', top: y - 25 + 'px', width: '100px' });
+    }, point);
+    const covered = await billing.boundingBox();
+    assert.ok(covered && covered.x <= point.x && point.x < covered.x + covered.width &&
+        covered.y <= point.y && point.y < covered.y + covered.height);
+    await page.mouse.move(point.x, point.y);
+    await billing.and(page.locator('.is-denied-target')).waitFor();
+    await insertion(page).waitFor({ state: 'hidden' });
+    await page.mouse.up();
+    await settled(page, 'quantity');
+    await group('quantity', 'details');
+    assert.equal(await read('resolutions'), before);
+    assert.deepEqual(await documentRequests(page), requests);
+}
+
+async function ReleaseBeforeOverlayRefresh(ctx) {
+    const { page, order, width } = ctx;
+    await preview(ctx);
+    const mover = handle(page, 'quantity');
+    await mover.evaluate(button => button.addEventListener('pointerdown', event => {
+        button.testPointerId = event.pointerId;
+    }, { once: true }));
+    await begin(page, 'quantity');
+    const target = await item(page, 'carrier').boundingBox();
+    assert.ok(target);
+    await changed(ctx, () => mover.evaluate((button, { x, y }) => {
+        // Dispatch both events in the same frame so release must use the final coordinates.
+        for (const type of ['pointermove', 'pointerup']) {
+            button.dispatchEvent(new PointerEvent(type, {
+                pointerId: button.testPointerId, pointerType: 'mouse', isPrimary: true,
+                bubbles: true, clientX: x, clientY: y
+            }));
+        }
+    }, { x: target.x + target.width * 0.85, y: target.y + target.height / 2 }));
+    await page.mouse.up();
+    await settled(page, 'quantity');
+    assert.equal(await order(), 'customerName deliveryDate reference | carrier tracking quantity | costCenter');
+    assert.equal((await documentRequests(page)).quantity.container, 'shipping');
+    await width('quantity', 50);
+}
+
+module.exports = [MoveRoundTrip, MovePastFixedField, MoveRestrictions, MoveUnavailableTarget,
+    OccludedDestination, ReleaseBeforeOverlayRefresh];

@@ -3,3 +3,7 @@ obj/
 .vs/
 *.user
 *.suo
+
+# Keep locally staged comparison dependencies out of upgrades from MVP 01.
+/experiments/EXP-007/node_modules/
+/experiments/EXP-007/wwwroot/vendor/

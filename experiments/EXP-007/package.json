@@ -1,9 +1,0 @@
-{
-  "name": "sivas-exp-007",
-  "private": true,
-  "type": "module",
-  "dependencies": {
-    "@dnd-kit/dom": "0.5.4",
-    "interactjs": "1.10.29"
-  }
-}

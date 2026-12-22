@@ -117,7 +117,7 @@ Inspect `result.Diagnostics` before deciding how to handle rejected settings. Ke
 
 ## Migrating an existing form
 
-The [numbered experiments](../experiments/Mvp01/) exercise older contracts. For the original measurements and reproduction steps, see [historical records](project-state.md#historical-records).
+The table maps the earlier form contracts to their shipping equivalents. See [historical records](project-state.md#historical-records) for the original measurements and reproduction steps.
 
 | Previous contract | Current contract |
 |---|---|

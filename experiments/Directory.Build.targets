@@ -1,8 +1,0 @@
-<Project>
-    <!-- Preserve the earlier application workflow only in the historical web fixtures. -->
-    <ItemGroup Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('$(MSBuildProjectName)', '^EXP-(00[4-9]|01[0-6])(\.(Configured|Editor|Fallback|Foundation|Exchange|Combined))?$'))">
-        <Compile Include="$(MSBuildThisFileDirectory)Mvp01/*.cs" Link="Mvp01/%(Filename)%(Extension)" />
-        <RazorComponent Include="$(MSBuildThisFileDirectory)Mvp01/*.razor" Link="Mvp01/%(Filename)%(Extension)" />
-        <Content Include="$(MSBuildThisFileDirectory)Mvp01/guard.js" Link="Fixtures/documentGuard.js" CopyToOutputDirectory="PreserveNewest" />
-    </ItemGroup>
-</Project>

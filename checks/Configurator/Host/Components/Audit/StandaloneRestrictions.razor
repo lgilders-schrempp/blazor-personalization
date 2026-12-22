@@ -1,0 +1,20 @@
+<SivasSection Id="flat" CanResize="false" CanReorder="false" CanMove="false" Preferences="Layout">
+    <SivasGroup Id="outer">
+        <SivasLayoutItem Id="field" WidthPercent="50" CanMove><span>Flat</span></SivasLayoutItem>
+        <SivasLayoutItem Id="second"><span>Second</span></SivasLayoutItem>
+    </SivasGroup>
+    <SivasGroup Id="target">
+        <SivasLayoutItem Id="third"><span>Third</span></SivasLayoutItem>
+    </SivasGroup>
+</SivasSection>
+<SivasSection Id="preset" Layout="@(new LayoutOptions(CanResize: false))" Preferences="Layout">
+    <SivasGroup Id="outer">
+        <SivasLayoutItem Id="field" WidthPercent="50"><span>Preset</span></SivasLayoutItem>
+    </SivasGroup>
+</SivasSection>
+
+@code {
+    private static readonly Personalization Layout = PersonalizationJson.Read("""
+        {"version":1,"components":{"field":{"widthPercent":35,"container":"target"},"second":{"order":1}}}
+        """);
+}

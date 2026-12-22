@@ -1,6 +1,7 @@
 // End-to-end contracts for the one reference host. Use the same Chrome setup as the isolated fixtures.
 const assert = require('node:assert/strict');
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const { checkPopupStartup } = require('./popup-startup.cjs');
 const host = new URL(process.env.REFERENCE_URL || 'http://127.0.0.1:5340');
 assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(host.hostname));
 
@@ -583,6 +584,21 @@ async function calendarPreview(page) {
         .some(entry => entry.name.includes('/DateInput.razor.js'))), false);
 }
 
+async function calendarKeyboardFocus(page) {
+    const date = page.locator('#deliveryDate');
+    const trigger = page.locator('[data-item=deliveryDate] [aria-haspopup=dialog]');
+    const panel = page.locator('[id="' + await trigger.getAttribute('aria-controls') + '"]');
+    const value = await date.inputValue();
+    await date.press('Alt+ArrowDown');
+    await panel.waitFor();
+    await page.waitForFunction(id => document.getElementById(id)?.contains(document.activeElement),
+        await panel.getAttribute('id'));
+    await page.keyboard.press('Escape');
+    await panel.waitFor({ state: 'hidden' });
+    await page.waitForFunction(() => document.activeElement?.id === 'deliveryDate');
+    assert.equal(await date.inputValue(), value);
+}
+
 async function calendarDelivery(page) {
     await visit(page, 'Shipment');
     const trigger = page.locator('[data-item=pickup] [aria-haspopup=dialog]');
@@ -1047,6 +1063,18 @@ async function popupScope(page) {
     await finish(page, false);
 }
 
+async function popupImportRetry(page) {
+    await checkPopupStartup(page, 'import');
+    await ready(page);
+    await calendarPreview(page);
+}
+
+async function popupConnectionRetry(page) {
+    await checkPopupStartup(page, 'connect');
+    await ready(page);
+    await calendarPreview(page);
+}
+
 // A linked portal may already be under body and hidden when the lock starts.
 // Exercise a style-only reveal and one that races the unlock in the same turn.
 async function latePopup(page) {
@@ -1163,10 +1191,11 @@ async function popupReopened(page) { await animatedPopup(page, 'reopen'); }
 async function popupRemovedExpansion(page) { await animatedPopup(page, 'removed'); }
 
 const cases = [focusFailure, ownerStartup, inputDuringAcquisition, gestureRecovery, keyboardBurst, keyboardReversal, fractionalResize,
-    displayNames, popupScope, latePopup, animatedPopup, popupNoExpansion, popupRemovedExpansion, popupReopened,
+    displayNames, popupScope, popupImportRetry, popupConnectionRetry, latePopup, animatedPopup,
+    popupNoExpansion, popupRemovedExpansion, popupReopened,
     dirtyNavigation, adapterReplay, layoutTransfer, checklistIsolation, shipmentDelivery,
     shipmentNavigation, shipmentDraftPolicy, receivingMinimum, browserDirtyStatus, retainedBrowserInput, decisionFocus,
-    dateMinimum, calendarOwnership, calendarLock, calendarPreview, calendarDelivery, shipmentDuringSave,
+    dateMinimum, calendarOwnership, calendarLock, calendarPreview, calendarKeyboardFocus, calendarDelivery, shipmentDuringSave,
     calendarDuringAcquisition, calendarClearDuringAcquisition, modalDecision, brokenCalendarLink,
     shipmentDuringRelease, shipmentReleasePolicy, shipmentSnapshot, manualUnlock,
     acquireFailure, releaseFailure, decisionFocusFailure, incompleteNativeDate];

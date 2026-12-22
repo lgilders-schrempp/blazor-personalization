@@ -1,0 +1,31 @@
+@using Microsoft.AspNetCore.Components.Web
+@using Sivas.Personalization.PopupGuard
+
+<SivasPopupGuard @ref="_guard">
+    <fieldset id="guard-business" data-sivas-business disabled="@_locked">
+        <button type="button" aria-haspopup="dialog" aria-controls="guard-panel">Panel</button>
+    </fieldset>
+    <button id="guard-lock" type="button" @onclick="() => _locked = !_locked">Toggle business lock</button>
+    <button id="guard-disable" type="button" @onclick="() => SwitchAsync(false)">Disable guard</button>
+    <button id="guard-enable" type="button" @onclick="() => SwitchAsync(true)">Enable guard</button>
+    <output id="guard-state" data-known="@(_guard?.StateKnown == true ? "true" : "false")"
+            data-enabled="@(_guard?.Enabled == true ? "true" : "false")">
+        @(_guard?.StateKnown == true ? (_guard.Enabled ? "Protected" : "Unprotected") : "Unknown")
+    </output>
+    <output id="guard-result" data-requests="@_requests">@_result</output>
+</SivasPopupGuard>
+
+@code {
+    private SivasPopupGuard? _guard;
+    private bool _locked;
+    private int _requests;
+    private string? _result;
+
+    // Expose the managed result separately from the browser's actual protection.
+    private async Task SwitchAsync(bool enabled)
+    {
+        var accepted = _guard is { } guard && await guard.TrySetEnabledAsync(enabled);
+        _result = accepted ? "Accepted" : "Refused";
+        _requests++;
+    }
+}

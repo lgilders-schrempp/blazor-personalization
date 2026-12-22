@@ -1,4 +1,4 @@
-// Direct checks of the shipping form. The historical workflow fixtures are separate.
+// Direct checks of the shipping form.
 const assert = require('node:assert/strict');
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const url = new URL('/lifecycle', process.env.CONFIGURATOR_ONLY_URL || 'http://127.0.0.1:5321');
@@ -84,6 +84,9 @@ test('consumerAppliesExplicitly', async page => {
     await command(page, 'tools');
     await expect(page, 'tools', 'False');
     await allow(page, false);
+    await edit(page, '');
+    await command(page, 'submit');
+    await expect(page, 'invalid', 1);
     await page.evaluate(() => {
         window.entries = 0;
         document.addEventListener('sivas-before-layout', () => window.entries++);
@@ -92,10 +95,13 @@ test('consumerAppliesExplicitly', async page => {
         await command(page, id);
         await field(page, id === 'first' ? 'first' : 'second', id === 'first' ? 50 : 75);
         await ready(page);
+        assert.equal(await page.inputValue('#field'), '');
+        assert.equal(await page.locator('.validation-message').innerText(), 'The Name field is required.');
     }
     await expect(page, 'delivery', 'True');
     assert.equal(await page.evaluate(() => window.entries), 0);
-    assert.equal((await metrics(page)).attempts, '0');
+    const m = await metrics(page);
+    assert.deepEqual([m.attempts, m.saved, m.valid, m.invalid], ['0', '0', '0', '1']);
     assert.equal(await page.locator('#personalize, #deferred').count(), 0);
 });
 
@@ -184,6 +190,107 @@ test('editorRemovalAndTeardown', async page => {
     await field(page, 'first', 100);
     assert.equal((await metrics(page)).saved, '0');
 });
+
+test('toolsAtRestPreserveEditor', async page => {
+    await command(page, 'tools');
+    await page.locator('#personalize').waitFor({ state: 'detached' });
+    await page.fill('#field', 'Unblurred draft');
+    const original = await page.locator('#field').elementHandle();
+    // Keep focus on the input while the application changes which tools it offers.
+    await page.locator('#tools').evaluate(button => button.click());
+    await page.locator('#personalize:enabled').waitFor();
+    assert.ok(await original.evaluate(el => el.isConnected && document.activeElement === el));
+    assert.equal(await page.inputValue('#field'), 'Unblurred draft');
+    assert.equal((await metrics(page)).name, 'Original');
+    await page.press('#field', 'Tab');
+    await expect(page, 'name', 'Unblurred draft');
+    await command(page, 'personalize');
+    await page.locator('#cancel-layout').waitFor();
+    await command(page, 'cancel-layout');
+    await ready(page);
+    assert.equal(await page.inputValue('#field'), 'Unblurred draft');
+    await command(page, 'submit');
+    await expect(page, 'valid', 1);
+    assert.equal((await metrics(page)).saved, '0');
+});
+
+for (const action of ['save', 'cancel', 'reset']) {
+    test('staleEditorCommands-' + action, async page => {
+        await command(page, 'personalize');
+        await page.locator('#cancel-layout').waitFor();
+        await command(page, 'capture-editor');
+        await command(page, 'cancel-layout');
+        await ready(page);
+        await active(page, false);
+        await command(page, 'preview');
+        await field(page, 'first', 50);
+        await command(page, 'replay-' + action);
+        await expect(page, 'replays', 1);
+        await active(page, true);
+        assert.equal((await metrics(page)).saved, '0');
+        assert.ok(await page.isDisabled('#field'));
+        await field(page, 'first', 50);
+        await command(page, 'save-layout');
+        await ready(page);
+        await active(page, false);
+        await expect(page, 'saved', 1);
+        assert.deepEqual(JSON.parse(await page.textContent('#metrics')), {
+            version: 1, components: { field: { widthPercent: 50 } }
+        });
+    });
+}
+
+for (const action of ['tools', 'replace', 'mount']) {
+    test('retiredEditorSave-' + action, async page => {
+        await command(page, 'preview');
+        await field(page, 'first', 50);
+        await command(page, 'retire-' + action);
+        await expect(page, 'withdrawals', 1);
+        if (action === 'mount') {
+            await page.locator('#field').waitFor({ state: 'detached' });
+            await command(page, 'mount');
+        }
+        await ready(page);
+        await active(page, false);
+        await field(page, 'first', 100);
+        assert.equal((await metrics(page)).saved, '0');
+        if (action === 'tools') {
+            assert.equal(await page.locator('#personalize').count(), 0);
+            await command(page, 'tools');
+        }
+        if (action === 'replace') {
+            assert.equal(await page.locator('#personalize').count(), 0);
+            await command(page, 'replacement-enter');
+            await page.locator('#replacement-cancel').waitFor();
+            await command(page, 'preview');
+            await field(page, 'first', 50);
+            await command(page, 'replacement-reset');
+            await field(page, 'first', 100);
+            await command(page, 'replacement-cancel');
+            await ready(page);
+            await active(page, false);
+            assert.equal((await metrics(page)).saved, '0');
+            await command(page, 'replacement-enter');
+            await page.locator('#replacement-cancel').waitFor();
+            await command(page, 'preview');
+            await field(page, 'first', 50);
+            await command(page, 'replacement-save');
+            await expect(page, 'saved', 1);
+            await ready(page);
+            await field(page, 'first', 50);
+            assert.deepEqual(JSON.parse(await page.textContent('#metrics')), {
+                version: 1, components: { field: { widthPercent: 50 } }
+            });
+        } else {
+            await command(page, 'personalize');
+            await page.locator('#cancel-layout').waitFor();
+            await command(page, 'cancel-layout');
+            await ready(page);
+            assert.equal((await metrics(page)).saved, '0');
+        }
+        assert.equal((await metrics(page)).valid, '0');
+    });
+}
 
 test('lastMomentRefusal', async page => {
     await page.evaluate(() => document.addEventListener('sivas-before-layout', e => e.preventDefault(), { once: true }));
@@ -339,12 +446,12 @@ async function interceptOrder(page) {
             }` }));
 }
 
-for (const outcome of ['present', 'replace', 'replaceDelivery', 'save', 'cancelSave']) {
+for (const outcome of ['present', 'replace', 'replaceDelivery', 'save', 'cancelSave', 'revoke']) {
     test('structurePresentation-' + outcome, async page => {
         await interceptOrder(page);
         await page.reload();
         await ready(page);
-        const saving = outcome === 'save' || outcome === 'cancelSave';
+        const saving = ['save', 'cancelSave', 'revoke'].includes(outcome);
         if (saving) {
             await command(page, 'preview');
             await field(page, 'first', 50);
@@ -353,15 +460,34 @@ for (const outcome of ['present', 'replace', 'replaceDelivery', 'save', 'cancelS
         await command(page, saving || outcome === 'replaceDelivery' ? 'refresh' : 'structure');
         await page.waitForFunction(() => !!window.resumeOrder);
         if (saving) {
-            await command(page, 'race');
-            await expect(page, 'edit', 'armed');
+            if (outcome !== 'revoke') {
+                await command(page, 'race');
+                await expect(page, 'edit', 'armed');
+            }
             await command(page, 'save-layout');
             await page.locator('#save-layout:disabled').waitFor();
+            if (outcome === 'save') {
+                assert.ok(await page.isDisabled('#reset'));
+                // Force delivery of an already-dispatched Reset while Save is waiting.
+                await page.locator('#reset').evaluate(button => { button.disabled = false; button.click(); });
+                await active(page, true);
+            }
             if (outcome === 'cancelSave') await command(page, 'cancel-layout');
+            if (outcome === 'revoke') {
+                await command(page, 'revoke');
+                await expect(page, 'authorized', 'False');
+            }
             await page.evaluate(() => window.resumeOrder());
             if (outcome === 'save') await expect(page, 'edit', 'rejected');
             await ready(page);
             await active(page, false);
+            if (outcome === 'revoke') {
+                await page.locator('[data-item=field], #field, [data-select-item=field]').waitFor({ state: 'detached' });
+                await expect(page, 'saved', 1);
+                assert.deepEqual(JSON.parse(await page.textContent('#metrics')), { version: 1, components: {} });
+                assert.equal((await metrics(page)).valid, '0');
+                return;
+            }
             await field(page, 'first', outcome === 'save' ? 50 : 100);
             assert.equal((await metrics(page)).saved, outcome === 'save' ? '1' : '0');
             if (outcome === 'save')
@@ -397,6 +523,26 @@ for (const outcome of ['present', 'replace', 'replaceDelivery', 'save', 'cancelS
         await field(page, 'second', 75);
     });
 }
+
+test('screenImportRecovery', async page => {
+    await page.route(url => url.pathname.endsWith('/SivasScreen.razor.js') && !url.search,
+        route => route.fulfill({ contentType: 'text/javascript', body: 'throw Error("Screen unavailable");' }));
+    await page.reload();
+    const retry = page.locator('[data-sivas-retry]');
+    await retry.waitFor();
+    await page.locator('[data-sivas-business]:disabled').waitFor({ state: 'attached' });
+    await retry.click();
+    await ready(page);
+    await retry.waitFor({ state: 'detached' });
+    await field(page, 'first', 100);
+    await edit(page, 'Recovered');
+    await command(page, 'preview');
+    await field(page, 'first', 50);
+    await command(page, 'cancel-layout');
+    await ready(page);
+    assert.equal(await page.inputValue('#field'), 'Recovered');
+    assert.equal((await metrics(page)).saved, '0');
+});
 
 test('previewImportRecovery', async page => {
     await page.route(url => url.pathname.endsWith('/SivasPersonalization.razor.js') && !url.search,

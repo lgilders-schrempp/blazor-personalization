@@ -7,43 +7,82 @@
 
 @* Both isolated hosts compile these declarations against the shipping wrappers. *@
 <SivasForm @ref="_form" EditContext="_context" IdPrefix="first-" Configurator="Configurator"
-           OnLayoutChanged="json => _json = json">
+           OnSubmit="Submit" OnLayoutChanged="json => _json = json">
     <DataAnnotationsValidator />
     <SivasSection Id="order">
         <SivasGroup Id="details" Title="Order details">
             <SivasInputDate TValue="DateOnly?" Id="deliveryDate" Label="Delivery date"
                             DisplayName="Dispatch day" ParsingErrorMessage="Check {0}."
                             WidthPercent="50" MinWidthPercent="25" MaxWidthPercent="75" CanMove
-                            @bind-Value="_day" @bind-Value:after="() => _dateChanges++" @onkeydown="KeyAsync" />
+                            @bind-Value="Day" @bind-Value:after="() => _dateChanges++" @onkeydown="KeyAsync" />
             <SivasInputText Id="reference" Label="Customer" AdditionalAttributes="_attributes"
                             WidthPercent="50" CanMove @bind-Value="Customer" @bind-Value:after="() => _textChanges++" />
-            <SivasInputText Label="Fixed text" @bind-Value="_note" readonly />
-            <SivasInputDate TValue="TimeOnly?" Label="Fixed time" Type="InputDateType.Time" @bind-Value="_time" />
+            <SivasInputText Label="Fixed text" @bind-Value="_note" readonly
+                            @onpointerdown='e => _event = $"pointer-{e.PointerId}"'
+                            @ontouchstart='e => _event = $"touch-{e.Touches.Length}"'
+                            @ondrop='e => _event = $"drop-{e.ClientX}"'
+                            @onclick='e => _event = $"mouse-{e.Detail}"'
+                            @onpaste='() => _event = "paste"' />
+            <SivasInputDate TValue="TimeOnly?" Label="Fixed time" Type="InputDateType.Time" @bind-Value="_time"
+                            @onblur='() => _event = "blur"' />
+            <SivasInputDate TValue="DateOnly" Id="month" Label="Month" readonly="@_readOnly" disabled="@_disabled"
+                            Type="InputDateType.Month" @bind-Value="_month" />
+            <SivasInputDate TValue="DateTimeOffset" Id="stamp" Label="Timestamp" Type="InputDateType.DateTimeLocal" @bind-Value="_stamp" />
+            @* These layout keys can collide with toolbar and escaped field IDs. *@
+            <SivasInputText Id="reset" Label="Reset field" @bind-Value="_reset" placeholder="Reference"
+                            readonly="@_readOnly" disabled="@_disabled" @oninput='e => _event = $"input-{e.Value}"' />
+            <SivasInputText Id="field-0-reset" Label="Escaped field" @bind-Value="_escaped" />
+            <SivasInputText Id="save-layout" Label="Save field" @bind-Value="_save" AdditionalAttributes="_events" />
         </SivasGroup>
         <SivasGroup Id="shipping" Title="Shipping"><ChildContent></ChildContent></SivasGroup>
     </SivasSection>
 </SivasForm>
+<button data-readonly @onclick="() => _readOnly = !_readOnly">Toggle read-only</button>
+<button data-disabled @onclick="() => _disabled = !_disabled">Toggle disabled</button>
 <label>Layout JSON <input data-import @bind="_import" /></label>
 <button data-apply @onclick="Import">Apply layout</button>
 <pre data-json>@_json</pre>
 <output data-text>@Customer/@_textChanges</output>
-<output data-day>@_day?.ToString("yyyy-MM-dd")/@_dateChanges</output>
+<output data-day>@Day?.ToString("yyyy-MM-dd")/@_dateChanges</output>
+<output data-options>@_month.ToString("yyyy-MM")/@_time?.ToString("HH:mm")</output>
+<output data-event>@_event</output>
+<output data-submits>@_submits</output>
+<output data-saved>@_saved</output>
+<output data-attributes>@_attributes.Count</output>
 <output data-key>@_key</output>
 
 @code {
     [Parameter] public LayoutConfigurator? Configurator { get; set; }
     [Required(ErrorMessage = "Enter a customer.")] public string? Customer { get; set; } = "West";
+    [Required(ErrorMessage = "Choose a delivery date.")] public DateOnly? Day { get; set; } = new(2026, 12, 21);
 
-    private readonly Dictionary<string, object> _attributes = new() { ["id"] = "explicit-customer", ["maxlength"] = 20 };
+    private readonly Dictionary<string, object> _attributes = new()
+    {
+        ["id"] = "explicit-customer", ["maxlength"] = 20, ["class"] = "customer-name", ["aria-label"] = "Customer name"
+    };
     private SivasForm _form = default!;
     private EditContext _context = default!;
-    private DateOnly? _day = new(2026, 12, 21);
     private TimeOnly? _time = new(10, 30);
-    private int _textChanges, _dateChanges;
+    private DateOnly _month = new(2026, 12, 1);
+    private DateTimeOffset _stamp = new(2026, 12, 21, 12, 15, 0, TimeSpan.Zero);
+    private bool _readOnly, _disabled;
+    private string? _saved, _reset, _escaped, _save, _event;
+    private readonly Dictionary<string, object> _events = [];
+    private int _textChanges, _dateChanges, _submits;
     private string? _note, _key, _json;
     private string _import = "";
 
-    protected override void OnInitialized() => _context = new(this);
+    protected override void OnInitialized()
+    {
+        _context = new(this);
+        _events["ondblclick"] = EventCallback.Factory.Create(this, () => { _event = "untyped"; });
+    }
+
+    private void Submit(EditContext context)
+    {
+        _submits++;
+        if (context.Validate()) _saved = $"{Customer}/{Day:yyyy-MM-dd}";
+    }
 
     private Task Import() => _form.TryApplyLayoutAsync(PersonalizationJson.Read(_import));
 

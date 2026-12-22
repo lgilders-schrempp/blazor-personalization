@@ -2,7 +2,7 @@ using System.Globalization;
 
 namespace Sivas.Personalization.Core.Checks;
 
-// The Core suite and the independent EXP-018 publishes run the same assertions.
+// The Core suite and the independent numeric publish probes run the same assertions.
 internal static class NumericJsonChecks
 {
     public static void Register(List<Action> checks) => checks.AddRange([

@@ -8,6 +8,7 @@ const windows = process.platform === 'win32';
 const active = new Set();
 const [mode = 'all', ...names] = process.argv.slice(2);
 const standalone = ['checks/Configurator/Host', 'CONFIGURATOR_URL', 'STANDALONE_URL'];
+const guardOnly = ['checks/WEB-067/GuardOnly', 'GUARD_ONLY_URL'];
 const configuratorOnly = ['checks/WEB-067/ConfiguratorOnly', 'CONFIGURATOR_ONLY_URL'];
 const consumers = [configuratorOnly,
     ['checks/WEB-067/RadzenOnly', 'RADZEN_ONLY_URL'],
@@ -146,9 +147,12 @@ function script(file, args = [], overrides) {
 }
 
 async function main() {
-    const focused = ['configurator', 'lifecycle', 'reference'];
+    const focused = ['configurator', 'lifecycle', 'reference', 'guard'];
     if (![...focused, 'all', 'consumers'].includes(mode) || (names.length && !focused.includes(mode))) {
-        throw new Error('Usage: node checks/regression.cjs [all | consumers | (configurator | lifecycle | reference) [case names...]]');
+        throw new Error('Usage: node checks/regression.cjs [all | consumers | (configurator | lifecycle | reference | guard) [case names...]]');
+    }
+    if (mode === 'guard') {
+        return withHosts([guardOnly], env => script('checks/WEB-067/guard.cjs', names, env));
     }
     if (mode === 'configurator') {
         return withHosts([standalone], env => script('checks/Configurator/browser.cjs', names, env));
@@ -167,9 +171,10 @@ async function main() {
         }
         await script('checks/WEB-067/dependencies.cjs');
         await script('checks/WEB-067/typed-layout.cjs');
-        // Run the long gesture matrix before starting the other six servers.
+        // Run the long gesture matrix before starting the other hosts.
         await withHosts([standalone], env => script('checks/Configurator/browser.cjs', [], env));
     }
+    await withHosts([guardOnly], env => script('checks/WEB-067/guard.cjs', [], env));
     await withHosts(consumers, async env => {
         await script('checks/WEB-067/browser.cjs', [], env);
         await script('checks/Reference/lifecycle.cjs', [], env);

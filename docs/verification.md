@@ -21,15 +21,16 @@ Run the [regression runner](../checks/regression.cjs) from the repository root. 
 node checks/regression.cjs configurator PendingPress MixedSession
 node checks/regression.cjs lifecycle obsoleteReadRecovery sharedRetryRecovery
 node checks/regression.cjs reference shipmentSnapshot latePopup popupScope fractionalResize
+node checks/regression.cjs guard nestedListOwnership guardRuntimeSwitch
 node checks/regression.cjs consumers
 node checks/regression.cjs
 ```
 
-Omit case names to run a whole focused suite. `consumers` runs the architecture browser cases and form lifecycle. The last command includes the .NET executables, dependency and compiler checks, configurator, consumers, lifecycle and reference screens. [Package and publish](#publish-and-package-checks) and [historical reproduction](#historical-checks) are separate.
+Omit case names to run a whole focused suite. `consumers` runs the independent guard, architecture browser cases and form lifecycle. The last command includes the .NET executables, dependency and compiler checks, configurator, consumers, lifecycle and reference screens. [Package and publish](#publish-and-package-checks) and [historical reproduction](#historical-checks) are separate.
 
 ### Configurator
 
-The [standalone host](../checks/Configurator/Host/Host.csproj) exercises the public session, screen and configurator with native Blazor content and Radzen. The [browser suite](../checks/Configurator/browser.cjs) migrated all 63 EXP-003 scenarios. Ten run on the registration page and 53 run with each editor path, for 116 cases. Core and the browser host share the same [seven datasets](../checks/shared/Datasets/).
+The [standalone host](../checks/Configurator/Host/Host.csproj) exercises the public session, screen and configurator with native Blazor content and Radzen. The [browser suite](../checks/Configurator/browser.cjs) includes all 63 migrated EXP-003 scenarios. Sixteen cases run on the registration page and 60 run with each editor path, for 136 executions. Core and the browser host share the same [seven datasets](../checks/shared/Datasets/).
 
 | What changed | Representative checks |
 |---|---|
@@ -52,7 +53,7 @@ These executable checks exit with a nonzero status on failure. The [Core runner]
 
 For Core regressions, exercise an outdated or copied result after a change to declarations or preferences and compare it with a fresh resolution. Reset a moved field and verify that the source and destination order still replay. Export with a denied width, a permitted capped width and a refused move with a valid width at source. See the [v1 format and numeric limits](personalization-v1.md).
 
-Keep the Release allocation checks in [EditChecks](../checks/Sivas.Personalization.Core.Checks/EditChecks.cs). The ceiling is below 12 MiB per measured operation. Compare shared and individual capabilities, inspect 400 fields with zero, 20 and 400 moves, and edit a dense 400-field reversal. For 400 and 1,000 fields with explicit default and reverse orders, warm up, measure export and single-position reset separately, then check every field on replay. The [conflicting orders stress case](project-state.md#open-review-findings) falls outside those two input patterns. The [historical 20×20 form check](../checks/Reference/contracts.cjs) requires valid handle references and fewer than 120,000 characters for movement tables and indices combined. These are local regression limits. Server latency and concurrency need separate measurements.
+Keep the Release allocation checks in [EditChecks](../checks/Sivas.Personalization.Core.Checks/EditChecks.cs). The ceiling is below 12 MiB per measured operation. Compare shared and individual capabilities, inspect 400 fields with zero, 20 and 400 moves, and edit a dense 400-field reversal. For 400 and 1,000 fields with explicit default and reverse orders, warm up, measure export and single-position reset separately, then check every field on replay. The [conflicting orders stress case](project-state.md#open-review-findings) falls outside those two input patterns. The [20×20 form check](../checks/Configurator/layout.cjs) `SharedMovementTable` requires valid handle references and fewer than 120,000 characters for movement tables and indices combined. These are local regression limits. Server latency and concurrency need separate measurements.
 
 ### Architecture consumers
 
@@ -61,7 +62,7 @@ node checks/WEB-067/dependencies.cjs
 node checks/WEB-067/typed-layout.cjs
 ```
 
-The [dependency check](../checks/WEB-067/dependencies.cjs) verifies project origins, direct and transitive references, Release DLLs, static assets and source boundaries for the six shipping libraries, six isolated consumers and the standalone configurator host. This distinguishes shipping code from historical fixtures with the same assembly names. The compiler probe must reject the opt-in invalid width with only the expected type mismatch.
+The [dependency check](../checks/WEB-067/dependencies.cjs) verifies project origins, direct and transitive references, Release DLLs, static assets and source boundaries for the six shipping libraries, seven isolated consumers, the standalone configurator host and the reference app. The compiler probe requires both Native and Radzen to reject a `DateTime` width with only the expected type mismatch.
 
 For a manual browser run, start the [standalone host](#configurator) and each consumer in a separate terminal. Use the same command form with the project and port in each row.
 
@@ -77,8 +78,9 @@ dotnet run --project checks/WEB-067/ConfiguratorOnly -c Release --no-build -- --
 | `Combined` | 5372 | `CURRENT_COMBINED_URL` | Radzen fields and configurator |
 | `NativeOnly` | 5373 | `NATIVE_ONLY_URL` | Native fields |
 | `NativeConfigured` | 5374 | `NATIVE_CONFIGURED_URL` | Native fields and configurator |
+| `GuardOnly` | 5375 | `GUARD_ONLY_URL` | PopupGuard without a vendor or configurator |
 
-Use `node checks/WEB-067/browser.cjs` against these seven hosts. `crossEditorReplay` switches the editor on the shipping Combined host. `standaloneVeto` uses the standalone guard. Both run independently of EXP-008.
+Run `node checks/WEB-067/browser.cjs` against the first six consumers and the standalone configurator. The [guard suite](../checks/WEB-067/guard.cjs) runs independently with `node checks/WEB-067/guard.cjs` against `GuardOnly`. It uses synthetic detached panels to exercise the guard contract. The reference app covers the real Radzen calendar.
 
 The [consumer tests](../checks/WEB-067/browser.cjs) cover independent use, layout exchange across editor implementations, fixed and automatic IDs, labels, parsing and validation, successful and failed callbacks after relocation and loading preview isolation on first permitted entry. For detached panels, test protection both with and without the configurator and verify the host still owns readiness. When a layout hides or moves a field, check that it renders at most once, that the label and validation travel with the editor and that Tab and Shift+Tab follow the visible order.
 
@@ -95,7 +97,7 @@ node checks/Reference/lifecycle.cjs
 |---|---|
 | Bypassed entry policy | Allow a dirty record, refuse a clean one and try toolbar, keyboard, reset, preset, import and replacement tools. Refusal leaves the layout available and requires a fresh action. |
 | Incomplete preview isolation | Delay entry, try typing, paste, business buttons and Enter, then Save or Cancel and try a fresh edit and Tab. Personalization stays active through release. Business input and submission stay isolated in preview and resume after exit. |
-| Competing operations | Hold a declaration refresh during layout Save and attempt a write from a replacement editor at publication. The write is refused. Save publishes once and a Cancel during the wait discards the preview. |
+| Competing operations | Hold a declaration refresh during layout Save and attempt a write from a replacement editor at publication. The write is refused. Save filters revoked fields and publishes once. Cancel during the wait discards the preview. |
 | Late or obsolete work | Race acquisition and delivery with a replaced form, removed tools or delayed replies. The obsolete action leaves the replacement's layout, focus and input intact. Explicit application needs a fresh request after refusal. The host decides whether a late business callback is relevant. |
 | Failed browser steps | Simulate a failed module import, lost acquisition reply, failed presentation or release and stale read ownership. Preview changes require effective isolation. Retry discharges the pending obligation without another layout Save. |
 
@@ -125,41 +127,48 @@ Run it again on the [published host](#publish-and-package-checks). Pass case nam
 
 ## Publish and package checks
 
-Pack the six libraries into a fresh directory using the Release outputs from [Setup](#setup). The package scripts read the archives directly.
+After [setup](#setup), run the [package check](../checks/release/packages.ps1) from the root. It creates a fresh directory under `obj/ReleaseChecks/`, publishes the sample and packs the six libraries without installing them. It returns the published directory. Run the Production host in that directory.
 
 ```powershell
-$packages = "$PWD/bin/MvpCloseoutPackages"
-foreach ($library in 'Core', 'Blazor', 'Configurator', 'Radzen', 'Native', 'PopupGuard') {
-    dotnet pack "src/Sivas.Personalization.$library" -c Release --no-build --no-restore -o $packages
-}
-./checks/EXP-015/packages.ps1 -Directory $packages
-./checks/EXP-016/package.ps1 -Directory $packages
-dotnet publish samples/Sivas.Personalization.Reference -c Release --no-build --no-restore -o "$PWD/obj/Closeout/published"
+$published = ./checks/release/packages.ps1
+Push-Location $published
+try {
+    ./Sivas.Personalization.Reference.exe --environment Production --urls http://127.0.0.1:5340
+} finally { Pop-Location }
 ```
 
-Use a fresh output directory for the published app. Stop the Development host before reusing its port. In the host terminal, start Production from the publish directory. From the repository root in the runner terminal, run `node checks/Reference/browser.cjs` again.
+With the Development host stopped, run `node checks/Reference/browser.cjs` from the repository root in another terminal. Use `REFERENCE_URL` for a different loopback port.
 
-```powershell
-Set-Location obj/Closeout/published
-./Sivas.Personalization.Reference.exe --environment Production --urls http://127.0.0.1:5340
-```
-
-Verify that all six `lib/net10.0` DLLs in the packages match the shipping Release outputs and the published application byte for byte. Compare the five JavaScript modules in `staticwebassets/` to their library sources and to the published copies under `wwwroot/_content/`. Blazor ships `SivasBusinessRegion.razor.js`, `SivasPersonalization.razor.js` and `SivasScreen.razor.js`. Configurator ships `SelectionLayer.razor.js` and PopupGuard ships `SivasPopupGuard.razor.js`. Check that the published app contains no experiment or historical fixture. The [package scripts](../checks/EXP-015/packages.ps1) check Radzen, PopupGuard and Native dependencies, contents and usage guides. The Native and Radzen libraries ship without adapter scripts.
-
-When packaging an isolated build, keep the default `bin/` exclusion and pass the exact `-p:OutputPath=bin/Verified/Release/net10.0/` or corresponding build path with `--no-build`. Changing `BaseOutputPath` at pack time can include old sibling build files. The package scripts compare to the standard Release output paths.
+The script verifies package IDs, exact dependency and script sets, bundled usage guides and the absence of historical files. It compares all six DLLs and five JavaScript modules byte for byte with their Release assemblies or original sources and published copies. Blazor owns three modules, Configurator and PopupGuard one each. Native and Radzen have no adapter scripts. Use the standard Release output paths so packing cannot include old sibling builds.
 
 ### Numeric and trimming probes
 
 ```powershell
-node checks/EXP-018/publish.cjs
-node checks/EXP-017/publish.cjs direct
+node checks/release/publish.cjs
 ```
 
-[EXP-018](../checks/EXP-018/publish.cjs) must pass all six numeric cases in both the untrimmed and fully trimmed Core consumer. It checks JSON reflection settings, exact numeric representation, removal of unused code and a warning-free publish. [EXP-017](../checks/EXP-017/publish.cjs) validates the current `direct` forwarding path and the five historical variants `baseline`, `trimmed`, `typed`, `generated` and `json-control`. Pass variant names to select a subset. The direct probe requires warning-free trimming and preserved payloads and tasks. Each historical variant must accept the 40% layout and reproduce its expected callback outcome and diagnostics. IL2060 and IL2091 remain recorded for the historical paths. The runners use isolated output directories and leave global JSON settings alone.
+The [publish runner](../checks/release/publish.cjs) runs the six Core numeric cases with JSON reflection enabled in the baseline and disabled under full trimming. It also checks direct native callback forwarding in a fully trimmed executable. Each probe requires a warning-free publish and checks an unused type to establish whether linking took place. They use isolated output directories and leave global JSON settings alone.
 
 ## Full regression
 
-After [setup](#setup), run `node checks/regression.cjs`. The first consolidated run passed 304 cases across Core and adapters (101), the standalone configurator (116), the architecture consumers (11), lifecycle (33) and reference application (43). Dependency and compiler probes passed separately within that run. Use [publish and package checks](#publish-and-package-checks) for release validation.
+After [setup](#setup), run `node checks/regression.cjs`. The consolidated 20-project Release build completed without warnings or errors. All 343 cases passed across Core and adapters (101), configurator (136), architecture consumers (13), independent guard (5), lifecycle (42) and reference app (46). The runner also checks dependency boundaries and both compiler failures. All 46 sample cases passed again in Production. The [release probes](#publish-and-package-checks) passed for the six packages and both trimmed consumers. These checks are recorded separately from the 343 cases.
+
+### Coverage migration
+
+Each row identifies a supported behavior and where to test it. Several experiments exercised the same behavior on different hosts. Earlier prototypes, policy comparisons, timings and screenshots remain available in [Git history](#historical-checks).
+
+| Source | Current evidence | Historical scope |
+|---|---|---|
+| EXP-001–002 | Core datasets, JSON diagnostics, `KeyboardOrder` and `Restrictions` | Attribute retrofits, original schema and demo forms |
+| EXP-003 | [Configurator](#configurator), Core and shared datasets | Deferred delivery replaced by explicit application or next initialization |
+| EXP-004–006 | `dirtyNavigation`, `checklistIsolation`, `modalDecision`, `toolsAtRestPreserveEditor`, `staleEditorCommands-*`, `retiredEditorSave-*`, `structurePresentation-revoke` | Earlier document host, prompt, batch and automatic navigation policies |
+| EXP-007 | `DenseSingleGroupMove`, `OccludedDestination`, `ReleaseBeforeOverlayRefresh`, `WithdrawnConfiguratorDrag`, `KeyboardGestureFocus` | Alternative interaction libraries, placement simulations and performance comparisons |
+| EXP-008 and EXP-016 | `parameterParity`, `crossEditorReplay`, `nativeOptions`, `nativePreviewIsolation`, `nativeConfiguredReplay`, adapter and compiler checks | Adapter-owned pending work, parsing rules and private scripts |
+| EXP-009 and EXP-012–015 | `calendarKeyboardFocus`, `calendarLock`, `brokenCalendarLink`, `latePopup`, `popupImportRetry`, `popupConnectionRetry`, [guard suite](../checks/WEB-067/guard.cjs) and package checks | Guard prototypes, unprotected controls and vendor fallback comparisons |
+| EXP-010–011 | `refuseEveryPath`, `explicitRetry-*`, `standaloneReadiness`, `shipmentDelivery`, `shipmentDuringSave`, `shipmentDuringRelease` | Framework-owned readiness, reservation and automatic replay queues |
+| EXP-017–018 | [Numeric and trimming probes](#numeric-and-trimming-probes), `native-custom-event` | Reflection-based callback tracking, generated dispatch and linker warning comparisons |
+| EXP-019 | `ResponsiveRelocation`, `AutomaticFormIds`, `nativeOnlyReplay` and `nativeConfiguredReplay` | Alternate renderers and editor identity measurements across groups |
+| Earlier form contracts | `StandaloneLayoutRestrictions`, `SharedMovementTable`, `ProtectedArrival`, `AutomaticFormIds`, `screenImportRecovery`, `previewImportRecovery`, `OverlayImportRetry`, `OverlayConnectRetry`, `OverlayCancel` and the [form lifecycle](#form-lifecycle) | Old attachment machinery and document workflow transitions |
 
 ### Frozen MVP 01 results
 
@@ -180,28 +189,12 @@ The parallel EXP-012 run timed out during the calendar click at the end of `prot
 
 ## Historical checks
 
-Use the frozen tag for the original 48-project build, EXP-003 host, earlier automatic replay, library variants and source-sensitive comparisons. Inspect instructions with `git show mvp-01:README.md`. To reproduce the complete baseline, use a separate checkout of the tag, for example `git worktree add --detach ../personalization-mvp-01 mvp-01` with an unused path. Run the original restore, build and checks there. The current solution excludes historical projects.
+Use `git show mvp-01:README.md` for the original run instructions. To reproduce the 48-project baseline, create a separate checkout with `git worktree add --detach ../personalization-mvp-01 mvp-01` using an unused path. Run the historical restore, build and checks there. The last intermediate tree before retirement is `8a28196`. Its [successor suites](#coverage-migration) exercise the shipping contracts.
 
-The retained [historical fixture](../experiments/Mvp01/) supports targeted comparisons. EXP-004, EXP-005 and EXP-007 use the old registration components through [Registration.props](../experiments/Mvp01/Registration.props). EXP-008 still covers its earlier callback and deferred delivery policies with `native-pendingChange`, `radzen-pendingChange` and `nativeReplacement`. Inspect the current contract before promoting any more historical cases.
-
-| Scope | Frozen instructions |
-|---|---|
-| EXP-003 through EXP-006 · base layouts, document workflow and optional configurator | `mvp-01:README.md` under **Run EXP-003** through **Run EXP-006**, including the combined separation checks |
-| EXP-007 · six driver runs and layout placement | `mvp-01:README.md` under **Run EXP-007**. With installation approval, stage the locked browser modules before the solution build if `experiments/EXP-007/wwwroot/vendor` is empty. Test `baseline`, `a`, `b`, `native`, `zones` and `virtual` on fresh hosts. Run both projected and ordinary isolation and keyboard suites, then placement. Run timing and interaction measurements separately. |
-| EXP-008 through EXP-016 · popups, delivery, adapters and comparisons | `mvp-01:README.md` under **Run EXP-008** through **Run EXP-016**. Use each group's host and URL settings, plus dependency checks and the EXP-016 typed-width probe. |
-| Historical contracts and audit procedure | `mvp-01:docs/research/mvp-01-closeout.md` under **Full regression** and **Reproduction**. For the final results see **Full stack audit** in `mvp-01:docs/research/application-readiness.md`. |
-| EXP-019 · editor identity | `mvp-01:README.md` under **Run EXP-019**. Stage fresh private copies, then build and run the standalone comparison. The runner manages its own host and writes results and screenshots under `obj/Exp019Lab/`. |
-| Earlier acceptance criteria and measurements | `mvp-01:docs/research/acceptance-criteria.md`, `mvp-01:docs/research/live-configurator-acceptance.md` and `mvp-01:docs/research/verification-plan.md`. The pre-MVP `@attributes` demo has its own [run guide](../archive/attribute-demo/README.md). |
-
-From the built historical checkout, run the 42 [historical form contracts](../checks/Reference/contracts.cjs) against a dedicated combined-adapter host. The short timeout flag is for interrupted interop probes. Stop the host before running standard EXP-016 on that port. Set `COMBINED_URL` if needed.
-
-```powershell
-dotnet run --project experiments/EXP-016.Combined -c Release --no-build -- --environment Development --urls http://127.0.0.1:5328 --CheckInterruptedInterop true
-```
-
-```powershell
-node checks/Reference/contracts.cjs
-```
+- The pre-MVP guide is at `mvp-01:archive/attribute-demo/README.md`.
+- The tag's README covers EXP-003–019, host addresses, compiler checks and comparison variants. EXP-007 needs its locked browser modules staged before building. Obtain installation approval if they are missing. EXP-019 stages private copies for its renderer comparisons.
+- For the 42 earlier form contracts and the interrupted interop host options, use `8a28196:docs/verification.md` under **Historical checks**. The original audit procedure is at `mvp-01:docs/research/mvp-01-closeout.md`. See **Full stack audit** in `mvp-01:docs/research/application-readiness.md` for final results.
+- The original acceptance and measurement plans are at `mvp-01:docs/research/acceptance-criteria.md`, `mvp-01:docs/research/live-configurator-acceptance.md` and `mvp-01:docs/research/verification-plan.md`.
 
 ## Assessing integration effort
 

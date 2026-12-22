@@ -15,7 +15,7 @@
         <DataAnnotationsValidator />
         <SivasSection Id="order">
             <SivasGroup Id="first" Title="First">
-                <SivasLayoutItem Id="field" WidthPercent="100" MinWidthPercent="25" CanMove>
+                <SivasLayoutItem Id="field" WidthPercent="100" MinWidthPercent="25" CanMove IsAuthorized="_authorized">
                     <label for="field">Name</label>
                     <InputText id="field" @bind-Value="Name" @bind-Value:after="Changed" />
                     <ValidationMessage For="() => Name" />
@@ -38,7 +38,15 @@
 <button id="busy" @onclick="Busy">Callback</button>
 <button id="preview" @onclick="PreviewAsync">Preview</button>
 <button id="race" @onclick="ArmEdit">Edit on next publication</button>
+<button id="capture-editor" @onclick="() => _captured = _commands">Capture editor</button>
+<button id="replay-save" @onclick="() => ReplayAsync(commands => commands.FinishAsync(true))">Old Save</button>
+<button id="replay-cancel" @onclick="() => ReplayAsync(commands => commands.FinishAsync(false))">Old Cancel</button>
+<button id="replay-reset" @onclick="() => ReplayAsync(commands => commands.ResetAsync())">Old Reset</button>
+<button id="retire-tools" @onclick="() => RetireEditor(() => _tools = false)">Remove tools</button>
+<button id="retire-replace" @onclick="() => RetireEditor(() => _configurator = CreateReplacement())">Replace tools</button>
+<button id="retire-mount" @onclick="() => RetireEditor(() => _mounted = false)">Unmount form</button>
 <button id="refresh" @onclick="() => _extra = !_extra">Change declarations</button>
+<button id="revoke" @onclick="() => _authorized = false">Revoke field authorization</button>
 <button id="structure" @onclick="StructureAsync">Structure</button>
 <button id="first" @onclick="() => DeliverAsync(Half)">First</button>
 <button id="last" @onclick="() => DeliverAsync(Other)">Last</button>
@@ -51,7 +59,8 @@
         data-lookup="@((_lookup != null).ToString())" data-refused="@_refused"
         data-attempts="@_attempts" data-valid="@_valid" data-invalid="@_invalid"
         data-name="@Name" data-writes="@_writes" data-saved="@_saved.Count" data-tick="@_tick"
-        data-policy="@_policy.ToString()" data-tools="@_tools.ToString()">@_saved.LastOrDefault()</output>
+        data-policy="@_policy.ToString()" data-tools="@_tools.ToString()" data-authorized="@_authorized.ToString()"
+        data-replays="@_replays" data-withdrawals="@_withdrawals">@_saved.LastOrDefault()</output>
 
 @code {
     private static readonly Personalization Half = PersonalizationJson.Read("""
@@ -64,7 +73,7 @@
     [Required] public string? Name { get; set; } = "Original";
     private SivasForm _form = default!;
     private EditContext _context = default!;
-    private bool _policy = true, _allow = true, _tools = true, _mounted = true, _extra;
+    private bool _policy = true, _allow = true, _tools = true, _mounted = true, _extra, _authorized = true;
     private int _attempts, _refused, _valid, _invalid, _writes, _tick;
     private readonly List<string> _saved = [];
     private TaskCompletionSource? _busy;
@@ -72,6 +81,23 @@
     private LayoutConfigurator _configurator = default!;
     private LayoutCommands? _commands;
     private string? _edit;
+    private LayoutCommands? _captured;
+    private Task? _retiredSave;
+    private int _replays, _withdrawals;
+
+    private LayoutConfigurator CreateReplacement() => new(commands => @<div>
+        @if (commands.IsPreviewing)
+        {
+            <button type="button" id="@(commands.IdPrefix)replacement-reset" @onclick="commands.ResetAsync">Reset</button>
+            <button type="button" id="@(commands.IdPrefix)replacement-save" @onclick="() => commands.FinishAsync(true)">Save</button>
+            <button type="button" id="@(commands.IdPrefix)replacement-cancel" @onclick="() => commands.FinishAsync(false)">Cancel</button>
+        }
+        else
+        {
+            <button type="button" id="@(commands.IdPrefix)replacement-enter" disabled="@commands.Busy"
+                    @onclick="commands.EnterAsync">Adjust layout</button>
+        }
+    </div>);
 
     protected override void OnInitialized()
     {
@@ -106,6 +132,37 @@
         bool editable = snapshot.CanEdit;
         var error = await snapshot.ApplyAsync("field", new LayoutEdit.Width(85));
         _edit = !saving ? "idle" : editable || error == null ? "accepted" : "rejected";
+        StateHasChanged();
+    }
+
+    private async Task ReplayAsync(Func<LayoutCommands, Task> replay)
+    {
+        await replay(_captured!);
+        _replays++;
+    }
+
+    private void RetireEditor(Action retire)
+    {
+        var commands = _commands!;
+        commands.View.Changed += OnWithdrawal;
+        retire();
+
+        void OnWithdrawal()
+        {
+            if (commands.View.Current != null) return;
+            commands.View.Changed -= OnWithdrawal;
+            // Invoke Save while the retirement notification still runs on the render stack.
+            _retiredSave = commands.FinishAsync(true);
+            StateHasChanged();
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_retiredSave is not { } pending) return;
+        _retiredSave = null;
+        await pending;
+        _withdrawals++;
         StateHasChanged();
     }
 
