@@ -35,7 +35,7 @@ Check these resolution cases against the same declarations used for export and r
 | Try an invalid width, two requests for the same slot, a blocked slot and a slot beyond group size. | Earlier declarations win equal slot requests independently of JSON key order. Valid siblings still apply. The selected field appears once and constraints hold. |
 | Reuse the same dataset after removing a field or group, adding a field or tightening a constraint. | Stale or now-prohibited requests produce diagnostics. A still-valid independent change on the affected field applies. Compare the original input before and after each run. |
 
-[Core checks](../checks/Sivas.Personalization.Core.Checks/) · [Form lifecycle checks](../checks/Reference/lifecycle.cjs)
+[Core checks](../checks/Sivas.Personalization.Core.Checks/) · [Registration and dataset checks](../checks/Configurator/browser.cjs) · [Form lifecycle checks](../checks/Reference/lifecycle.cjs)
 
 ## Interactive resizing
 
@@ -57,7 +57,7 @@ Drag Quantity from 75% to 40%, then adjust to 41% and back with the keyboard. Re
 
 In the receiving checklist, refuse 1% for Inspector, accept 40% and replay it before and after a group move. At 1280 and 390 CSS px, keep the input at least 90 CSS px wide, inside its slot and free of overlap. For Delivery date, refuse 25%, accept 40% and replay with both adapters at 320, 375, 390, 821 and 1440 CSS px. Keep the date input inside its slot with room for its text and at least 70 CSS px of usable width. Verify calendar restrictions persist through Save and Cancel.
 
-[Resize checks](../checks/EXP-003/resize.cjs) · [Gesture checks](../checks/EXP-003/gestures.cjs) · [Reference geometry checks](../checks/Reference/browser.cjs)
+[Resize checks](../checks/Configurator/resize.cjs) · [Gesture checks](../checks/Configurator/gestures.cjs) · [Reference geometry checks](../checks/Reference/browser.cjs)
 
 ## Interactive reordering
 
@@ -71,7 +71,7 @@ In the receiving checklist, refuse 1% for Inspector, accept 40% and replay it be
 | WEB-026 | Honor inherited constraints, fixed residents and temporarily hidden slots. Fix B and move C first in A B C D to get C B A D. B cannot move or be displaced. Temporarily hiding A leaves its slot reserved. |
 | WEB-027 | After Save, visual order, DOM order, Tab and Shift+Tab agree among available controls. |
 
-[Reorder checks](../checks/EXP-003/reorder.cjs)
+[Reorder checks](../checks/Configurator/reorder.cjs)
 
 ## Movement between groups
 
@@ -85,7 +85,7 @@ In the receiving checklist, refuse 1% for Inspector, accept 40% and replay it be
 | WEB-031 | Respect the field's movement and allowed destination rules, group acceptance, reorder vetoes, protected arrivals and width compatibility. If B may move to D E but cannot reorder, it arrives as D E B. With A and B protected from reorder, move A to a group containing C with dormant order 3. Refuse B's arrival when it would reverse A and B. Explain the refusal, restore a delayed selection to B's effective group and leave legal moves available. |
 | WEB-032 | Move label, editor, help and validation as one unit. After Save, correction, normal submission and callbacks work once at the new location. |
 
-[Move checks](../checks/EXP-003/move.cjs)
+[Move checks](../checks/Configurator/move.cjs)
 
 ## Live configuration panel
 
@@ -101,7 +101,7 @@ In the receiving checklist, refuse 1% for Inspector, accept 40% and replay it be
 | WEB-038 | Direct and panel edits stay synchronized in both directions. Change selection and return to see prior edits retained. Equivalent edits from either path give the same resolution. |
 | WEB-039 | Reset one property or all requests on the selected field. In the Combined layout, resetting Quantity's width leaves its Shipping placement and order and shows the default capped at 50%. Resetting Quantity as a whole clears its requests, repairs the group it left and preserves Carrier and unrelated requests. If the move home reactivates a sibling's saved order, keep that order and a different sibling's dormant destination in the working document. Export replays the effective order. Repeating Reset has no further effect. |
 
-[Panel checks](../checks/EXP-003/panel.cjs) · [Core edit checks](../checks/Sivas.Personalization.Core.Checks/EditChecks.cs)
+[Selection checks](../checks/Configurator/configurator.cjs) · [Panel checks](../checks/Configurator/panel.cjs) · [Core edit checks](../checks/Sivas.Personalization.Core.Checks/EditChecks.cs)
 
 ## Configuration generation
 
@@ -119,7 +119,7 @@ For export, replay a 40% request on a 45% default moved to a group that accepts 
 
 JSON widths are greater than zero and at most 100. They must be exactly representable with a 96-bit coefficient and decimal scale 0–28. Accept equivalent numeric spellings, including `1e-28`, and reject a value requiring rounding such as `1e-29`. Orders must be whole numbers from 1 through `2147483647`. A value of `2147483648` produces `InvalidProperty`. An encodable order past the group size produces `OrderOutOfRange`. Count the root as depth 1. Depth 64 is permitted and depth 65 yields `InvalidDocument` and defaults, including when the extra nesting is in an unknown property.
 
-[JSON v1](personalization-v1.md) · [Core JSON checks](../checks/Sivas.Personalization.Core.Checks/JsonChecks.cs) · [Browser export checks](../checks/EXP-003/export.cjs)
+[JSON v1](personalization-v1.md) · [Core JSON checks](../checks/Sivas.Personalization.Core.Checks/JsonChecks.cs) · [Browser export checks](../checks/Configurator/export.cjs) · [Mixed edits](../checks/Configurator/mixed.cjs)
 
 ## Personalization mode
 
@@ -202,7 +202,7 @@ Drive a replacement editor through entry, edits, Reset, Cancel and Save. Capture
 | WEB-069 | A plain .NET consumer can parse, resolve, inspect, edit and replay preferences using Core alone. Individual and bulk inspection, edit results and diagnostics agree with fresh resolution when declarations or preferences changed, a group was revoked or removed, or a stale, copied or manually constructed result was supplied. A previously valid no-op is rechecked. An original result matching both immutable inputs remains reusable. Core with Blazor supports generic rendering and explicit delivery. Adding only the configurator enables visual editing and export. |
 | WEB-072 | Layer 2 owns rendering, layout state and technical recovery. Live configuration adds preview isolation and gestures. Only Layer 4 coordinates business callbacks and decides application readiness. The host may adopt PopupGuard independently to keep linked panels protected through dismissal, including panels that become visible during a lock or as it releases. |
 
-Check the resolved project paths, transitive assemblies, Release DLLs, static assets and browser requests of the six shipping consumers. Project names alone cannot distinguish shipping code from the historical fixtures. Exercise Blazor alone, the configurator alone with Blazor, and each adapter with and without the configurator. Parse equivalent numbers and replay a 40% layout on trimmed numeric consumers with JSON reflection disabled. Assess native callback forwarding against the underlying component via the published probes. Use the [verification guide](verification.md) for the recorded coverage and remaining trim diagnostics.
+Check the resolved project paths, transitive assemblies, Release DLLs, static assets and browser requests of the six isolated shipping consumers and the standalone configurator host. Project names alone cannot distinguish shipping code from the historical fixtures. Exercise Blazor alone, the configurator alone with Blazor, and each adapter with and without the configurator. Parse equivalent numbers and replay a 40% layout on trimmed numeric consumers with JSON reflection disabled. Assess native callback forwarding against the underlying component via the published probes. Use the [verification guide](verification.md) for the recorded coverage and remaining trim diagnostics.
 
 [Dependency checks](../checks/WEB-067/dependencies.cjs) · [Browser consumers](../checks/WEB-067/browser.cjs) · [Core edit checks](../checks/Sivas.Personalization.Core.Checks/EditChecks.cs)
 

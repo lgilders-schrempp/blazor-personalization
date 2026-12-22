@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <RootNamespace>ConfiguratorChecks</RootNamespace>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+    </PropertyGroup>
+    <ItemGroup>
+        <ProjectReference Include="../../../src/Sivas.Personalization.Core/Sivas.Personalization.Core.csproj" />
+        <ProjectReference Include="../../../src/Sivas.Personalization.Blazor/Sivas.Personalization.Blazor.csproj" />
+        <ProjectReference Include="../../../src/Sivas.Personalization.Configurator/Sivas.Personalization.Configurator.csproj" />
+        <ProjectReference Include="../../../src/Sivas.Personalization.Radzen/Sivas.Personalization.Radzen.csproj" />
+        <Content Include="../../shared/Datasets/*.json" Link="Datasets/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+</Project>

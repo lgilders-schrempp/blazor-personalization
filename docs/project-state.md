@@ -1,6 +1,6 @@
 # Project state
 
-**MVP 01 is closed across all four layers.** The annotated tag `mvp-01` at `de49429` is the regression baseline. See the [verification record](verification.md#full-regression) for the frozen results and limits. [Requirements](requirements.md) define intended behavior. The [open findings](#open-review-findings) describe known gaps and risks.
+**MVP 01 is closed across all four layers.** The annotated tag `mvp-01` at `de49429` is the regression baseline. See the [verification record](verification.md#frozen-mvp-01-results) for the frozen results and limits. [Requirements](requirements.md) define intended behavior. The [open findings](#open-review-findings) describe known gaps and risks.
 
 ## MVP 02 roadmap
 
@@ -9,6 +9,8 @@
 1. **Review and refine.** Review the code in all [four layers](architecture.md#four-layers) in detail. Identify unnecessary complexity, technical debt and gaps between the implementation and the [Web requirements](requirements.md). Inspect the Angebote/Aufträge clickdummy for realistic workflows and component needs. Propose changes to requirements and layer responsibilities where the findings warrant them.
 2. **Expand the framework.** Implement the selected features in their respective layers and verify them in the reference application. Candidates include card reordering, positioning and alignment, additional Layer 3 Radzen components, configurator enhancements and possible Layer 2 support for organizing cards into tabs. The [planned Layer 2 requirements for grid snapping and responsive stacking](requirements.md#planned-sizing) are also candidates for MVP 02.
 3. **Validate in the clickdummy.** Integrate the expanded framework into Angebote/Aufträge using Layer 3 components throughout. Exercise the configurator in the workflows identified during review. Record integration effort and gaps, then use the findings to refine the framework and its requirements.
+
+The first [regression migration](verification.md#configurator) moved EXP-003 onto shipping libraries and separated the active solution from historical projects. For subsequent suites, identify the supported behavior and preserve distinguishing assertions before retiring a comparison. The [frozen results](verification.md#frozen-mvp-01-results) remain the historical baseline.
 
 ## Open review findings
 

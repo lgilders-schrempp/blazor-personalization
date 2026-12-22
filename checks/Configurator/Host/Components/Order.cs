@@ -1,6 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 
-namespace Experiment.Components;
+namespace ConfiguratorChecks.Components;
 
 public sealed record Order
 {

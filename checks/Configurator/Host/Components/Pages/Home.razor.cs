@@ -6,7 +6,7 @@ using Microsoft.JSInterop;
 using Sivas.Personalization.Blazor;
 using Sivas.Personalization.Core;
 
-namespace Experiment.Components.Pages;
+namespace ConfiguratorChecks.Components.Pages;
 
 public partial class Home : IAsyncDisposable
 {
@@ -29,7 +29,7 @@ public partial class Home : IAsyncDisposable
     private string _import = "";
     private string _status = "Ready to edit";
     private bool Locked => _layouts.IsPreviewing || _saving;
-    private bool Busy => !_ready || _checking || _busy || _layouts.IsChecking || _saving;
+    private bool Busy => !_ready || _checking || _busy || _saving;
     private string Mode => _saving ? "Saving" : _layouts.IsPreviewing ? "Preview" :
         _requested != null || _nextRecord ? "Unsaved changes" : "Editing";
     private string Name(Personalization layout) =>
@@ -76,19 +76,9 @@ public partial class Home : IAsyncDisposable
         _saved = _order with { };
         foreach (var name in Library.Names)
             _names.Add(Library[name], name);
-        _layouts = new PersonalizationSession(Library["Default"], TryLockCleanAsync, EditorsSettled);
+        _layouts = new PersonalizationSession(Library["Default"]);
     }
 
-    private bool _retryDelivery;
-
-    private void EditorsSettled()
-    {
-        if (!_disposed && _layouts.HasDeferredUpdate)
-        {
-            _retryDelivery = true;
-            StateHasChanged();
-        }
-    }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -114,7 +104,6 @@ public partial class Home : IAsyncDisposable
         {
             var screen = _screen!;
             await screen.WaitForPresentationAsync();
-            await _layouts.Editors.WaitForAttachmentsAsync();
             if (_disposed || screen != _screen)
                 return;
         }
@@ -127,16 +116,7 @@ public partial class Home : IAsyncDisposable
             _busy = false;
             if (requested != null)
                 await RequestLayoutAsync(requested);
-            if (!_layouts.IsPreviewing)
-                await _layouts.RetryDeferredAsync();
             StateHasChanged();
-            return;
-        }
-        if (_retryDelivery && !Busy && !Locked)
-        {
-            _retryDelivery = false;
-            await _layouts.RetryDeferredAsync();
-            if (!_disposed) StateHasChanged();
             return;
         }
         // Keep the browser lock until the accepted layout has reached the outlet.
@@ -210,7 +190,8 @@ public partial class Home : IAsyncDisposable
         if (Busy || _nextRecord || _requested != null)
             return;
         bool entering = !_layouts.IsPreviewing;
-        if (!await _layouts.TryPreviewAsync(layout))
+        // Standalone hosts must isolate business input before the first preview.
+        if ((entering && !await TryLockCleanAsync()) || !await _layouts.TryPreviewAsync(layout))
             _requested = layout;
         else if (entering)
             _focusPreview = true;
@@ -220,17 +201,34 @@ public partial class Home : IAsyncDisposable
     {
         if (!_layouts.IsPreviewing || Busy)
             return;
-        bool deferred = _layouts.HasDeferredUpdate;
         _layouts.FinishPreview(save);
-        _status = deferred ? "External layout applied" : save ? "Layout saved" : "Layout unchanged";
+        _status = save ? "Layout saved" : "Layout unchanged";
         _unlock = true;
     }
 
-    private async Task ReceiveExternalAsync(string name)
+    // Receiving never mutates the mounted session. Apply one captured snapshot on request.
+    private Personalization? _incoming;
+
+    private void Receive(string name) => _incoming = Library[name];
+
+    private async Task ApplyIncomingAsync()
     {
-        await _layouts.ReceiveAsync(Library[name]);
-        if (!_layouts.HasDeferredUpdate)
-            _status = "External layout applied";
+        if (_incoming is not { } selected || Busy || Locked || _requested != null || _nextRecord ||
+            !await TryLockCleanAsync())
+        {
+            _status = "Layout unchanged";
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            _status = await _layouts.TryApplyLayoutAsync(selected) ? "External layout applied" : "Layout unchanged";
+        }
+        finally
+        {
+            _busy = false;
+        }
     }
 
     private void Stay()
@@ -243,19 +241,19 @@ public partial class Home : IAsyncDisposable
     {
         if (Locked || Busy || _requested != null || _nextRecord)
             return;
-        if (await _layouts.TryLockForUpdateAsync())
+        if (await TryLockCleanAsync())
             LoadNextRecord();
         else
             _nextRecord = true;
     }
 
-    // Even experiment-only switches can replace an editor or move it across parents.
+    // Even fixture switches can replace an editor or move it across parents.
     // Authorization and read-only changes stay independent and always apply immediately.
     private async Task ChangeFixtureAsync(Action change)
     {
         if (Busy || _requested != null || _nextRecord)
             return;
-        if (_layouts.IsPreviewing || await _layouts.TryLockForUpdateAsync())
+        if (_layouts.IsPreviewing || await TryLockCleanAsync())
             change();
         else
             _status = "Finish editing the order before changing the example.";
@@ -271,7 +269,6 @@ public partial class Home : IAsyncDisposable
 
     private void RestartEditing()
     {
-        _layouts.ReplaceDraft();
         _order = _saved with { };
         _context = new EditContext(_order);
         _numberMounts = 0;
@@ -292,7 +289,7 @@ public partial class Home : IAsyncDisposable
     // Only the explicit business Save path validates and commits an order.
     private async Task SaveAsync()
     {
-        if (Locked || Busy || _guard == null || !_layouts.Editors.IsReady)
+        if (Locked || Busy || _guard == null)
             return;
         if (!_context.Validate())
         {
@@ -310,7 +307,7 @@ public partial class Home : IAsyncDisposable
         }
         // Input can change while the browser is acquiring the lock. A failed parse
         // leaves the model unchanged, so checking the model alone would admit it.
-        if (_disposed || !_layouts.Editors.IsReady || context != _context || candidate != _order || context.GetValidationMessages().Any())
+        if (_disposed || context != _context || candidate != _order || context.GetValidationMessages().Any())
         {
             _busy = false;
             _unlock = true;
@@ -374,9 +371,6 @@ public partial class Home : IAsyncDisposable
             catch (JSDisconnectedException) { }
         }
     }
-
-    private Task ExternalMove() => ReceiveExternalAsync("Relocated");
-    private Task ExternalResize() => ReceiveExternalAsync("Resized");
 
     private void Published(ResolutionResult result)
     {

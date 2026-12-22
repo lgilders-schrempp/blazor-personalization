@@ -1,25 +1,54 @@
 @using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.AspNetCore.Components.Web
 @using Sivas.Personalization.Blazor
 @using Sivas.Personalization.Configurator
+@using Sivas.Personalization.Core
 @using Sivas.Personalization.Radzen
 
-<SivasForm EditContext="_context" IdPrefix="first-" Configurator="SivasConfigurator.Default"
-           OnLayoutChanged="json => _json = json">
+<SivasForm @ref="_form" EditContext="_context" IdPrefix="first-"
+           Configurator="@(_enabled ? SivasConfigurator.Default : null)"
+           OnLayoutChanged="Capture" OnSubmit="RecordSave">
     <SivasSection Id="order">
         <SivasGroup Id="details" Title="Order details">
             <SivasDatePicker TValue="DateTime?" Id="deliveryDate" Label="Delivery date" DateFormat="yyyy-MM-dd"
                              WidthPercent="50" MinWidthPercent="25" MaxWidthPercent="75" CanMove
                              @bind-Value="_date" />
         </SivasGroup>
-        <SivasGroup Id="shipping" Title="Shipping"><ChildContent></ChildContent></SivasGroup>
+        <SivasGroup Id="shipping" Title="Shipping" Layout="@(new LayoutOptions(MaxWidthPercent: 50))">
+            <SivasLayoutItem Id="tracking"><span>Tracking</span></SivasLayoutItem>
+        </SivasGroup>
     </SivasSection>
+    <button type="submit">Save order</button>
 </SivasForm>
+<details>
+    <summary>Fixture controls</summary>
+    <label>Layout JSON <input data-import @bind="_import" /></label>
+    <button type="button" data-apply @onclick="Import">Apply layout</button>
+    <button type="button" data-toggle @onmousedown:preventDefault @onclick="() => _enabled = !_enabled">Toggle configurator</button>
+</details>
 <pre data-json>@_json</pre>
 <output data-value>@_date?.ToString("yyyy-MM-dd")</output>
+<output data-writes>@_writes</output>
+<output data-saves>@_saves</output>
 
 @code {
+    private SivasForm _form = default!;
     private EditContext _context = default!;
     private DateTime? _date = new(2026, 12, 21);
     private string? _json;
+    private string _import = "";
+    private bool _enabled = true;
+    private int _writes, _saves;
+
     protected override void OnInitialized() => _context = new(this);
+
+    private Task Import() => _form.TryApplyLayoutAsync(PersonalizationJson.Read(_import));
+
+    private void Capture(string json)
+    {
+        _json = json;
+        _writes++;
+    }
+
+    private void RecordSave() => _saves++;
 }

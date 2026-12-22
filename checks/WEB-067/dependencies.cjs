@@ -67,6 +67,7 @@ checkGraph('checks/WEB-067', 'NativeOnly', [core, blazor, native], [native]);
 checkGraph('checks/WEB-067', 'NativeConfigured', [core, blazor, configurator, native], [configurator, native]);
 checkGraph('checks/WEB-067', 'RadzenOnly', [core, blazor, adapter], [adapter]);
 checkGraph('checks/WEB-067', 'Combined', [core, blazor, configurator, adapter], [configurator, adapter]);
+checkGraph('checks/Configurator', 'Host', [core, blazor, configurator, adapter], [core, blazor, configurator, adapter]);
 
 // A selector, script import or friend assembly can bypass a clean project graph.
 function inspect(folder, banned, extensions = /\.(cs|csproj|razor|m?js|ts|css)$/, checkFile) {
@@ -95,6 +96,7 @@ inspect(path.join(root, 'src', blazor), [...common, vendorHooks, editorHooks,
 inspect(path.join(root, 'samples/Sivas.Personalization.Reference'), [
     /\bMvpFixtures\b|[\\/]experiments[\\/]|documentGuard\.js/
 ]);
+inspect(path.join(root, 'checks/Configurator/Host'), common);
 inspect(path.join(root, 'src', configurator), [...common, vendorHooks, /EditorReadiness|data-sivas-unsettled|data-sivas-business/i]);
 // WEB-070–074. Thin adapters forward callbacks without a lifecycle service or scripts.
 for (const name of [adapter, native]) {
@@ -106,8 +108,5 @@ inspect(path.join(root, 'src'), [
     /\b(?:OrderDateRule|setCustomValidity|data-date-error|order-date-rule)\b/i,
     /\b(?:DateTime(?:Offset)?|DateOnly|Date)\.(?:Try)?Parse(?:Exact)?\s*\(|\bnew Date\s*\(/
 ], /\.(cs|js|razor)$/);
-assert.doesNotMatch(fs.readFileSync(path.join(root, 'experiments/EXP-008/wwwroot/orderDate.js'), 'utf8'),
-    /aria-controls|gridcell|-day-|data-sivas|SivasPersonalization/i);
-inspect(path.join(root, 'experiments/EXP-008'), [vendorHooks], /\.(css|js)$/);
-console.log('Passed WEB-067 library boundaries, six shipping consumer graphs, DLL provenance and asset ownership');
+console.log('Passed WEB-067 library boundaries, seven shipping consumer graphs, DLL provenance and asset ownership');
 console.log('Passed WEB-070–074 script-free adapters, host lifecycle and application input boundaries');

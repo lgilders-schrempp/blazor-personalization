@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const { run, publish, withWorkspace } = require('../shared/publish-probe.cjs');
 
-const project = 'experiments/EXP-018/EXP-018.csproj';
+const project = 'checks/EXP-018/EXP-018.csproj';
 const tests = ['NumericVersion', 'ExactWidthLimits', 'ExactOrderLimits',
     'NumericRecovery', 'NumericCulture', 'NumericReplay'];
 

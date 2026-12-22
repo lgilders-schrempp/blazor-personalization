@@ -21,6 +21,10 @@ Open [SIVAS on localhost](http://127.0.0.1:5340/). The three screens share one I
 | [Receiving checklist](samples/Sivas.Personalization.Reference/Components/ReceivingFields.razor) | Change a check and personalize before saving the record. Move the note into Checks. Verify that layout Save leaves the record modified. Return to the order to verify its independent layout. |
 | [Shipment](samples/Sivas.Personalization.Reference/Components/ShipmentFields.razor) | Select **Receive dispatch**. Save or discard a record change. Pickup stays in place. Switch screens and reopen Shipment to see Pickup in Route. Select **Receive standard** and **Apply now** for an immediate change. Try it with unsaved edits before and after granting permission. Shipment has no configurator. |
 
+## Run regression checks
+
+After the [Release build](docs/verification.md#setup), run `node checks/regression.cjs` for the active suite or `node checks/regression.cjs configurator PendingPress` for one gesture scenario. The runner manages its own local hosts. See [verification](docs/verification.md#current-checks) for browser prerequisites and other focused commands.
+
 ## Framework guides
 
 | Task | Start here |

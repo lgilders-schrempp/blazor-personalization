@@ -188,45 +188,67 @@ async function ResetPreview(ctx) {
     }
 }
 
-async function DeferredLayout(ctx) {
+// Receiving does not schedule an automatic retry. Record Save, layout Save and Cancel
+// have independent effects, and only an explicit application request delivers the snapshot.
+async function ExplicitDelivery(ctx) {
     const { page, click, wait, read, controls, apply, carrier, group } = ctx;
     await controls();
     await carrier.fill('Changed');
     await click('external');
-    await page.locator('#deferred').waitFor();
+    await wait('incoming', 'Relocated');
+    await click('apply-incoming');
+    await wait('status', 'Layout unchanged');
     assert.equal(await read('active'), 'Default');
     assert.equal(await carrier.inputValue(), 'Changed');
     await click('submit');
+    await wait('submits', '1 / 0');
+    await editing(ctx);
+    assert.equal(await read('active'), 'Default');
+    assert.equal(await read('resolutions'), '1');
+    await click('apply-incoming');
     await wait('active', 'Relocated');
     await editing(ctx);
     await wait('resolutions', 2);
     await group('quantity', 'shipping');
     await apply('Resized');
     await click('external-resize');
-    await page.locator('#deferred').waitFor();
+    await wait('incoming', 'Resized');
     await click('external');
-    await page.waitForFunction(() => document.getElementById('deferred')?.innerText.includes('Relocated'));
+    await wait('incoming', 'Relocated');
+    await click('apply-incoming');
+    await wait('status', 'Layout unchanged');
     assert.equal(await read('active'), 'Resized');
     await click('save-layout');
+    await editing(ctx);
+    assert.equal(await read('accepted'), 'Resized');
+    assert.equal(await read('resolutions'), '3');
+    await apply('Combined');
+    await click('cancel-layout');
+    await editing(ctx);
+    assert.equal(await read('active'), 'Resized');
+    assert.equal(await read('incoming'), 'Relocated');
+    await click('apply-incoming');
     await wait('active', 'Relocated');
     await editing(ctx);
+    await group('quantity', 'shipping');
     assert.equal(await read('submits'), '1 / 0');
-    assert.equal(await read('resolutions'), '4');
-    assert.equal(await read('notifications'), '4 / 4');
+    assert.equal(await read('resolutions'), '6');
+    assert.equal(await read('notifications'), '6 / 6');
 }
 
-// Deliver a snapshot while the host is awaiting the clean-record check in the browser.
-async function DeferredDuringChange({ page, controls, read, group, wait }) {
+// Receive a snapshot while the host is awaiting the clean-record check in the browser.
+async function ReceiveDuringChange({ page, controls, read, group, wait, click }) {
     await controls();
     const receive = (action, incoming) => page.evaluate(([action, incoming]) => {
         document.getElementById(action).click();
         document.getElementById(incoming).click();
     }, [action, incoming]);
 
-    const settled = async (layout, count) => {
+    const settled = async (incoming, count) => {
+        await wait('incoming', incoming);
         await editing({ page, wait });
-        assert.equal(await read('active'), layout, 'A clean host change must drain the waiting layout');
-        assert.equal(await page.locator('#deferred').count(), 0);
+        assert.equal(await read('active'), 'Default');
+        assert.equal(await read('accepted'), 'Default');
         assert.equal(await read('resolutions'), String(count));
         assert.equal(await read('notifications'), count + ' / ' + count);
         assert.equal(await read('submits'), '0 / 0');
@@ -235,13 +257,17 @@ async function DeferredDuringChange({ page, controls, read, group, wait }) {
     await receive('next-record', 'external');
     await page.locator('.inspector[data-record="2"][data-ready="1"]').waitFor();
     await settled('Relocated', 1);
-    await group('quantity', 'shipping');
+    await group('quantity', 'details');
     assert.equal(await read('model-quantity'), '9');
 
     await receive('reverse', 'external-resize');
     await wait('resolutions', 2);
     await settled('Resized', 2);
+    await click('apply-incoming');
+    await wait('active', 'Resized');
+    await wait('notifications', '3 / 3');
     await group('quantity', 'details');
+    assert.equal(await read('model-quantity'), '9');
 }
 
 async function KeyboardPreview(ctx) {
@@ -256,6 +282,9 @@ async function KeyboardPreview(ctx) {
     await editing(ctx);
     await controls();
     await click('external-resize');
+    await wait('incoming', 'Resized');
+    assert.equal(await read('active'), 'Default');
+    await click('apply-incoming');
     await wait('active', 'Resized');
     await wait('resolutions', 5);
     assert.equal(await read('mode'), 'Editing');
@@ -280,7 +309,7 @@ async function SaveBoundary(ctx) {
     await click('submit');
     await wait('mode', 'Saving');
     await click('external');
-    await page.locator('#deferred').waitFor();
+    await wait('incoming', 'Relocated');
     await page.locator('[data-dataset=Combined]').click();
     assert.equal(await page.locator('#reset').isDisabled(), true);
     // The enabled Default preset still sends a competing request to the guard.
@@ -289,6 +318,11 @@ async function SaveBoundary(ctx) {
     assert.equal(await read('submits'), '0 / 0');
     assert.ok(await quantity.isDisabled());
     await click('complete-save');
+    await wait('submits', '1 / 0');
+    await editing(ctx);
+    assert.equal(await read('active'), 'Default');
+    assert.equal(await read('resolutions'), '1');
+    await click('apply-incoming');
     await wait('active', 'Relocated');
     await editing(ctx);
     assert.equal(await read('submits'), '1 / 0');
@@ -296,4 +330,4 @@ async function SaveBoundary(ctx) {
     assert.equal(await read('model-quantity'), '15');
 }
 
-module.exports = [GuardedEntry, InvalidEntry, FixtureGuard, PreviewBarrier, ResetPreview, DeferredLayout, DeferredDuringChange, KeyboardPreview, SaveBoundary];
+module.exports = [GuardedEntry, InvalidEntry, FixtureGuard, PreviewBarrier, ResetPreview, ExplicitDelivery, ReceiveDuringChange, KeyboardPreview, SaveBoundary];

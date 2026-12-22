@@ -29,8 +29,11 @@ console.log('Shared between A and B', candidates.flatMap(active).length, 'JS lin
 console.log('Preparation', active(path.join(lab, 'prepare.mjs')).length, 'JS lines');
 
 // A production build of any earlier host must not contain the experimental modules.
-for (const id of ['EXP-003', 'EXP-004', 'EXP-005', 'EXP-006', 'EXP-007']) {
-    const file = path.join(root, 'experiments', id, process.env.BaseOutputPath || 'bin', 'Release/net10.0', id + '.staticwebassets.endpoints.json');
+const hosts = ['checks/Configurator/Host', 'experiments/EXP-004', 'experiments/EXP-005',
+    'experiments/EXP-006', 'experiments/EXP-007'];
+for (const host of hosts) {
+    const id = path.basename(host);
+    const file = path.join(root, host, process.env.BaseOutputPath || 'bin', 'Release/net10.0', id + '.staticwebassets.endpoints.json');
     const routes = JSON.parse(fs.readFileSync(file, 'utf8')).Endpoints.map(e => e.Route);
     for (const dependency of ['interactjs', 'dnd-kit-dom']) {
         assert.equal(routes.includes('vendor/' + dependency + '.js'), id === 'EXP-007', id + ' ' + dependency);
@@ -41,7 +44,7 @@ console.log('Passed Release host dependency isolation');
 // Count the complete maintained alternative, replacing the control JS once.
 // Keep test fixtures, comparison navigation, vendoring and tools separate.
 const project = path.join(lab, 'wwwroot/projected.js');
-const layer1 = active(path.join(lab, 'Core/InsertionProjection.cs')).length;
+const layer1 = active(path.join(root, 'checks/Sivas.Personalization.Core.Checks/InsertionProjection.cs')).length;
 const wrapper = ['ComparisonTools', 'SivasConfigurator'].reduce((sum, name) =>
     sum + active(path.join(lab, 'Components', name + '.razor')).length, 0);
 const common = active(project).length;

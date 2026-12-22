@@ -1,9 +1,9 @@
 using System.Collections.Immutable;
 using Sivas.Personalization.Core;
 
-namespace Experiment.Core;
+namespace Sivas.Personalization.Core.Checks;
 
-// Layer 1 experiment. Inputs are inspected capabilities, never browser coordinates.
+// Inputs are inspected capabilities, never browser coordinates.
 // A local edge can be a no-op. A missing arrival edge leaves automatic placement intact.
 internal static class InsertionProjection
 {

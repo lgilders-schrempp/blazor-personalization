@@ -60,7 +60,8 @@ async function PendingAccessPruning(ctx) {
         await page.waitForFunction(() => !!orderProbe.release);
         await click('deny-extra');
         await click('external');
-        await page.locator('#deferred').waitFor();
+        await wait('incoming', 'Relocated');
+        assert.equal(await read('active'), 'Combined');
         await extra.waitFor({ state: 'hidden' });
         await page.waitForFunction(() => {
             const picker = document.querySelector('.property-panel [data-edit=group]');

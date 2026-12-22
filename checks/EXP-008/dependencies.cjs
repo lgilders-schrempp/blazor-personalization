@@ -32,4 +32,22 @@ const manifest = path.join(root, 'experiments/EXP-008', output, 'EXP-008.staticw
 const routes = JSON.parse(fs.readFileSync(manifest, 'utf8')).Endpoints.map(e => e.Route);
 assert.ok(routes.includes('_content/Sivas.Personalization.Radzen/DateInput.razor.js'));
 assert.ok(!routes.some(route => /interactjs|dnd-kit/.test(route)));
+// The legacy host's date rule and styling stay independent of framework and vendor selectors.
+const experiment = path.join(root, 'experiments/EXP-008');
+const vendorHooks = /Radzen|\brz-|data-date-editor|SivasDatePicker|SivasTextBox/i;
+assert.doesNotMatch(fs.readFileSync(path.join(experiment, 'wwwroot/orderDate.js'), 'utf8'),
+    /aria-controls|gridcell|-day-|data-sivas|SivasPersonalization/i);
+function checkSource(folder) {
+    for (const file of fs.readdirSync(folder, { withFileTypes: true })) {
+        const full = path.join(folder, file.name);
+        if (file.isDirectory()) {
+            if (!['bin', 'obj'].includes(file.name)) checkSource(full);
+        } else if (/\.(css|js)$/.test(file.name)) {
+            assert.doesNotMatch(fs.readFileSync(full, 'utf8'), vendorHooks, path.relative(root, full));
+        }
+    }
+}
+
+checkSource(experiment);
+
 console.log('Passed independent Layer 3 and configurator dependency graphs');

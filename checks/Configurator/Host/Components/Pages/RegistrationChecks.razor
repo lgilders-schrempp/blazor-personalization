@@ -1,0 +1,75 @@
+@page "/registration-checks"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using ConfiguratorChecks.Components.Audit
+
+<main class="shell">
+    <h1>Registration checks</h1>
+    <button id="rerender" @onclick="() => _iteration++">Refresh</button>
+    <button id="switch" @onclick="() => _preferences = Modified">Apply widths</button>
+    <button id="read-null" @onclick="() => _preferences = PersonalizationJson.Read(null)">Read null document</button>
+    <button id="use-empty" @onclick="() => _preferences = Personalization.Empty">Use defaults</button>
+    <button id="insert" @onclick="() => _insert = !_insert">Toggle middle field</button>
+    <button id="swap-resize" @onclick="SwapAndResize">Swap fields and change widths</button>
+    <output id="iteration">@_iteration</output>
+    <output id="count">@_count</output>
+    <output id="diagnostics">@_diagnostics</output>
+    <output id="displays-empty">@(_screen?.Displays(Personalization.Empty) == true ? "yes" : "no")</output>
+    <SivasScreen @ref="_screen" Preferences="_preferences" OnResolved="Published">
+        <SivasSection Id="direct">
+            <SivasGroup Id="first" Title="Mixed declarations">
+                <SivasLayoutItem Id="a"><input id="a" aria-label="Direct field" /></SivasLayoutItem>
+                @if (_insert)
+                {
+                    <SivasLayoutItem Id="middle"><input aria-label="Inserted field" /></SivasLayoutItem>
+                }
+                <StaticEditor Id="b" />
+            </SivasGroup>
+            <SivasGroup Id="keyed">
+                <KeyedFields Reversed="_reversed" />
+            </SivasGroup>
+        </SivasSection>
+        <WrappedSection />
+    </SivasScreen>
+    <h2>Callback ordering</h2>
+    <DelayedCallbacks />
+    <h2>Invalid hierarchy</h2>
+    <InvalidNesting />
+    <h2>Editable form ownership</h2>
+    <EditableHost />
+    <button type="button" id="mount-configurators" disabled="@_mountConfigurators"
+            @onclick="() => _mountConfigurators = true">Mount independent configurators</button>
+    @if (_mountConfigurators)
+    {
+        <IndependentConfigurator Name="Left" />
+        <IndependentConfigurator Name="Right" />
+    }
+    <button type="button" id="mount-unnamed-destinations" disabled="@_mountUnnamedDestinations"
+            @onclick="() => _mountUnnamedDestinations = true">Mount unnamed destination fixture</button>
+    @if (_mountUnnamedDestinations)
+    {
+        <UnnamedDestinationConfigurator />
+    }
+</main>
+
+@code {
+    private static readonly Personalization Modified = PersonalizationJson.Read("""
+        {"version":1,"components":{"a":{"widthPercent":50},"c":{"widthPercent":40}}}
+        """);
+    private SivasScreen? _screen;
+    private Personalization _preferences = Personalization.Empty;
+    private bool _insert, _reversed, _mountConfigurators, _mountUnnamedDestinations;
+    private int _iteration, _count;
+    private string _diagnostics = "";
+
+    private void SwapAndResize()
+    {
+        _preferences = _preferences == Modified ? Personalization.Empty : Modified;
+        _reversed = !_reversed;
+    }
+
+    private void Published(ResolutionResult result)
+    {
+        _count++;
+        _diagnostics = string.Join(",", result.Diagnostics.Select(issue => issue.Code));
+    }
+}

@@ -1,0 +1,12 @@
+@* The host and the two editors can both be skipped during this local keyed permutation. *@
+<button id="swap" @onclick="() => Array.Reverse(_fields)">Swap static editors</button>
+@foreach (var id in Reversed ? _fields.Reverse() : _fields)
+{
+    <StaticEditor @key="id" Id="@id" />
+}
+
+@code {
+    [Parameter] public bool Reversed { get; set; }
+
+    private readonly string[] _fields = ["left", "right"];
+}

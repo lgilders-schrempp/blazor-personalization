@@ -1,0 +1,42 @@
+@* Mount only on request so the ordering fixtures keep their independent screen counts. *@
+<button id="mount-form" @onclick="() => _mounted = true">Mount editable examples</button>
+@if (_mounted)
+{
+    @foreach (var kind in new[] { "raw", "session" })
+    {
+        <button id="@($"replace-{kind}")" @onclick="() => Replace(kind)">Replace @kind</button>
+        <ErrorBoundary>
+            <ChildContent>
+                <EditForm Model="_example" OnSubmit="() => { }">
+                    <SivasSection Id="guarded" Preferences="@(kind == "raw" ? _raw : null)"
+                                  LayoutSession="@(kind == "session" ? _session : null)">
+                        <SivasGroup Id="fields">
+                            <SivasLayoutItem Id="field">
+                                <InputText id="@($"field-{kind}")" @bind-Value="_example.Reference" />
+                            </SivasLayoutItem>
+                        </SivasGroup>
+                    </SivasSection>
+                </EditForm>
+            </ChildContent>
+            <ErrorContent Context="error">
+                <output id="@($"{kind}-error")">@error.Message</output>
+            </ErrorContent>
+        </ErrorBoundary>
+    }
+}
+
+@code {
+    private bool _mounted;
+    private readonly Order _example = new();
+    private Personalization _raw = Personalization.Empty;
+    private PersonalizationSession _session = new(Personalization.Empty, () => false);
+
+    private void Replace(string kind)
+    {
+        var next = PersonalizationJson.Read("""{"version":1,"components":{"field":{"widthPercent":50}}}""");
+        if (kind == "raw")
+            _raw = next;
+        else
+            _session = new PersonalizationSession(next, () => false);
+    }
+}

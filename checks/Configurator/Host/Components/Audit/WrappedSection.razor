@@ -1,0 +1,14 @@
+@* This component has no parameters. A parent rerender may leave it untouched. *@
+<button id="revoke" @onclick="() => _allowed = false">Revoke local access</button>
+<output id="allowed">@_allowed.ToString()</output>
+<SivasSection Id="retained">
+    <SivasGroup Id="extra" Title="Retained group">
+        <SivasLayoutItem Id="c" IsAuthorized="_allowed">
+            <input id="c" aria-label="Retained field" />
+        </SivasLayoutItem>
+    </SivasGroup>
+</SivasSection>
+
+@code {
+    private bool _allowed = true;
+}

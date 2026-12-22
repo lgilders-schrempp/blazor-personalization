@@ -1,0 +1,48 @@
+<button id="delay" @onclick="() => _active = Earlier">Delay A</button>
+<button id="latest" @onclick="() => _active = Newer">Apply B</button>
+<button id="release" @onclick="() => _signal.TrySetResult()">Release A</button>
+<button id="dispose" @onclick="() => _show = false">Remove screen</button>
+<output id="trace">@_trace</output>
+@if (_show)
+{
+    <SivasScreen Preferences="_active" OnResolved="Completed">
+        <SivasSection Id="one" OnResolved="Pause">
+            <SivasGroup Id="edit">
+                <SivasLayoutItem Id="q"><input aria-label="Quantity" /></SivasLayoutItem>
+            </SivasGroup>
+        </SivasSection>
+        <SivasSection Id="two" OnResolved="Second">
+            <SivasGroup Id="other">
+                <SivasLayoutItem Id="r"><input aria-label="Reference" /></SivasLayoutItem>
+            </SivasGroup>
+        </SivasSection>
+    </SivasScreen>
+}
+
+@code {
+    private static readonly Personalization Earlier = PersonalizationJson.Read("""
+        {"version":1,"components":{"q":{"widthPercent":30},"r":{"widthPercent":30}}}
+        """);
+    private static readonly Personalization Newer = PersonalizationJson.Read("""
+        {"version":1,"components":{"q":{"widthPercent":40},"r":{"widthPercent":40}}}
+        """);
+    private readonly TaskCompletionSource _signal = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private Personalization _active = Personalization.Empty;
+    private string _trace = "";
+    private bool _show = true;
+
+    private static decimal? Width(ResolutionResult result) => result.Layout.Sections[0].Groups[0].Items[0].WidthPercent;
+
+    private async Task Pause(ResolutionResult result)
+    {
+        if (Width(result) == 30)
+        {
+            _trace += "start ";
+            await _signal.Task;
+            _trace += "released ";
+        }
+    }
+
+    private void Second(ResolutionResult result) => _trace += $"local{Width(result)} ";
+    private void Completed(ResolutionResult result) => _trace += $"screen{Width(result)} ";
+}

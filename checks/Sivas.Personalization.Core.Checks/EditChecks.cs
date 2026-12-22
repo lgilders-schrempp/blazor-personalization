@@ -209,12 +209,12 @@ internal static class EditChecks
         }
     }
 
-    // EXP-007 compiles the same Layer 1 projection into the host and this console suite.
+    // Project the public slot choices into drop targets and check their replay.
     private static void ProjectedEdgeReplay()
     {
         var screen = Screen(locked: "B", hidden: "A");
         var fields = LayoutEditor.InspectAll(screen, Personalization.Empty);
-        var slots = Experiment.Core.InsertionProjection.Inspect(fields)["1,3,4"];
+        var slots = InsertionProjection.Inspect(fields)["1,3,4"];
         Check.Equal(false, slots.ContainsKey(2));
         Check.Equal(true, slots.ContainsKey(1));
         Check.Equal(3, slots[3].Unshifted.Before);
@@ -233,7 +233,7 @@ internal static class EditChecks
     {
         var screen = Screen("ABC", "DE", locked: "E");
         var fields = LayoutEditor.InspectAll(screen, Personalization.Empty);
-        var choices = Experiment.Core.InsertionProjection.Inspect(fields)["1,3"][1].Unshifted;
+        var choices = InsertionProjection.Inspect(fields)["1,3"][1].Unshifted;
         Check.Equal(1, choices.Before);
         Check.Equal(3, choices.After);
         var arrival = Accept(screen, Personalization.Empty, "B", new LayoutEdit.Move("to", choices.After));

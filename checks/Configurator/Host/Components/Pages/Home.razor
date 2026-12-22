@@ -12,7 +12,7 @@
             SIVAS
         </div>
         <span class="product">Personalization lab</span>
-        <small class="exp">EXP-003</small>
+        <small class="exp">Configurator</small>
     </div>
 </header>
 <main class="shell" @onkeydown="Shortcut">
@@ -57,10 +57,7 @@
             Click a field to edit its properties. Drag the field to move it or its right edge to resize it.
             <small>Use Alt + ↑ / ↓ to reorder, Alt + ← / → to resize and Escape to stop dragging. Order fields stay locked until Save or Cancel.</small></div>
     }
-    @if (_layouts.HasDeferredUpdate)
-    {
-        <p id="deferred" role="status">The latest external layout (@Name(_layouts.Deferred!)) will take effect when editing and preview finish.</p>
-    }
+
     <div class="workspace">
         <div class="editor">
             <SivasConfigurator Session="_layouts">
@@ -169,15 +166,17 @@
                 </ul>
             }
             <details>
-                <summary>Experiment controls</summary>
+                <summary>Fixture controls</summary>
                 <label><input id="fail-save" type="checkbox" @bind="_failSave" /> Simulate failed save</label>
                 <label><input id="pause-save" type="checkbox" @bind="_pauseSave" /> Pause business save</label>
                 @if (_pendingSave != null)
                 {
                     <button class="secondary" id="complete-save" @onclick="() => _pendingSave?.TrySetResult()">Complete save</button>
                 }
-                <button class="secondary" id="external" @onmousedown:preventDefault @onclick="ExternalMove">Receive Relocated layout</button>
-                <button class="secondary" id="external-resize" @onmousedown:preventDefault @onclick="ExternalResize">Receive Resized layout</button>
+                <button class="secondary" id="external" @onmousedown:preventDefault @onclick='() => Receive("Relocated")'>Receive Relocated layout</button>
+                <button class="secondary" id="external-resize" @onmousedown:preventDefault @onclick='() => Receive("Resized")'>Receive Resized layout</button>
+                <button class="secondary" id="apply-incoming" @onmousedown:preventDefault @onclick="ApplyIncomingAsync">Apply now</button>
+                <output id="incoming">@(_incoming == null ? "None" : Name(_incoming))</output>
                 <label><input id="reverse" type="checkbox" @bind:get="_reverse"
                     @bind:set="value => ChangeFixtureAsync(() => _reverse = value)" /> Reverse first two fields</label>
                 <label><input id="compact" type="checkbox" @bind:get="_compact"
@@ -225,7 +224,7 @@
             <details>
                 <summary>Isolated section</summary>
                 <fieldset class="business" disabled="@Locked" aria-label="Isolated example">
-                    <SivasSection Id="standalone" LayoutSession="_layouts">
+                    <SivasSection Id="standalone" Preferences="_layouts.Current">
                         <SivasGroup Id="local">
                             <LocalFields />
                         </SivasGroup>

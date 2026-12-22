@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const run = require('../EXP-004/business.cjs');
-const { observeReads } = require('../EXP-003/order.cjs');
+const { observeReads } = require('../shared/order-probe.cjs');
 
 async function layoutContract({ page, click, field, wait }) {
     const customer = page.locator('[data-item="customer"]');

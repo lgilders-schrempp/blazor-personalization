@@ -1,10 +1,4 @@
-const { assert, run } = require('../EXP-008/browser.cjs');
-
-function local(value) {
-    const url = new URL(value);
-    assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(url.hostname));
-    return url.href;
-}
+const { assert, local, run } = require('../shared/browser.cjs');
 
 const configuratorOnly = local(process.env.CONFIGURATOR_ONLY_URL || 'http://127.0.0.1:5369');
 const vendor = local(process.env.RADZEN_ONLY_URL || 'http://127.0.0.1:5370');
@@ -12,7 +6,7 @@ const blazorOnly = local(process.env.BLAZOR_ONLY_URL || 'http://127.0.0.1:5371')
 const currentCombined = local(process.env.CURRENT_COMBINED_URL || 'http://127.0.0.1:5372');
 const nativeOnly = local(process.env.NATIVE_ONLY_URL || 'http://127.0.0.1:5373');
 const nativeConfigured = local(process.env.NATIVE_CONFIGURED_URL || 'http://127.0.0.1:5374');
-const legacy = local(process.env.STANDALONE_URL || 'http://127.0.0.1:5187');
+const standalone = local(process.env.CONFIGURATOR_URL || process.env.STANDALONE_URL || 'http://127.0.0.1:5187');
 const item = '[data-sivas-item][data-item=deliveryDate]';
 const moved = '[data-group=shipping] ' + item;
 
@@ -25,6 +19,7 @@ async function replay({ field, click }, json, width) {
 }
 
 async function edit({ page, field, click }, width, move) {
+    await field('#first-personalize:enabled').waitFor();
     const script = page.waitForResponse(response => response.url().endsWith('/SelectionLayer.razor.js'));
     await click('#first-personalize');
     await click('[data-select-item=deliveryDate]');
@@ -47,8 +42,8 @@ async function assets(page) {
     return page.evaluate(() => performance.getEntriesByType('resource').map(e => new URL(e.name).pathname));
 }
 
-async function dateStyle({ date }) {
-    const result = await date.evaluate(input => {
+async function dateStyle({ field }) {
+    const result = await field('#first-deliveryDate').evaluate(input => {
         const picker = input.closest('.rz-datepicker');
         return [picker.offsetWidth, picker.parentElement.clientWidth,
             parseFloat(getComputedStyle(input).paddingRight) / parseFloat(getComputedStyle(document.documentElement).fontSize)];
@@ -108,6 +103,7 @@ async function currentCombinedReplay(ctx) {
 
 // Both hosts use the shipping Native library without Radzen or PopupGuard.
 async function nativeIdentities({ page, field }) {
+    await field('#first-deliveryDate:enabled').waitFor();
     const ids = [];
     for (const [label, expected] of [['Delivery date', 'first-deliveryDate'], ['Customer', 'explicit-customer'],
         ['Fixed text'], ['Fixed time']]) {
@@ -130,7 +126,8 @@ async function nativeIdentities({ page, field }) {
 }
 
 async function nativeEdits(ctx, ids, json, written) {
-    const { page, date, field, click, wait } = ctx;
+    const { page, field, click, wait } = ctx;
+    const date = field('#first-deliveryDate');
     await field(moved + ' input[type=date]:enabled').waitFor();
     assert.deepEqual(await nativeIdentities(ctx), ids);
     const requests = await assets(page);
@@ -186,19 +183,16 @@ async function nativeConfiguredReplay(ctx) {
 async function nativeOnlyReplay(ctx) {
     const { json } = await edit(ctx, 40, true);
     await ctx.page.goto(nativeOnly);
-    await ctx.date.waitFor();
     const ids = await nativeIdentities(ctx);
     assert.equal(await ctx.field('#first-personalize').count(), 0);
     await replay(ctx, json, 40);
     await nativeEdits(ctx, ids, json, false);
 }
 
-// Carry the actual exported string through two different processes and back.
+// Send the exported JSON from the native editor to both Radzen hosts and back.
 // Both consumers use the same local ID and capabilities as the combined order.
 async function crossEditorReplay(ctx) {
     const { page, field, click, wait } = ctx;
-    const combined = page.url();
-    await page.goto(configuratorOnly);
     await field('#first-deliveryDate[type=date]:enabled').waitFor();
     const first = await edit(ctx, 40, true);
     assert.ok(!(await assets(page)).some(p => /Radzen/i.test(p)));
@@ -212,7 +206,7 @@ async function crossEditorReplay(ctx) {
     await wait('[data-value]', '2026-12-23');
     assert.ok(!(await assets(page)).some(p => /Configurator|SelectionLayer/.test(p)));
 
-    await page.goto(combined);
+    await page.goto(currentCombined);
     await field('#first-personalize:enabled').waitFor();
     await click('summary');
     await click('[data-toggle]');
@@ -233,7 +227,6 @@ async function crossEditorReplay(ctx) {
 
 // No vendor assembly or assets are present in this process.
 async function isolatedReorder({ page, field, click }) {
-    await page.goto(configuratorOnly);
     const group = '[data-group=details] [data-sivas-item]';
     const order = async expected => page.waitForFunction(([selector, ids]) =>
         Array.from(document.querySelectorAll(selector), el => el.dataset.item).join(',') === ids,
@@ -264,7 +257,6 @@ async function isolatedReorder({ page, field, click }) {
 
 // Compare the native Radzen controls with their wrappers in one circuit.
 async function parameterParity({ page, field, click, wait }) {
-    await page.goto(new URL('/contract', vendor).href);
     await field('#adapted-date:enabled').waitFor();
     await field('#adapted-simple-date:enabled').waitFor();
     await field('[data-item=text][data-width="50"]').waitFor();
@@ -308,7 +300,6 @@ async function parameterParity({ page, field, click, wait }) {
 }
 
 async function popupModes({ page, field, click }) {
-    await page.goto(new URL('/contract', vendor).href);
     await field('#lazy:enabled').waitFor();
     await field('[data-item=inline] [role=gridcell]').first().waitFor();
     assert.equal(await field('[data-date-unavailable]').count(), 0);
@@ -328,8 +319,7 @@ async function popupModes({ page, field, click }) {
     assert.match(await field('#calendar').inputValue(), /23/);
 }
 
-async function standaloneSession({ page, field, click, wait }) {
-    await page.goto(vendor);
+async function standaloneSession({ field, click, wait }) {
     const root = field('[data-standalone]');
     const trigger = root.locator('[aria-haspopup=dialog]');
     await field('#standalone-date:enabled').waitFor();
@@ -350,8 +340,7 @@ async function standaloneSession({ page, field, click, wait }) {
 
 // The standalone host can refuse for a business callback. Explicit delivery
 // while previewing must fail without a deferred update on cancellation.
-async function standaloneReadiness({ page, field, click, wait }) {
-    await page.goto(vendor);
+async function standaloneReadiness({ field, click, wait }) {
     const text = field('#standalone-text');
     await text.fill('West Freight');
     await text.press('Tab');
@@ -375,8 +364,7 @@ async function standaloneReadiness({ page, field, click, wait }) {
     assert.equal(await text.inputValue(), 'West Freight');
 }
 
-async function standaloneVeto({ page, field, click, wait }) {
-    await page.goto(legacy);
+async function standaloneVeto({ field, click, wait }) {
     await field('#personalize:enabled').waitFor();
     const editor = field('[data-sivas-business] #deliveryDate');
     await editor.evaluate(input => input.setAttribute('data-sivas-unsettled', ''));
@@ -390,17 +378,18 @@ async function standaloneVeto({ page, field, click, wait }) {
     await editor.waitFor();
 }
 
-// Only the two historical comparisons require an experiment host.
+const radzenContract = local('/contract', vendor);
 run([
-    ['layoutOnlyColdStart', currentCombined, layoutOnlyColdStart],
+    // Install the request interception before navigating to the cold-start fixture.
+    ['layoutOnlyColdStart', null, layoutOnlyColdStart],
     ['currentCombinedReplay', currentCombined, currentCombinedReplay],
     ['nativeConfiguredReplay', nativeConfigured, nativeConfiguredReplay],
     ['nativeOnlyReplay', currentCombined, nativeOnlyReplay],
-    ['parameterParity', currentCombined, parameterParity],
-    ['popupModes', currentCombined, popupModes],
-    ['isolatedReorder', currentCombined, isolatedReorder],
-    ['crossEditorReplay', '/', crossEditorReplay],
-    ['standaloneSession', currentCombined, standaloneSession],
-    ['standaloneReadiness', currentCombined, standaloneReadiness],
-    ['standaloneVeto', '/', standaloneVeto]
+    ['parameterParity', radzenContract, parameterParity],
+    ['popupModes', radzenContract, popupModes],
+    ['isolatedReorder', configuratorOnly, isolatedReorder],
+    ['crossEditorReplay', configuratorOnly, crossEditorReplay],
+    ['standaloneSession', vendor, standaloneSession],
+    ['standaloneReadiness', vendor, standaloneReadiness],
+    ['standaloneVeto', standalone, standaloneVeto]
 ]);

@@ -1,13 +1,6 @@
-# EXP-003
+# Standalone configurator fixture
 
-| Setting | Value |
-|---------|-------|
-| **Interactivity Mode** | Server |
-| **Interactivity Scope** | Per-page |
-
-## Rendering configuration
-This project uses per-page Interactive Server with prerendering disabled for the experiment.
-See [historical checks](../../docs/verification.md#historical-checks) for the verification sequence. The original plan is available via `git show mvp-01:docs/research/implementation-plan.md`.
+This host exercises the shipping libraries with per-page Interactive Server and prerendering disabled. Keep it independent of experiment projects. Use the [configurator checks](../../../docs/verification.md#configurator) to verify changes.
 
 Pages are static SSR by default. Only components that explicitly add `@rendermode` become interactive.
 

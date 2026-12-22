@@ -6,16 +6,39 @@ The [requirements](requirements.md) and [architecture](architecture.md) define t
 
 Run commands in PowerShell 7 from the repository root unless a step specifies another directory. Use Windows, the .NET 10 SDK and the existing local NuGet cache. Browser checks use Node.js and an existing Playwright installation with Chromium. Set `PLAYWRIGHT_MODULE` to an existing Playwright module directory outside Node's search path, or `CHROME_PATH` to use an existing Chrome executable. Publish probes also require matching Windows x64 runtime packs and ILLink tasks in the cache. They honor `NUGET_PACKAGES` and otherwise use the default user cache.
 
-Build Release before running the compiler checks or any host with `--no-build`. For the full historical matrix, stage the EXP-007 browser assets [before building](#historical-checks).
+Build Release once before running checks. The active solution uses shipping projects and local test fixtures. It needs no experiment build or staged comparison assets.
 
 ```powershell
 dotnet restore Sivas.Personalization.slnx --source "$env:USERPROFILE\.nuget\packages" -p:NuGetAudit=false
 dotnet build Sivas.Personalization.slnx -c Release --no-restore --nologo -v:q
 ```
 
-Start each host in its own terminal and run browser checks from a second terminal at the repository root. The URL variables below accept alternate loopback addresses. Set them in the runner terminal. Use fresh hosts and run the affected suites sequentially when investigating timeouts.
-
 ## Current checks
+
+Run the [regression runner](../checks/regression.cjs) from the repository root. It starts and stops its own Development hosts on available loopback ports. An explicit URL override reserves that address for the run and must be free. Browser checks use the installed Playwright module and browser. A failed check exits nonzero. Run a focused command while editing and the full command for integration.
+
+```powershell
+node checks/regression.cjs configurator PendingPress MixedSession
+node checks/regression.cjs lifecycle obsoleteReadRecovery sharedRetryRecovery
+node checks/regression.cjs reference shipmentSnapshot latePopup popupScope fractionalResize
+node checks/regression.cjs consumers
+node checks/regression.cjs
+```
+
+Omit case names to run a whole focused suite. `consumers` runs the architecture browser cases and form lifecycle. The last command includes the .NET executables, dependency and compiler checks, configurator, consumers, lifecycle and reference screens. [Package and publish](#publish-and-package-checks) and [historical reproduction](#historical-checks) are separate.
+
+### Configurator
+
+The [standalone host](../checks/Configurator/Host/Host.csproj) exercises the public session, screen and configurator with native Blazor content and Radzen. The [browser suite](../checks/Configurator/browser.cjs) migrated all 63 EXP-003 scenarios. Ten run on the registration page and 53 run with each editor path, for 116 cases. Core and the browser host share the same [seven datasets](../checks/shared/Datasets/).
+
+| What changed | Representative checks |
+|---|---|
+| Declaration order, ownership, access and concurrent reads | `DatasetSequence`, `PendingOrderRead`, `OrderedCallbacks`, `PendingAccessPruning`, `IndependentConfigurators` |
+| Width, drag threshold, focus, selection and cancellation | `PendingPress`, `LockedSelection`, `FractionalResize`, `ResizeCancellation`, `LateDrop` |
+| Group placement, fixed neighbors, panel edits and replay | `MovePastFixedField`, `UnnamedDestinations`, `PanelPlacement`, `PositionResetReplay`, `MixedSession` |
+| Preference arrival while editing, previewing, saving or replacing a record | `ExplicitDelivery` and `ReceiveDuringChange` replace the old automatic replay cases `DeferredLayout` and `DeferredDuringChange`. `SaveBoundary` and `KeyboardPreview` require an explicit request to change the mounted form. The reference app checks next-open delivery. |
+
+For a manually started host, use `dotnet run --project checks/Configurator/Host -c Release --no-build -- --environment Development --urls http://127.0.0.1:5187` and run `node checks/Configurator/browser.cjs` in a second terminal. `CONFIGURATOR_URL` overrides the standalone address. The direct script also accepts case names.
 
 ### Core and adapters
 
@@ -38,9 +61,9 @@ node checks/WEB-067/dependencies.cjs
 node checks/WEB-067/typed-layout.cjs
 ```
 
-The [dependency check](../checks/WEB-067/dependencies.cjs) verifies project origins, direct and transitive references, Release DLLs, static assets and source boundaries for the six shipping libraries and six consumers. This distinguishes shipping code from historical fixtures with the same assembly names. The compiler probe must reject the opt-in invalid width with only the expected type mismatch.
+The [dependency check](../checks/WEB-067/dependencies.cjs) verifies project origins, direct and transitive references, Release DLLs, static assets and source boundaries for the six shipping libraries, six isolated consumers and the standalone configurator host. This distinguishes shipping code from historical fixtures with the same assembly names. The compiler probe must reject the opt-in invalid width with only the expected type mismatch.
 
-Start each consumer with the matching project and port from the table. The first row shows the command form.
+For a manual browser run, start the [standalone host](#configurator) and each consumer in a separate terminal. Use the same command form with the project and port in each row.
 
 ```powershell
 dotnet run --project checks/WEB-067/ConfiguratorOnly -c Release --no-build -- --environment Development --urls http://127.0.0.1:5369
@@ -55,19 +78,9 @@ dotnet run --project checks/WEB-067/ConfiguratorOnly -c Release --no-build -- --
 | `NativeOnly` | 5373 | `NATIVE_ONLY_URL` | Native fields |
 | `NativeConfigured` | 5374 | `NATIVE_CONFIGURED_URL` | Native fields and configurator |
 
-Also start the EXP-003 and EXP-008 comparison hosts. The tests default to ports 5187 and 5310. Set `STANDALONE_URL` and `EXP_URL` if needed.
+Use `node checks/WEB-067/browser.cjs` against these seven hosts. `crossEditorReplay` switches the editor on the shipping Combined host. `standaloneVeto` uses the standalone guard. Both run independently of EXP-008.
 
-```powershell
-dotnet run --project experiments/EXP-003 -c Release --no-build -- --environment Development --urls http://127.0.0.1:5187
-dotnet run --project experiments/EXP-008 -c Release --no-build -- --environment Development --urls http://127.0.0.1:5310
-```
-
-```powershell
-node checks/WEB-067/browser.cjs
-node checks/EXP-008/integration.cjs native-pendingChange radzen-pendingChange nativeReplacement
-```
-
-The [consumer tests](../checks/WEB-067/browser.cjs) cover independent use, layout exchange across editor implementations, fixed and automatic IDs, labels, parsing and validation, successful and failed callbacks after relocation and loading preview isolation on first permitted entry. The three EXP-008 comparison cases also run in the full EXP-008 integration suite. For detached panels, test protection both with and without the configurator and verify the host still owns readiness. When a layout hides or moves a field, check that it renders at most once, that the label and validation travel with the editor and that Tab and Shift+Tab follow the visible order.
+The [consumer tests](../checks/WEB-067/browser.cjs) cover independent use, layout exchange across editor implementations, fixed and automatic IDs, labels, parsing and validation, successful and failed callbacks after relocation and loading preview isolation on first permitted entry. For detached panels, test protection both with and without the configurator and verify the host still owns readiness. When a layout hides or moves a field, check that it renders at most once, that the label and validation travel with the editor and that Tab and Shift+Tab follow the visible order.
 
 ### Form lifecycle
 
@@ -139,14 +152,18 @@ When packaging an isolated build, keep the default `bin/` exclusion and pass the
 
 ```powershell
 node checks/EXP-018/publish.cjs
-node checks/EXP-017/publish.cjs
+node checks/EXP-017/publish.cjs direct
 ```
 
 [EXP-018](../checks/EXP-018/publish.cjs) must pass all six numeric cases in both the untrimmed and fully trimmed Core consumer. It checks JSON reflection settings, exact numeric representation, removal of unused code and a warning-free publish. [EXP-017](../checks/EXP-017/publish.cjs) validates the current `direct` forwarding path and the five historical variants `baseline`, `trimmed`, `typed`, `generated` and `json-control`. Pass variant names to select a subset. The direct probe requires warning-free trimming and preserved payloads and tasks. Each historical variant must accept the 40% layout and reproduce its expected callback outcome and diagnostics. IL2060 and IL2091 remain recorded for the historical paths. The runners use isolated output directories and leave global JSON settings alone.
 
 ## Full regression
 
-Run [Setup](#setup), all [current checks](#current-checks), [package and publish checks](#publish-and-package-checks) and the [historical matrix](#historical-checks). The MVP 01 full-stack audit recorded a clean 48-project Release build and six packages matching the published app. Count each configured case once across modes and retries.
+After [setup](#setup), run `node checks/regression.cjs`. The first consolidated run passed 304 cases across Core and adapters (101), the standalone configurator (116), the architecture consumers (11), lifecycle (33) and reference application (43). Dependency and compiler probes passed separately within that run. Use [publish and package checks](#publish-and-package-checks) for release validation.
+
+### Frozen MVP 01 results
+
+The following totals describe the original full-stack audit at `mvp-01`. They include comparisons and superseded form contracts. Migrated scenarios overlap these results. Count each configured case once across modes and retries. All 48 Release projects built and six packages matched the published application.
 
 | Suite | Passed |
 |---|---:|
@@ -163,7 +180,9 @@ The parallel EXP-012 run timed out during the calendar click at the end of `prot
 
 ## Historical checks
 
-The [MVP 01 fixture](../experiments/Mvp01/) preserves the earlier lifecycle for EXP-003 through EXP-017 and EXP-019. EXP-004 through EXP-016 also use the earlier document workflow. The current libraries and reference app run independently of this fixture. Use `git show mvp-01:README.md` and `git show mvp-01:docs/research/mvp-01-closeout.md` to retrieve the frozen instructions without switching branches.
+Use the frozen tag for the original 48-project build, EXP-003 host, earlier automatic replay, library variants and source-sensitive comparisons. Inspect instructions with `git show mvp-01:README.md`. To reproduce the complete baseline, use a separate checkout of the tag, for example `git worktree add --detach ../personalization-mvp-01 mvp-01` with an unused path. Run the original restore, build and checks there. The current solution excludes historical projects.
+
+The retained [historical fixture](../experiments/Mvp01/) supports targeted comparisons. EXP-004, EXP-005 and EXP-007 use the old registration components through [Registration.props](../experiments/Mvp01/Registration.props). EXP-008 still covers its earlier callback and deferred delivery policies with `native-pendingChange`, `radzen-pendingChange` and `nativeReplacement`. Inspect the current contract before promoting any more historical cases.
 
 | Scope | Frozen instructions |
 |---|---|
@@ -174,7 +193,7 @@ The [MVP 01 fixture](../experiments/Mvp01/) preserves the earlier lifecycle for 
 | EXP-019 · editor identity | `mvp-01:README.md` under **Run EXP-019**. Stage fresh private copies, then build and run the standalone comparison. The runner manages its own host and writes results and screenshots under `obj/Exp019Lab/`. |
 | Earlier acceptance criteria and measurements | `mvp-01:docs/research/acceptance-criteria.md`, `mvp-01:docs/research/live-configurator-acceptance.md` and `mvp-01:docs/research/verification-plan.md`. The pre-MVP `@attributes` demo has its own [run guide](../archive/attribute-demo/README.md). |
 
-Run the 42 [historical form contracts](../checks/Reference/contracts.cjs) against a dedicated combined-adapter host. The short timeout flag is for interrupted interop probes. Stop the host before running standard EXP-016 on that port. Set `COMBINED_URL` if needed.
+From the built historical checkout, run the 42 [historical form contracts](../checks/Reference/contracts.cjs) against a dedicated combined-adapter host. The short timeout flag is for interrupted interop probes. Stop the host before running standard EXP-016 on that port. Set `COMBINED_URL` if needed.
 
 ```powershell
 dotnet run --project experiments/EXP-016.Combined -c Release --no-build -- --environment Development --urls http://127.0.0.1:5328 --CheckInterruptedInterop true

@@ -1,9 +1,9 @@
-// Run against the local EXP-003 host using an existing Playwright installation.
+// Run against the local standalone configurator host using an existing Playwright installation.
 const assert = require('node:assert/strict');
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
-const url = new URL(process.env.EXP_URL || 'http://127.0.0.1:5187');
+const url = new URL(process.env.CONFIGURATOR_URL || process.env.STANDALONE_URL || 'http://127.0.0.1:5187');
 if (!['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))
-    throw new Error('Use a loopback EXP-003 host.');
+    throw new Error('Use a loopback standalone configurator host.');
 
 const audit = require('./audit.cjs');
 const modeChecks = require('./mode.cjs');
@@ -71,7 +71,7 @@ async function exercise(browser, vendor, scenario) {
         assert.ok(Math.abs(actual - expectedPercent) < 0.1, id + ' width ' + actual + ', expected ' + expectedPercent);
     }
 
-    const controls = () => page.getByText('Experiment controls', { exact: true }).click();
+    const controls = () => page.getByText('Fixture controls', { exact: true }).click();
     const group = (id, target) => page.waitForFunction(([id, target]) =>
         document.getElementById(id)?.closest('[data-group]')?.dataset.group === target, [id, target]);
 
@@ -98,6 +98,7 @@ async function exercise(browser, vendor, scenario) {
         assert.deepEqual(errors, []);
         console.log('PASS', vendor === null ? 'Registration' : vendor ? 'Radzen' : 'Native', scenario.name);
     } catch (error) {
+        if (page.isClosed()) throw error;
         const details = vendor === null
             ? await page.locator('#iteration, #count, #diagnostics, #trace').allInnerTexts()
             : [await page.locator('.metrics dd').allInnerTexts(), await order()];
@@ -384,6 +385,7 @@ async function main() {
                     await exercise(browser, vendor, scenario);
                     passed++;
                 } catch (error) {
+                    if (!browser.isConnected()) throw error;
                     failed++;
                     console.error(error.stack?.split('\n').slice(0, 9).join('\n') || error.message);
                 }
