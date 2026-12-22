@@ -56,7 +56,7 @@ Use the matching `Sivas.Personalization.PopupGuard` library if a form needs gene
 
 The guard follows the fieldset's `inert` or `disabled` state. The live preview supplies this state. For incoming layouts and business operations the application supplies it. Verify the trigger, panel ID and role association. If the panel cannot be identified, the application must choose another safe entry policy. There is no automatic DatePicker fallback.
 
-The adapter's scoped CSS reserves room for the calendar buttons. Keep vendor selectors in this library. For a custom guarded session, mark the actual locking fieldset with `data-sivas-business` and follow the [standalone session contract](../../docs/research/scope-and-architecture.md#standalone-sessions). `SivasForm` supplies this fieldset automatically.
+The adapter's scoped CSS reserves room for the calendar buttons. Keep vendor selectors in this library. For a custom guarded session, mark the actual locking fieldset with `data-sivas-business` and follow the [standalone session contract](../../docs/integration.md#standalone-sessions). `SivasForm` supplies this fieldset automatically.
 
 Bindings, explicit component events and attribute callbacks pass through without personalization tracking. Layer 4 must prevent conflicting assignments and handle late results, including work that finishes after the record changes. Avoid starting work from a permission check.
 

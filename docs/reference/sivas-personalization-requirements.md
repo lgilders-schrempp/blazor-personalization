@@ -2,7 +2,7 @@
 
 **15 December 2026 · Parity target · Source and documentation review**
 
-This specification defines what [SIVAS Web](../research/scope-and-architecture.md) must demonstrate to claim functional parity with the reviewed native SIVAS personalization features. The [research criteria](../research/acceptance-criteria.md) assess feasibility separately.
+This specification defines what [SIVAS Web](../architecture.md) must demonstrate to claim functional parity with the reviewed native SIVAS personalization features. The [research criteria](../requirements.md) assess feasibility separately.
 
 **The target is 100% of applicable native behaviors. Coverage has yet to be measured.** The 89 requirements below form the initial checklist. A passing resolver or a successful five-field retrofit establishes only part of the evidence. Neither a native reference session nor a native-to-Blazor comparison was run for this review.
 
@@ -186,7 +186,7 @@ Exercise these as well as the generic forms. Each demonstrates a different host 
 1. **Native qualification.** Run each row against an agreed native release and with its actual host configuration. Capture the full popup and command inventory, including context-specific restrictions. Check tab conversion, ungrouping, size reset, undo, keyboard shortcuts, popup validation and any suppressed commands. They remain open where only generic vendor support or partial code paths exist.
 2. **Ownership and integrity.** Resolve NV-03, NV-06, NV-09, WV-05, FC-07 and RB-05 with application owners. Test malformed, stale and colliding identities, absent plugins, invalid property conversion, interrupted saves, rollback and stale caches. Record observed recovery and any required safety changes. No production data was queried or changed.
 3. **Application inventory.** Review remaining module-specific handlers, alternate menus, customer plugins, deployment overrides and docking consumers. Traced examples establish distinct cases but do not exhaust individual applications or all controls DevExpress sells.
-4. **Target evidence.** [EXP-001](../research/experiments/EXP-001-dataset-switching.md) and [EXP-002](../research/experiments/EXP-002-existing-form-integration.md) support evaluating sizing, visibility constraints, draft retention and tab order. They do not prove native equivalence for any complete row. Compare native and Blazor outcomes before marking a pass. Track integration cost and performance under the separate [feasibility plan](../research/verification-plan.md).
+4. **Target evidence.** [EXP-001 and EXP-002](../project-state.md#historical-records) support evaluating sizing, visibility constraints, draft retention and tab order. They do not prove native equivalence for any complete row. Compare native and Blazor outcomes before marking a pass. Track integration cost and performance under the separate [verification guide](../verification.md).
 
 ## Source keys
 

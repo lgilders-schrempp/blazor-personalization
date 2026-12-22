@@ -7,7 +7,7 @@
 
 ## Rendering configuration
 This project uses per-page Interactive Server with prerendering disabled for the experiment.
-See [the implementation plan](../../docs/research/implementation-plan.md) for the verification sequence.
+See [historical checks](../../docs/verification.md#historical-checks) for the verification sequence. The original plan is available via `git show mvp-01:docs/research/implementation-plan.md`.
 
 Pages are static SSR by default. Only components that explicitly add `@rendermode` become interactive.
 

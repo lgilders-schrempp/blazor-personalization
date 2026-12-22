@@ -2,11 +2,11 @@
 
 **Historical research · Archived 15 December 2026**
 
-This [solution](Personalization.slnx) preserves the `@attributes` prototype from [EXP-001](../../docs/research/experiments/EXP-001-dataset-switching.md) and [EXP-002](../../docs/research/experiments/EXP-002-existing-form-integration.md). The projects stay together because [Checks](Checks/Checks.csproj) links the demo declarations and fixtures, and both projects reference the same resolver.
+This [solution](Personalization.slnx) preserves the `@attributes` prototype from EXP-001 and EXP-002. The projects stay together because [Checks](Checks/Checks.csproj) links the demo declarations and fixtures, and both projects reference the same resolver.
 
-The research focus shifted from retrofitting arbitrary forms to designing [SIVAS Web components](../../docs/research/scope-and-architecture.md) with built-in personalization. Keep this snapshot for reproducing historical observations and identifying regression cases. No timing baseline was recorded.
+The research focus shifted from retrofitting arbitrary forms to designing [SIVAS Web components](../../docs/architecture.md) with built-in personalization. Keep this snapshot for reproducing historical observations and identifying regression cases. No timing baseline was recorded.
 
-[Demo architecture](../../docs/research/demo/architecture.md) · [Demo decisions](../../docs/research/demo/decisions/) · [Implementation log](../../docs/research/demo/implementation-log.md) · [Observed limitations](../../docs/research/known-limitations.md)
+Find the [historical records](../../docs/project-state.md#historical-records) under `mvp-01:docs/research/`, including `demo/architecture.md`, `demo/decisions/`, `demo/implementation-log.md` and `known-limitations.md`.
 
 ## What it demonstrates
 
@@ -29,7 +29,7 @@ Open [the demo](http://localhost:5268). The checks are a console program with a 
 
 ## Existing form integration
 
-Open [EXP-002](http://localhost:5268/exp-002) to compare the original Radzen material request with two retrofits. See the [experiment report](../../docs/research/experiments/EXP-002-existing-form-integration.md) for standalone routes, measured diffs and browser results.
+Open [EXP-002](http://localhost:5268/exp-002) to compare the original Radzen material request with two retrofits. From the repository root, run `git show mvp-01:docs/research/experiments/EXP-002-existing-form-integration.md` for standalone routes, measured diffs and browser results.
 
 ## What to try
 
@@ -93,4 +93,4 @@ Use the [dataset walkthrough](#what-to-try) to compare the two renderers. The ex
 - Select Conflicting and toggle Require tax ID. Check both the field and the diagnostic.
 - Compare input and column widths with Resized selected, including immediately below and at the 768px breakpoint.
 
-[EXP-001](../../docs/research/experiments/EXP-001-dataset-switching.md) distinguishes observed results from automated checks. The [material request retrofit](../../docs/research/experiments/EXP-002-existing-form-integration.md) covers the separate integration-cost question.
+EXP-001 distinguishes observed results from automated checks. The EXP-002 material request retrofit covers the separate integration-cost question.
