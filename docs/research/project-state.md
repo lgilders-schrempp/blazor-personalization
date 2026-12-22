@@ -8,6 +8,8 @@
 2. **Expand the framework.** Implement the selected features in their respective layers and verify them in the reference application. Candidates include card reordering, positioning and alignment, additional Layer 3 Radzen components, configurator enhancements and possible Layer 2 support for organizing cards into tabs. The [planned Layer 2 requirements for grid snapping and responsive stacking](sivas-web-requirements.md#planned-sizing) are also candidates for MVP 02.
 3. **Validate in the clickdummy.** Integrate the expanded framework into Angebote/Aufträge using Layer 3 components throughout. Exercise the configurator in the workflows identified during review. Record integration effort and gaps, then use the findings to refine the framework and its requirements.
 
+**Phase 1.** The [Layer 1 review](mvp-02-layer-1-review.md) records five open findings for Core. The [Layer 2 review](mvp-02-layer-2-review.md) records eight for Blazor, the configurator and the popup guard. The [Layer 3 review](mvp-02-layer-3-review.md) records four for the Native and Radzen adapters. The Layer 4 review and the Angebote/Aufträge clickdummy inspection remain ahead.
+
 ## Current decision
 
 **Layer 1.** A full field reset clears all requests for that field, preserves unrelated preferences and repairs the group it left. Core rechecks supplied [resolution results](mvp-design.md#result-reuse) against both immutable inputs. [Width export](proposals/personalization-v1.md#exporting-widths) omits denied overrides, preserves permitted capped requests and keeps independent widths when a move fails. See the [regression evidence](#layer-1-verification).
