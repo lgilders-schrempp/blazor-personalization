@@ -413,6 +413,31 @@ function connectGestures(overlay, bridge, getItem, getGroups, refresh) {
         return delta && width !== clamp(gesture.baseline) ? width : undefined;
     }
 
+    // Compare the invariant decimal widths exactly, even a fraction of a point from a limit.
+    const point = 10n ** 28n;
+    function scaledWidth(value) {
+        const [whole, fraction = ''] = value.split('.');
+        return BigInt(whole + fraction.padEnd(28, '0'));
+    }
+
+    // The last clamped step replaces all earlier steps. Send only its limit and the
+    // remaining whole points so the server can use its own decimal bounds.
+    function resizeKey(batch, delta) {
+        const next = batch.width + BigInt(delta) * point;
+        if (next < batch.minimum || next > batch.maximum) {
+            batch.limit = next < batch.minimum ? 'minimum' : 'maximum';
+            batch.width = batch[batch.limit];
+            batch.delta = 0;
+        } else {
+            batch.width = next;
+            batch.delta += delta;
+        }
+        if (batch.width === batch.start) {
+            batch.limit = undefined;
+            batch.delta = 0;
+        }
+    }
+
     function removeWidth(gesture) {
         if (gesture.previewWidth === undefined) return;
         gesture.item.style.setProperty('width', gesture.originalWidth, gesture.originalPriority);
@@ -471,17 +496,18 @@ function connectGestures(overlay, bridge, getItem, getGroups, refresh) {
         const restoreFocus = gesture.kind === 'move' && gesture.pointerId === undefined &&
             document.activeElement === gesture.focus;
         gesture.commit = invoke(endMethod, gesture.serial, gesture.generation, intent.delta ?? 0,
-            gesture.automaticStart ?? 0, intent.group ?? null, intent.position ?? null);
+            gesture.automaticStart ?? 0, intent.limit ?? intent.group ?? null, intent.position ?? null);
         const accepted = await gesture.commit;
         if (!gesture.cancelled) clear(gesture);
 
         // A zero-net key batch publishes nothing. A real resize publishes once.
         // Never continue after another edit, focus loss or cancellation.
-        const publications = gesture.kind === 'resize' && intent.delta === 0 ? 0 : 1;
-        if (accepted && !gesture.cancelled && gesture.queued && document.activeElement === gesture.focus &&
+        const publications = gesture.kind === 'resize' && !intent.limit && intent.delta === 0 ? 0 : 1;
+        const queued = gesture.queued;
+        if (accepted && !gesture.cancelled && queued && queued.width !== queued.start && document.activeElement === gesture.focus &&
             Number(overlay.dataset.generation) === gesture.generation + publications && attached(gesture)) {
             const next = start('resize', gesture.handle, gesture.focus);
-            if (next) void finish(next, { delta: gesture.queued });
+            if (next) void finish(next, queued);
         }
 
         // A keyed DOM move can blur the control even though it remains in the overlay.
@@ -505,7 +531,8 @@ function connectGestures(overlay, bridge, getItem, getGroups, refresh) {
                     if (Number(gesture.handle.dataset.order) === gesture.intent.position) return;
                 } else {
                     const publishedWidth = Number(gesture.handle.dataset.width);
-                    const submittedWidth = requestedWidth(gesture, gesture.intent.delta);
+                    const submittedWidth = gesture.intent.width === undefined ? requestedWidth(gesture, gesture.intent.delta) :
+                        Number(gesture.intent.width) / Number(point);
                     if (Math.abs(publishedWidth - submittedWidth) < 0.000001) {
                         return gesture.previewWidth === undefined ? undefined : gesture;
                     }
@@ -647,21 +674,25 @@ function connectGestures(overlay, bridge, getItem, getGroups, refresh) {
         event.preventDefault();
         if (active?.kind === 'resize' && active.pointerId === undefined && active.handle === handle &&
             active.focus === focus && !active.cancelled && active.intent) {
-            // Accumulate before submission, then buffer further steps behind the in-flight edit.
-            // Clamp each step so reversing at a boundary takes effect immediately.
-            const current = active.intent.delta + (active.queued ?? 0);
-            const value = active.baseline + current;
-            if (delta > 0 && value >= active.maximum || delta < 0 && value <= active.minimum) return;
-            if (active.commit) active.queued = (active.queued ?? 0) + delta;
-            else active.intent.delta += delta;
+            // After submission a new batch starts at the submitted, already clamped width.
+            if (active.commit && !active.queued) {
+                const { minimum, maximum, width } = active.intent;
+                active.queued = { minimum, maximum, start: width, width, delta: 0 };
+            }
+            resizeKey(active.queued ?? active.intent, delta);
             return;
         }
         // A key at a boundary must leave the opposite key immediately available.
-        const width = Number(handle.dataset.width);
-        if (delta < 0 && width <= (Number(handle.dataset.min) || 1) ||
-            delta > 0 && width >= Number(handle.dataset.max)) return;
+        const maximum = scaledWidth(handle.dataset.max);
+        const minimum = scaledWidth(handle.dataset.min) || (maximum < point ? maximum : point);
+        const fixed = handle.dataset.width === undefined ? undefined : scaledWidth(handle.dataset.width);
+        if (delta < 0 && fixed <= minimum || delta > 0 && fixed >= maximum) return;
         const gesture = start('resize', handle, focus);
-        if (gesture) void finish(gesture, requestedWidth(gesture, delta) === undefined ? undefined : { delta });
+        if (!gesture) return;
+        const width = fixed ?? BigInt(gesture.automaticStart) * point;
+        const batch = { minimum, maximum, start: width, width, delta: 0 };
+        resizeKey(batch, delta);
+        void finish(gesture, fixed === undefined && requestedWidth(gesture, delta) === undefined ? undefined : batch);
     }, options);
 
     window.addEventListener('keydown', event => {

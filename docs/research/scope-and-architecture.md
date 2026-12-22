@@ -92,13 +92,13 @@ Layers 2 and 3 need no callback registry, task counters, editor attachment hands
 
 ### Delegating an external panel
 
-A detached calendar or list is outside the protected preview region. Layer 4 closes it, refuses entry or keeps it protected throughout the change, including dismissal. It can opt into [PopupGuard](../../src/Sivas.Personalization.PopupGuard/README.md) where panel ownership is reliable. Missing or unsupported associations require an application decision before entry. The configurator never discovers vendor panels. Layer 3 supplies no mandatory fallback. The [EXP-014 guard](experiments/EXP-014-optional-popup-guard.md) and [EXP-015 delegation](experiments/EXP-015-datepicker-delegation.md) document the previous implementation.
+A detached calendar or list is outside the protected preview region. Layer 4 closes it, refuses entry or keeps it protected throughout the change, including dismissal. It can opt into [PopupGuard](../../src/Sivas.Personalization.PopupGuard/README.md) where panel ownership is reliable. Limit the guard to the forms that need it. In the reference application only Shipment and the Radzen order wait for protection. A linked panel already under the document body can open during the lock. The guard checks visibility through unlock, requests dismissal once per observed opening and keeps the panel inert until it closes or explicitly reopens after release. Missing or unsupported associations require an application decision before entry. The configurator never discovers vendor panels. Layer 3 supplies no mandatory fallback. The [EXP-014 guard](experiments/EXP-014-optional-popup-guard.md) and [EXP-015 delegation](experiments/EXP-015-datepicker-delegation.md) document the previous implementation.
 
 ### Form transition policy
 
 | Phase | Layer 2 | Layer 4 |
 |---|---|---|
-| Initial render | Resolve initial preferences against current authorized declarations. | Supply the screen, context and initial layout. |
+| Initial render | Resolve initial preferences against current authorized declarations. | Supply the screen, context and latest applicable preferences for that scope. |
 | Request preview | Check current owner, available layout operation and optional synchronous permission on every entry route. Refuse without replay. | Finish or protect conflicting work first. Omitted permission means entry is always safe for this host. |
 | Enter | Set read-only personalization state before the first asynchronous step. Isolate direct pointer and keyboard access to business controls and form submission before the first preview mutation. Abort if isolation fails. | Keep the screen safe through acquisition, including the interval before the browser applies isolation. |
 | Preview | Keep tools active. Recheck command freshness, current declaration and capabilities. Reject competing layout requests. | Keep external actions, panels and async results under application control. Revoke access immediately when required. |
@@ -114,17 +114,19 @@ The default and replacement tools share the Layer 2 preview boundary. The integr
 
 ### Recovering a retained form
 
-Failure to isolate prevents the first preview mutation. A failed presentation or release must be visible to the host. Keep commands unavailable and the active state observable until the affected operation is safely recovered or the owner is retired. Cleanup can retry presentation or release without reissuing a refused request, accepting a second Save or replaying a business callback. Failure to restore focus alone cannot strand the form.
+Failure to isolate prevents the first preview mutation. A failed presentation or release must be visible to the host. Keep commands unavailable and the active state observable until the affected operation is safely recovered or the owner is retired. Cleanup can retry presentation or release without reissuing a refused request, accepting a second Save or replaying a business callback. [BrowserConnection](../../src/Sivas.Personalization.Blazor/BrowserConnection.cs) shares one Retry prompt among the operations waiting on that interruption. Replacing a screen retires its failed read. A concurrent form release keeps Retry available until it completes or is retired. Failure to restore focus alone cannot strand the form.
 
 ### Choosing form workflow assistance
 
 The application can refuse immediately, allow an unsaved record or offer Save, Discard and Keep editing. Any prompt, asynchronous preparation or failed business operation stays in Layer 4. Recheck the intended screen and issue a fresh request after a decision. A readiness test is synchronous and side-effect free. It never acquires an application reservation or starts a workflow.
 
-In the [reference application](application-readiness.md#layer-3-and-layer-4-audit), the browser isolates a modal decision from the rest of the page. A form-specific edit signal covers the time before preview isolation, including selections in the linked calendar. A separate application lock covers business operations, clean departure and incoming layouts. Only its owner can release it. Retrying cleanup cannot repeat the record operation. These choices implement the sample's policy. A host whose form is already read-only can use a simple permission check.
+In the [reference application](application-readiness.md#full-stack-audit), the browser isolates a modal decision from the rest of the page. A form-specific edit signal covers the time before preview isolation, including selections in the linked calendar. A separate application lock covers business operations, clean departure and **Apply now**. Only its owner can release it. Retrying cleanup cannot repeat the record operation. These choices implement the sample's policy. A host whose form is already read-only can use a simple permission check.
 
 ### Incoming layout readiness
 
-Layer 4 decides which revision is current for each preference scope. While editing or previewing it can coalesce updates, replace an older one or discard them. After Save or Cancel it decides whether the latest incoming layout still applies, including any conflict with a local Save. It submits a fresh request explicitly. Exiting preview, releasing a lock or completing a callback never triggers delivery in Layer 2. Application-initiated changes do not consult the preview permission hook.
+**Default.** Layer 4 selects and stores the latest applicable external layout for each preference scope. Supply it through `Initial` when the form next mounts. Keep the form key stable when a preference arrives. A rerender, record Save or Discard, replacement of the edit context alone, preview exit or unlock cannot reload that value. A local layout Save still accepts the preview immediately. Layer 4 resolves conflicts with external changes. Authorization changes apply immediately.
+
+**Explicit runtime change.** For a screen that needs an immediate update, Layer 4 chooses a snapshot, secures editing and calls `TryApplyLayoutAsync` once. The request does not consult the preview permission hook. If another preference arrives during acquisition or release, it remains available for the next opening. The running command neither consumes it nor schedules another attempt. The [reference implementation](application-readiness.md#applying-an-incoming-layout) uses this path only for **Apply now**.
 
 <a id="proposed-form-markup"></a>
 
@@ -132,10 +134,10 @@ Layer 4 decides which revision is current for each preference scope. While editi
 
 [SivasForm](../../src/Sivas.Personalization.Blazor/SivasForm.razor.cs) exposes `CanPersonalize`, `IsPersonalizing` and [TryApplyLayoutAsync](../../src/Sivas.Personalization.Blazor/SivasForm.Delivery.cs). Both examples reuse the same [order declarations](../../samples/Sivas.Personalization.Reference/Components/OrderFields.razor). The [reference workspace](../../samples/Sivas.Personalization.Reference/Components/Workspace.razor) demonstrates a continuously editable screen.
 
-**Layout consumption only.** An ordinary `EditForm` with `SivasScreen Preferences="_layout"` is sufficient for initial rendering. For explicit runtime changes use the integrated form.
+**Layout consumption only.** An ordinary `EditForm` with `SivasScreen` can render a snapshot captured at initialization. The integrated form reads `Initial` once. A consumer that only needs the default behavior can omit `@ref`.
 
 ```razor
-<SivasForm @ref="_form" @key="_context" EditContext="_context"
+<SivasForm @ref="_form" @key="_order.Number" EditContext="_context"
            Initial="_layout" OnValidSubmit="SaveOrderAsync">
     <DataAnnotationsValidator />
     <OrderFields Order="_order" Native="_native" />
@@ -146,7 +148,7 @@ Layer 4 decides which revision is current for each preference scope. While editi
 **With live configuration.** This screen already has an application-owned review mode. It keeps that mode in effect through preview and release.
 
 ```razor
-<SivasForm @ref="_form" @key="_context" EditContext="_context"
+<SivasForm @ref="_form" @key="_order.Number" EditContext="_context"
            Initial="_layout" OnValidSubmit="SaveOrderAsync"
            Configurator="SivasConfigurator.Default"
            CanPersonalize="CanPersonalize"
@@ -162,7 +164,7 @@ Layer 4 decides which revision is current for each preference scope. While editi
 }
 ```
 
-The host can read `_form?.IsPersonalizing` to guard external commands. In either form, once the application has made delivery safe, `await _form.TryApplyLayoutAsync(next)` reports whether the layout was applied. A busy or obsolete request returns false and leaves no pending work. Omit the reference if neither state nor runtime delivery is needed. Omit `OnLayoutChanged` if no local layout Save needs reporting. Changing the context key ends the previous scope.
+The host can read `_form?.IsPersonalizing` to guard external commands. In either form, once the application has made delivery safe, `await _form.TryApplyLayoutAsync(next)` reports whether the layout was applied. A busy or obsolete request returns false and leaves no pending work. Omit the reference if neither state nor runtime delivery is needed. Omit `OnLayoutChanged` if no local layout Save needs reporting. Here the order number identifies the mounted record. Choose a stable key appropriate to the host.
 
 ### Standalone sessions
 
@@ -184,7 +186,7 @@ Read the resolved hierarchy and ordered visible field options from the snapshot.
 
 **Command lifetime.** Each [command handle](../../src/Sivas.Personalization.Blazor/LayoutConfigurator.cs) lasts through one entry and preview. Use the latest handle supplied to the action template. Capture that handle before awaiting a user choice. A delayed Save, Reset or Cancel on an expired handle has no effect. The [owner](../../src/Sivas.Personalization.Blazor/SivasPersonalization.razor.cs) withdraws the old commands and pending write before notifying subscribers on editor removal, replacement or disposal.
 
-**Keyboard behavior.** Supply `Instructions` for the framework to focus the preview notice, or provide a focus target directly before the editor controls as in [CompactEditor](../../experiments/EXP-006/Components/CompactEditor.razor). When presets exist, they receive entry focus. Restore focus to the entry button once the form is ready. Both focus attempts are best effort. A failed focus call leaves the form available. The default editor combines same-field resize steps during a gesture and carries buffered steps into the next confirmed publication only while focus and ownership still match. A successfully completed resize that nets zero points expects the same publication, while a changed width expects one new publication. Escape retires pending steps. Scope IDs with `LayoutCommands.IdPrefix` and keep any rejection message visible when the selected target disappears.
+**Keyboard behavior.** Supply `Instructions` for the framework to focus the preview notice, or provide a focus target directly before the editor controls as in [CompactEditor](../../experiments/EXP-006/Components/CompactEditor.razor). When presets exist, they receive entry focus. Restore focus to the entry button once the form is ready. Both focus attempts are best effort. A failed focus call leaves the form available. The default editor clamps each keyboard step in order. It sends a whole-point offset from the starting width or the last crossed bound. The configurator computes the result from the current decimal limits. Buffered keys continue from the submitted width only while focus, ownership and the expected publication match. An unchanged width produces no publication. A changed width produces one. Escape retires pending steps. Scope IDs with `LayoutCommands.IdPrefix` and keep any rejection message visible when the selected target disappears.
 
 ### Layout DOM contract
 

@@ -6,15 +6,42 @@ namespace Sivas.Personalization.Blazor;
 // and revision checks alive. A retry never invokes a business callback again.
 internal sealed class BrowserConnection(Action render) : IDisposable
 {
-    private TaskCompletionSource? _retry;
+    private sealed class Interruption
+    {
+        public TaskCompletionSource Retry { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public int Waiters;
+    }
+
+    private Interruption? _interruption;
     private bool _disposed;
-    public bool Interrupted => _retry != null;
+    public bool Interrupted => _interruption != null;
 
     public void Retry()
     {
-        var waiting = _retry;
-        _retry = null;
-        waiting?.TrySetResult();
+        var waiting = _interruption;
+        _interruption = null;
+        waiting?.Retry.TrySetResult();
+    }
+
+    // A screen can be replaced while another operation on the same form still needs Retry.
+    private async Task WaitForRetryAsync(CancellationToken lifetime)
+    {
+        var waiting = _interruption ??= new();
+        waiting.Waiters++;
+        try
+        {
+            if (waiting.Waiters == 1) render();
+            await waiting.Retry.Task.WaitAsync(lifetime);
+        }
+        finally
+        {
+            waiting.Waiters--;
+            if (waiting.Waiters == 0 && _interruption == waiting)
+            {
+                _interruption = null;
+                render();
+            }
+        }
     }
 
     // Failed module evaluations can be cached by URL. Retrying a failed import
@@ -48,12 +75,7 @@ internal sealed class BrowserConnection(Action render) : IDisposable
             {
                 if (_disposed) break;
                 lifetime.ThrowIfCancellationRequested();
-                if (_retry == null)
-                {
-                    _retry = new(TaskCreationOptions.RunContinuationsAsynchronously);
-                    render();
-                }
-                await _retry.Task.WaitAsync(lifetime);
+                await WaitForRetryAsync(lifetime);
             }
         }
         throw new OperationCanceledException();
@@ -65,7 +87,8 @@ internal sealed class BrowserConnection(Action render) : IDisposable
     public void Dispose()
     {
         _disposed = true;
-        _retry?.TrySetCanceled();
-        _retry = null;
+        var waiting = _interruption;
+        _interruption = null;
+        waiting?.Retry.TrySetCanceled();
     }
 }

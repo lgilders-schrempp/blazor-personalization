@@ -224,79 +224,100 @@ async function modalDecision(page) {
     assert.equal(await page.inputValue('#deliveryDate'), '2026-12-23');
 }
 
+async function receive(page, layout) {
+    await page.click('#' + layout.toLowerCase());
+    await text(page, layout + ' on next open');
+}
+
+async function pickupLayout(page, dispatch) {
+    const group = dispatch ? 'route' : 'dispatch';
+    const item = page.locator('[data-group=' + group + '] [data-item=pickup]');
+    await item.waitFor();
+    assert.equal(await item.getAttribute('data-width'), dispatch ? '100' : '50');
+}
+
+async function reopenShipment(page) {
+    await visit(page, 'Sales order');
+    await visit(page, 'Shipment');
+}
+
 async function shipmentDraftPolicy(page) {
     await visit(page, 'Shipment');
     await edit(page, '#tracking', 'Unsaved');
-    await page.click('#dispatch');
-    await page.locator('#deferred').waitFor();
+    await receive(page, 'Dispatch');
+    await page.click('#apply-layout');
+    await page.locator('[data-editor-unavailable]').waitFor();
     await page.check('#allow-draft');
-    await page.locator('[data-group=route] [data-item=pickup]').waitFor();
+    await page.locator('[data-documents][data-allow-draft]').waitFor();
+    await pickupLayout(page, false);
+    await page.click('#apply-layout');
+    await pickupLayout(page, true);
     await ready(page);
     await text(page, 'Unsaved changes');
     assert.equal(await page.inputValue('#tracking'), 'Unsaved');
-    await page.click('#standard');
-    await page.locator('[data-group=dispatch] [data-item=pickup]').waitFor();
+    await receive(page, 'Standard');
+    await pickupLayout(page, true);
+    await page.click('#apply-layout');
+    await pickupLayout(page, false);
     await ready(page);
-    assert.equal(await page.locator('#deferred, #entry-prompt').count(), 0);
+    assert.equal(await page.locator('[data-editor-unavailable], #entry-prompt').count(), 0);
     await page.click('#restore');
     await text(page, 'Changes discarded');
     assert.equal(await page.inputValue('#tracking'), 'NC-39015');
 }
 
+// Neither an ordinary rerender nor replacing EditContext is a new form initialization.
 async function shipmentDelivery(page) {
     await visit(page, 'Shipment');
     assert.equal(await page.locator('#personalize').count(), 0);
-    const pickup = group => page.locator('[data-group=' + group + '] [data-item=pickup]');
     for (const save of [false, true]) {
         await edit(page, '#tracking', 'New tracking');
-        await page.click('#dispatch');
-        await page.locator('#deferred').waitFor();
-        assert.equal(await pickup('dispatch').getAttribute('data-width'), '50');
+        await receive(page, 'Dispatch');
+        await pickupLayout(page, false);
         await page.click(save ? '#save' : '#restore');
-        await pickup('route').waitFor();
+        await text(page, save ? 'Record saved' : 'Changes discarded');
         await ready(page);
         assert.equal(await page.inputValue('#tracking'), save ? 'New tracking' : 'NC-39015');
-        assert.equal(await pickup('route').getAttribute('data-width'), '100');
-        await visit(page, 'Sales order');
-        await visit(page, 'Shipment');
-        await pickup('route').waitFor();
-        await page.click('#standard');
-        await pickup('dispatch').waitFor();
-        await ready(page);
+        await pickupLayout(page, false);
+        await reopenShipment(page);
+        await pickupLayout(page, true);
+        await receive(page, 'Standard');
+        await pickupLayout(page, true);
+        await reopenShipment(page);
+        await pickupLayout(page, false);
     }
 }
 
-// The same deferred update must survive a keyed screen replacement inside the prompt.
+// A decision to stay retains the current presentation, a new form reads the stored one.
 async function shipmentNavigation(page) {
     await visit(page, 'Shipment');
     for (const decision of ['discard', 'save-record']) {
         await edit(page, '#tracking', 'Local edit');
-        await page.click('#dispatch');
-        await page.locator('#deferred').waitFor();
+        await receive(page, 'Dispatch');
         await nav(page, 'Sales order');
         await page.click('#stay');
+        await page.locator('#entry-prompt').waitFor({ state: 'detached' });
         assert.equal(await page.inputValue('#tracking'), 'Local edit');
-        await page.locator('#deferred').waitFor();
+        await pickupLayout(page, false);
         await nav(page, 'Sales order');
         await page.click('#' + decision);
         await page.locator('#customer:enabled').waitFor();
         await visit(page, 'Shipment');
-        await page.locator('[data-group=route] [data-item=pickup][data-width="100"]').waitFor();
+        await pickupLayout(page, true);
         assert.equal(await page.inputValue('#tracking'), decision === 'discard' ? 'NC-39015' : 'Local edit');
-        assert.equal(await page.locator('#deferred').count(), 0);
-        await page.click('#standard');
-        await page.locator('[data-group=dispatch] [data-item=pickup]').waitFor();
+        await receive(page, 'Standard');
+        await page.click('#apply-layout');
+        await pickupLayout(page, false);
         await ready(page);
     }
     await edit(page, '#tracking', 'Replaced request');
-    await page.click('#dispatch');
-    await page.locator('#deferred').waitFor();
-    await page.click('#standard');
+    await receive(page, 'Dispatch');
+    await receive(page, 'Standard');
     await nav(page, 'Sales order');
     await page.click('#discard');
     await page.locator('#customer:enabled').waitFor();
     await visit(page, 'Shipment');
-    assert.equal(await page.locator('[data-group=dispatch] [data-item=pickup]').getAttribute('data-width'), '50');
+    await pickupLayout(page, false);
 }
 
 async function receivingMinimum(page) {
@@ -434,8 +455,7 @@ async function calendarOwnership(page) {
     await page.waitForFunction(id => !document.getElementById(id).inert, id);
 }
 
-// A pending application Save owns the business boundary. Only the newest
-// incoming revision should be submitted when the host reopens delivery.
+// Delivery during Save changes only the preference used at the next opening.
 async function shipmentDuringSave(page) {
     await visit(page, 'Shipment');
     await edit(page, '#tracking', 'After save');
@@ -445,16 +465,16 @@ async function shipmentDuringSave(page) {
         for (const id of ['dispatch', 'standard', 'dispatch'])
             document.getElementById(id).click();
     });
-    await page.locator('#deferred').waitFor();
-    await page.locator('[data-group=dispatch] [data-item=pickup]').waitFor();
+    await text(page, 'Dispatch on next open');
     await text(page, 'Record saved');
-    await page.locator('[data-group=route] [data-item=pickup]').waitFor();
     await ready(page);
+    await pickupLayout(page, false);
+    await reopenShipment(page);
+    await pickupLayout(page, true);
     assert.equal(await page.inputValue('#tracking'), 'After save');
-    assert.equal(await page.locator('#deferred').count(), 0);
 }
 
-// Dispatch is already presented, but its final release reply has not arrived.
+// Pause after the browser unlocks but before the application receives confirmation.
 async function pauseUnlock(page) {
     await page.evaluate(() => {
         const release = documents.release;
@@ -467,8 +487,7 @@ async function pauseUnlock(page) {
     });
 }
 
-// Failed validation must still release an eligible layout. A revoked draft
-// permission, by contrast, must be honored before the next presentation.
+// A validation failure or change in draft policy cannot replay a layout request.
 async function shipmentReleasePolicy(page) {
     await visit(page, 'Shipment');
     await page.check('#allow-draft');
@@ -476,48 +495,70 @@ async function shipmentReleasePolicy(page) {
     await pauseUnlock(page);
     await page.click('#save');
     await page.waitForFunction(() => !!window.resumeRelease);
-    await page.click('#dispatch');
-    await page.locator('#deferred').waitFor();
-    await page.evaluate(() => window.resumeRelease());
-    await page.locator('[data-group=route] [data-item=pickup]').waitFor();
-    await page.locator('#deferred').waitFor({ state: 'detached' });
-    await text(page, 'Enter a carrier.');
-    assert.equal(await page.inputValue('#carrier'), '');
-
-    await page.evaluate(() => { delete window.resumeRelease; });
-    await page.click('#standard');
-    await page.waitForFunction(() => !!window.resumeRelease);
+    await receive(page, 'Dispatch');
     await page.uncheck('#allow-draft');
-    await page.click('#dispatch');
-    await page.locator('#deferred').waitFor();
     await page.evaluate(() => window.resumeRelease());
-    // The dirty record keeps Standard until the user grants permission again.
+    await page.locator('#apply-layout:enabled').waitFor();
+    await text(page, 'Enter a carrier.');
+    await pickupLayout(page, false);
+    assert.equal(await page.inputValue('#carrier'), '');
     await nav(page, 'Sales order');
-    await page.locator('dialog:modal').waitFor();
     await page.click('#stay');
     await page.locator('#entry-prompt').waitFor({ state: 'detached' });
-    await page.locator('[data-group=dispatch] [data-item=pickup]').waitFor();
-    await page.locator('#deferred').waitFor();
     await page.check('#allow-draft');
-    await page.locator('[data-group=route] [data-item=pickup]').waitFor();
-    await page.locator('#deferred').waitFor({ state: 'detached' });
+    await page.locator('[data-documents][data-allow-draft]').waitFor();
+    await pickupLayout(page, false);
+    await page.click('#apply-layout');
+    await pickupLayout(page, true);
+    await text(page, 'Enter a carrier.');
+    assert.equal(await page.inputValue('#carrier'), '');
 }
 
 async function shipmentDuringRelease(page) {
     await visit(page, 'Shipment');
     await pauseUnlock(page);
-    await page.click('#dispatch');
+    await receive(page, 'Dispatch');
+    await page.click('#apply-layout');
     await page.waitForFunction(() => !!window.resumeRelease);
-    await page.locator('[data-group=route] [data-item=pickup]').waitFor();
-    await page.click('#standard');
-    await page.locator('#deferred').waitFor();
+    await pickupLayout(page, true);
+    await receive(page, 'Standard');
     await page.evaluate(() => window.resumeRelease());
-    await page.locator('[data-group=dispatch] [data-item=pickup][data-width="50"]').waitFor();
-    await page.locator('#deferred').waitFor({ state: 'detached' });
-    await ready(page);
-    await visit(page, 'Sales order');
+    await page.locator('#apply-layout:enabled').waitFor();
+    await pickupLayout(page, true);
+    await reopenShipment(page);
+    await pickupLayout(page, false);
+}
+
+// Standard is the same empty document on both arrivals. A live command must
+// apply exactly its own snapshot and cannot consume or reissue either arrival.
+async function shipmentSnapshot(page) {
+    await page.evaluate(() => {
+        const acquire = documents.acquire;
+        window.layoutCalls = 0;
+        documents.acquire = async (...args) => {
+            if (args[1] === 'Layout' && ++window.layoutCalls === 1)
+                await new Promise(resolve => window.resumeAcquire = resolve);
+            return acquire(...args);
+        };
+    });
     await visit(page, 'Shipment');
-    await page.locator('[data-group=dispatch] [data-item=pickup][data-width="50"]').waitFor();
+    await receive(page, 'Dispatch');
+    await reopenShipment(page);
+    await pickupLayout(page, true);
+    await pauseUnlock(page);
+    await receive(page, 'Standard');
+    await page.click('#apply-layout');
+    await page.waitForFunction(() => !!window.resumeAcquire);
+    await receive(page, 'Dispatch');
+    await page.evaluate(() => window.resumeAcquire());
+    await page.waitForFunction(() => !!window.resumeRelease);
+    await pickupLayout(page, false);
+    await receive(page, 'Standard');
+    await page.evaluate(() => window.resumeRelease());
+    await page.locator('#apply-layout:enabled').waitFor();
+    await reopenShipment(page);
+    await pickupLayout(page, false);
+    assert.equal(await page.evaluate(() => window.layoutCalls), 1);
 }
 
 // Test the actual reference wrappers with no DatePicker-specific module.
@@ -549,6 +590,10 @@ async function calendarDelivery(page) {
     const id = await trigger.getAttribute('aria-controls');
     await page.locator('[id="' + id + '"]').waitFor();
     await page.locator('#dispatch').evaluate(el => el.click());
+    await text(page, 'Dispatch on next open');
+    await pickupLayout(page, false);
+    assert.ok(await page.locator('[id="' + id + '"]').isVisible());
+    await page.locator('#apply-layout').evaluate(el => el.click());
     await page.locator('[data-group=route] [data-item=pickup]').waitFor();
     await ready(page);
     await page.waitForFunction(id => !document.getElementById(id)?.getClientRects().length, id);
@@ -585,13 +630,16 @@ async function calendarLock(page) {
 // A broken vendor association cannot be treated as a protected calendar.
 async function brokenCalendarLink(page) {
     for (const damage of ['unlinked', 'wrongRole']) {
-        for (const action of ['personalize', 'save', 'dispatch']) {
+        for (const action of ['personalize', 'save', 'apply-layout']) {
             if (damage !== 'unlinked' || action !== 'personalize') {
                 await page.reload();
                 await ready(page);
             }
-            const shipment = action === 'dispatch';
-            if (shipment) await visit(page, 'Shipment');
+            const shipment = action === 'apply-layout';
+            if (shipment) {
+                await visit(page, 'Shipment');
+                await receive(page, 'Dispatch');
+            }
             const trigger = page.locator('[aria-haspopup=dialog][aria-controls]').first();
             await trigger.click();
             await page.locator('body > [role=dialog]:visible').waitFor();
@@ -919,6 +967,45 @@ async function keyboardReversal(page) {
     assert.equal(JSON.parse(await page.inputValue('#generated')).components.reference.widthPercent, 51);
 }
 
+// Delay interop at both sides of the batch boundary. Reversing by one
+// point must start at the actual limit, even when the last step was partial.
+async function fractionalResize(page) {
+    await gestureBridge(page);
+    const field = page.locator('[data-select-item=reference]');
+    const examples = [
+        [99.5, 'Right', 100, 99],
+        [25.5, 'Left', 25, 26],
+        // This valid decimal becomes 100 in a JavaScript Number. Preserve the digits end to end.
+        ['99.99999999999999999999999999', 'Right', 100, 99]
+    ];
+    for (const [start, outward, limit, end] of examples) {
+        const inward = outward === 'Right' ? 'Left' : 'Right';
+        for (const hold of [null, 'BeginGesture', 'EndGesture']) {
+            await resize(page, 'reference', start);
+            await field.focus();
+            if (hold) await page.evaluate(name => {
+                window.resumeGesture = null;
+                window.bridgeFaults.push({ name, hold: true });
+            }, hold);
+            await field.press('Alt+Arrow' + outward);
+            if (hold) {
+                await page.waitForFunction(() => !!window.resumeGesture);
+                await page.keyboard.press('Alt+Arrow' + outward);
+            } else {
+                await width(page, 'reference', limit);
+                await page.locator('.property-panel fieldset:enabled').waitFor();
+            }
+            await page.keyboard.press('Alt+Arrow' + inward);
+            if (hold) await page.evaluate(() => window.resumeGesture());
+            await width(page, 'reference', end);
+            await page.locator('.property-panel fieldset:enabled').waitFor();
+            await finish(page, true);
+            const json = await page.inputValue('#generated');
+            assert.equal(json.match(/"reference":\{"widthPercent":([\d.]+)/)?.[1], String(end));
+        }
+    }
+}
+
 async function displayNames(page) {
     for (const native of [false, true]) {
         if (native) {
@@ -942,6 +1029,78 @@ async function displayNames(page) {
     await page.click('#personalize');
     await page.getByRole('button', { name: 'Select Packaging intact', exact: true }).waitFor();
     await finish(page, false);
+}
+
+async function popupScope(page) {
+    await page.click('#switch');
+    await page.locator('input[type=date]:enabled').waitFor();
+    assert.equal(await page.locator('[data-sivas-popup-guard]').count(), 0);
+    // A failed guard must prevent editing a guarded form without blocking navigation.
+    await page.route(url => url.pathname.endsWith('/SivasPopupGuard.razor.js'), route =>
+        route.fulfill({ contentType: 'text/javascript', body: 'export function connect() { throw Error("offline"); }' }));
+    await page.reload();
+    await text(page, 'Retry');
+    assert.equal(await page.locator('[data-sivas-business]').count(), 0);
+    await visit(page, 'Receiving checklist');
+    assert.equal(await page.locator('[data-sivas-popup-guard]').count(), 0);
+    await page.click('#personalize');
+    await finish(page, false);
+}
+
+// A linked portal may already be under body and hidden when the lock starts.
+// Exercise a style-only reveal and one that races the unlock in the same turn.
+async function latePopup(page) {
+    await page.evaluate(async () => {
+        const { connect } = await import('./_content/Sivas.Personalization.PopupGuard/SivasPopupGuard.razor.js');
+        const host = document.createElement('div');
+        host.dataset.sivasPopupGuard = '';
+        host.innerHTML = '<fieldset data-sivas-business><button aria-haspopup="dialog" aria-controls="late" aria-expanded="false"></button></fieldset>';
+        const root = host.firstChild;
+        const panel = document.createElement('button');
+        panel.id = 'late';
+        panel.role = 'dialog';
+        panel.style.cssText = 'display:none;position:fixed;top:10px;left:10px;z-index:10000;padding:12px';
+        panel.textContent = 'Late panel';
+        document.body.append(host, panel);
+        const guard = connect(host, 'late');
+        window.latePopup = { guard, root, panel, clicks: 0, escapes: 0 };
+        panel.onclick = () => window.latePopup.clicks++;
+        panel.onkeydown = event => {
+            if (event.key === 'Escape') window.latePopup.escapes++;
+        };
+    });
+    for (const race of [false, true]) {
+        await page.evaluate(() => window.latePopup.root.disabled = true);
+        await page.waitForFunction(() => window.latePopup.panel.inert);
+        const count = race ? 2 : 1;
+        await page.evaluate(race => {
+            const { panel, root } = window.latePopup;
+            panel.style.display = 'block';
+            if (race) {
+                root.firstChild.setAttribute('aria-expanded', 'true');
+                root.disabled = false;
+                panel.click();
+            }
+        }, race);
+        await page.waitForFunction(expected => window.latePopup.escapes === expected, count);
+        if (!race) await page.evaluate(() => window.latePopup.root.disabled = false);
+        const box = await page.locator('#late').boundingBox();
+        await page.mouse.click(box.x + 5, box.y + 5);
+        assert.deepEqual(await page.evaluate(() => {
+            const { panel, guard } = window.latePopup;
+            panel.click();
+            return [panel.inert, window.latePopup.clicks, window.latePopup.escapes, guard.trySetEnabled(false)];
+        }), [true, 0, count, false]);
+        await page.evaluate(() => window.latePopup.panel.style.display = 'none');
+        await page.waitForFunction(() => !window.latePopup.panel.inert);
+    }
+    await page.evaluate(() => {
+        const { root, panel } = window.latePopup;
+        root.firstChild.setAttribute('aria-expanded', 'false');
+        panel.style.display = 'block';
+    });
+    await page.click('#late');
+    assert.equal(await page.evaluate(() => window.latePopup.clicks), 1);
 }
 
 // No style, class or hidden mutation accompanies the last frame of this CSS animation.
@@ -1003,13 +1162,13 @@ async function popupNoExpansion(page) { await animatedPopup(page, 'absent'); }
 async function popupReopened(page) { await animatedPopup(page, 'reopen'); }
 async function popupRemovedExpansion(page) { await animatedPopup(page, 'removed'); }
 
-const cases = [focusFailure, ownerStartup, inputDuringAcquisition, gestureRecovery, keyboardBurst, keyboardReversal,
-    displayNames, animatedPopup, popupNoExpansion, popupRemovedExpansion, popupReopened,
+const cases = [focusFailure, ownerStartup, inputDuringAcquisition, gestureRecovery, keyboardBurst, keyboardReversal, fractionalResize,
+    displayNames, popupScope, latePopup, animatedPopup, popupNoExpansion, popupRemovedExpansion, popupReopened,
     dirtyNavigation, adapterReplay, layoutTransfer, checklistIsolation, shipmentDelivery,
     shipmentNavigation, shipmentDraftPolicy, receivingMinimum, browserDirtyStatus, retainedBrowserInput, decisionFocus,
     dateMinimum, calendarOwnership, calendarLock, calendarPreview, calendarDelivery, shipmentDuringSave,
     calendarDuringAcquisition, calendarClearDuringAcquisition, modalDecision, brokenCalendarLink,
-    shipmentDuringRelease, shipmentReleasePolicy, manualUnlock,
+    shipmentDuringRelease, shipmentReleasePolicy, shipmentSnapshot, manualUnlock,
     acquireFailure, releaseFailure, decisionFocusFailure, incompleteNativeDate];
 async function run() {
     const names = process.argv.slice(2);

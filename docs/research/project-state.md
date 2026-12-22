@@ -1,6 +1,6 @@
 # Project state
 
-**Layer 3 and Layer 4 audit resolved · [Reference workflow and verification](application-readiness.md#layer-3-and-layer-4-audit)**
+**Full stack audit · [External layout policy and verification](application-readiness.md#full-stack-audit)**
 
 ## Current decision
 
@@ -8,17 +8,17 @@
 
 **Sizing.** Keep WEB-003 and JSON v1. [WEB-075 and WEB-076](sivas-web-requirements.md#planned-sizing) specify optional grid snapping and responsive stacking. Both are planned Layer 2 work. Existing screens retain percentage or automatic widths and natural wrapping.
 
-**Lifecycle.** Layer 4 finishes active editing, manages detached UI and pending business callbacks, and chooses when to apply incoming layouts. A clean record is optional. The sample order uses a modal decision and a final browser check. A single application lock covers record operations, clean departure and incoming layouts. Layer 2 owns layout operations, exposes personalization state and isolates direct interaction and submission during preview. Layer 3 registers fields and forwards the underlying control's API. See the [requirements](sivas-web-requirements.md#personalization-mode), [transition policy](scope-and-architecture.md#form-transition-policy), [form markup](scope-and-architecture.md#form-markup) and [acceptance criteria](acceptance-criteria.md#form-lifecycle-responsibility).
+**Lifecycle.** Layer 4 finishes active editing, manages detached UI and pending business callbacks, and chooses when to apply incoming layouts. A clean record is optional. The sample order uses a modal decision and a final browser check. By default, the next form initialization reads the latest external preference. The sample locks record operations, clean departure and explicit **Apply now** requests. Receiving preferences requires no application lock. Layer 2 owns layout operations, exposes personalization state and isolates direct interaction and submission during preview. Layer 3 registers fields and forwards the underlying control's API. See the [requirements](sivas-web-requirements.md#personalization-mode), [transition policy](scope-and-architecture.md#form-transition-policy), [form markup](scope-and-architecture.md#form-markup) and [acceptance criteria](acceptance-criteria.md#form-lifecycle-responsibility).
 
 **Rendering decision.** [EXP-019 is closed](experiments/EXP-019-editor-identity.md#closure). Keep the existing nested renderer. Named slots preserved editor instances and geometry, but the framework would still need lifecycle safeguards alongside additional Shadow DOM and JavaScript. The comparison remains available for regression checks.
 
-**Current implementation.** [SivasForm](../../src/Sivas.Personalization.Blazor/SivasForm.razor.cs) exposes `CanPersonalize`, `IsPersonalizing` and [explicit delivery](../../src/Sivas.Personalization.Blazor/SivasForm.Delivery.cs). The [reference application](../../README.md#run-the-reference-application) owns scheduling, dirty policy and external panels. See the [before-and-after comparison](application-readiness.md#before-and-after). The [prior migration](lifecycle-migration.md) and historic checks below cover older lifecycle behavior.
+**Current implementation.** [SivasForm](../../src/Sivas.Personalization.Blazor/SivasForm.razor.cs) exposes `CanPersonalize`, `IsPersonalizing` and [explicit delivery](../../src/Sivas.Personalization.Blazor/SivasForm.Delivery.cs). The [reference application](../../README.md#run-the-reference-application) owns preference storage, dirty policy and external panels. See the [before-and-after comparison](application-readiness.md#before-and-after). The [prior migration](lifecycle-migration.md) and historic checks below cover older lifecycle behavior.
 
 **Historical boundary.** The [MVP 01 closeout](mvp-01-closeout.md#fourth-audit-verification) and first four audits describe the original workflow. The [historical forms](../../experiments/Mvp01/) and [form contract checks](../../README.md#form-contract-checks) preserve the baselines.
 
 ### Current verification
 
-The [audit corrections and regression results](application-readiness.md#layer-3-and-layer-4-audit) cover 2,588 distinct cases. The Release build passed across 48 projects. All 31 current form cases passed. All 39 reference application cases passed on development and published hosts.
+The [full stack audit and regression results](application-readiness.md#full-stack-audit) cover 2,594 distinct cases. All 48 Release projects built. All 33 current form cases passed. All 43 reference cases passed on development and published hosts.
 
 The [six shipping consumers](../../README.md#web-067-architecture-checks) exercise the renderer, the Native adapters and the Radzen adapters, each with and without the configurator. The checks compare project origins and Release assemblies. Automatic ID allocation works independently of the preview module. The first permitted preview request loads isolation.
 

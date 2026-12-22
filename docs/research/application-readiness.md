@@ -11,7 +11,7 @@
 | `LayoutReadiness` and an asynchronous reservation | Finish conflicting work before requesting preview. Pass an optional, synchronous `CanPersonalize` predicate. Omitting it allows entry whenever the layout engine is available. |
 | `Locked` | Read `IsPersonalizing` from entry through release. Use `IsPreviewing` for the editable layout and `IsBusy` for layout availability. |
 | `RunEditorChangeAsync`, `Editors`, `EditorReadiness` and draft registration | Use ordinary events and bindings. The host tracks only business work that can conflict with the change. |
-| `ReceiveAsync(layout, revision)`, `Deferred` and `LayoutName` | Select the current document in the application and await `TryApplyLayoutAsync(layout)`. Keep any pending layout and notice in the host. |
+| `ReceiveAsync(layout, revision)`, `Deferred` and `LayoutName` | Store the current preference by scope and supply it through `Initial` at the next opening. Use `TryApplyLayoutAsync(layout)` only for an explicit update of an open form. |
 | Standalone session with acquisition and settlement callbacks | Construct `PersonalizationSession(initial, canPersonalize)` with an optional predicate and supply it to one mounted screen. The standalone host provides preview isolation. |
 | Tracked native and Radzen events, automatic calendar fallback | Use direct forwarding. Close detached panels, refuse entry or opt into [PopupGuard](../../src/Sivas.Personalization.PopupGuard/README.md) for supported panels. |
 
@@ -34,21 +34,22 @@ Check `IsPersonalizing` before starting an incompatible action. For work already
 
 ## Applying an incoming layout
 
-The caller establishes readiness before [explicit delivery](../../src/Sivas.Personalization.Blazor/SivasForm.Delivery.cs) and maintains it until the call completes. No preview, permission callback, automatic business lock or layout Save occurs. Call from the renderer context, using `InvokeAsync` for external notifications. A typical host can keep the latest complete snapshot per screen.
+**Default.** Store the latest applicable layout in Layer 4. Supply it to `Initial` when the user next opens the form. Keep the key stable as preferences arrive. There is no need to observe editing, take a lock or reload the page to receive a preference. A local layout Save still applies immediately. Do not defer access changes.
+
+**Apply now.** For an immediate update, capture the selected document before acquiring the application's lock. Keep the form safe through [presentation](../../src/Sivas.Personalization.Blazor/SivasForm.Delivery.cs). No preview, permission callback, automatic business lock or layout Save occurs. Do not clear the stored preference on completion. It may have changed during the operation.
 
 ```csharp
-if (_pending is { } next && await _form.TryApplyLayoutAsync(next))
-{
-    if (ReferenceEquals(_pending, next)) _pending = null;
-}
+// On the renderer context, with the application already ready for this operation.
+var selected = screen.Layout;
+bool applied = await form.TryApplyLayoutAsync(selected);
 ```
 
 - A successful call means the current screen presented the layout under its current restrictions. Layer 1 can reject individual overrides. Inspect diagnostics separately.
-- A busy, previewing, unmounted or replaced target returns `false`. A candidate belongs to its original screen until accepted. Save and Cancel never retry it. Choose a new delivery point or discard it.
+- A busy, previewing, unmounted or replaced target returns `false`. Save and Cancel never retry a refused layout. The application may offer another explicit attempt.
 - Use `TryUpdateStructureAsync` for a controlled declaration change. A refused entry skips the action. The application owns changes it has already made if the target is replaced mid-operation.
 - `Initial` seeds a mounted scope. Change the form key to start a new preference scope. When replacing only the edit context, mount the new record before sending a layout intended for it.
 
-The [workspace](../../samples/Sivas.Personalization.Reference/Components/Workspace.razor.cs) requires a clean sales order, permits an unsaved checklist and receives shipment changes without a configurator. The shipment retains its latest preference across navigation, including changes arriving during record Save. The application protects its own business operations and selects the optional guard. The [native](../../src/Sivas.Personalization.Native/README.md) and [Radzen](../../src/Sivas.Personalization.Radzen/README.md) adapters require no callback registration or custom scripts.
+The [workspace](../../samples/Sivas.Personalization.Reference/Components/Workspace.razor.cs) requires a clean sales order, permits an unsaved checklist and receives shipment changes without a configurator. Shipment simulates ordered arrivals and keeps the latest preference in memory across navigation. Reloading the site clears the sample. A production host must select the authoritative revision for each user and screen and persist it as required. Only the Radzen order and Shipment use the optional popup guard. The [native](../../src/Sivas.Personalization.Native/README.md) and [Radzen](../../src/Sivas.Personalization.Radzen/README.md) adapters require no callback registration or custom scripts.
 
 ## Before and after
 
@@ -76,7 +77,36 @@ Keeping previous behavior reproducible adds five non-packable [historical projec
 
 ## Verification
 
+### Full stack audit
+
+The default path is now **receive, store, reopen**. This removes the application's automatic retry loop and its comparison of layout object identities. The public API and layout JSON stay unchanged.
+
+| Area | Permanent regression evidence |
+|---|---|
+| WEB-008, WEB-056 · External preferences | [Shipment cases](../../checks/Reference/browser.cjs) cover clean and dirty records, Save, Discard, navigation, failed validation and a change of draft policy. `shipmentSnapshot` interleaves Standard, Dispatch and Standard across the lock. `shipmentDuringRelease` checks that the next preference survives an earlier command. |
+| WEB-055, WEB-057 · Recovery | [obsoleteReadRecovery and sharedRetryRecovery](../../checks/Reference/lifecycle.cjs) replace the owner of a failed read, both alone and while a form release still requires Retry. |
+| WEB-072 · Optional guard | [latePopup and popupScope](../../checks/Reference/browser.cjs) cover a hidden portal revealed during a lock, an unlock in the same browser turn and navigation when the guard cannot start. |
+| WEB-017, WEB-018 · Keyboard resizing | [fractionalResize](../../checks/Reference/browser.cjs) compares paced and buffered reversals at both limits. It checks the raw JSON number for a starting width just below 100% that would round to 100 as a JavaScript number. |
+
+**Verification.** All 2,594 distinct cases passed. The [reproduction procedure](#reproduction) includes both runs of the reference application. Each reference case counts once.
+
+| Suite | Passed |
+|---|---:|
+| Core, Native and Radzen | 101 |
+| Shipping form lifecycle and WEB-067 consumers | 44 |
+| Reference application, development and published | 43 |
+| Historical form contracts | 42 |
+| EXP-003 through EXP-006 | 477 |
+| EXP-007 variants and placement | 1,246 |
+| EXP-008 through EXP-016 | 641 |
+
+The 48-project Release build passed. The six packages matched the published library DLLs and all five library modules. Compiler rejection, dependency, numeric publish and trimmed forwarding checks passed. The historical forwarding variants retain their [documented diagnostics](experiments/EXP-017-trimming.md#diagnostics). AOT remains outside scope. The 17 historical control outcomes and 72 EXP-019 observations are separate from the case total.
+
+The parallel [EXP-012](experiments/EXP-012-business-popups.md) run timed out during the calendar click at the end of `protect-owner`. All 69 cases passed in isolation with the original timeout. The reference checks passed on both hosts, including the extended precision case.
+
 ### Layer 3 and Layer 4 audit
+
+These results describe the prior application workflow. The [full stack audit](#full-stack-audit) supersedes its automatic shipment delivery policy.
 
 The [reference order](../../samples/Sivas.Personalization.Reference/Components/Workspace.razor) requires a clean record. The checklist permits drafts and the shipment has a user-selectable policy. The application owns all three choices. The public framework API, the two adapter libraries and layout JSON are unchanged.
 

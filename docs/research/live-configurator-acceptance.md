@@ -16,6 +16,7 @@ Repeat the interaction checks with native Blazor and composed Radzen editors. Us
 | From Quantity’s right edge, move 4 CSS px, then reach 5 CSS px and drag from 75% to 40%. Use the resize arrow-key shortcut to reach 41% and return. Change the group’s rendered width. | The width preview starts at 5 CSS px, follows the pointer and shows a live percentage. Each key step changes one percentage point. At 40% the field occupies 40% of its current group at both sizes. |
 | Begin at 50%. Hold the start reply, press Alt+Right then Alt+Left, and press Alt+Right during the end request. | The opposing keys publish no change. The last step reaches 51% with focus retained and Save exports 51%. Cancellation or a newer publication still invalidates queued steps. |
 | Drag past a 25% minimum and a 50% destination maximum. Repeat using the keyboard. | The preview and accepted width stop at the respective boundary. No out-of-range request is produced. |
+| At 99.5% with a 100% maximum press Right twice then Left. At 25.5% with a 25% minimum reverse the directions. Repeat near 100% with `99.99999999999999999999999999`. Use the resize shortcut and pause gesture start or completion. | Both the presented and exported widths match paced input at 99% and 26% respectively. Check the exact JSON number before JavaScript conversion. The extra outward key has no effect at the limit. |
 | Start with an automatically sized field. Start and cancel a drag, then resize and reset its width. | The resize starts at the rendered width without a jump. Cancel preserves automatic sizing. A completed resize sets an explicit percentage. Reset removes the override and restores automatic sizing within current limits. |
 | Enlarge a field until its neighbor wraps, then shrink it. | The other fields retain their configured widths and logical order throughout. |
 | Complete one resize, start another and press Escape. Then test layout Cancel and Save in separate sessions. | Escape restores the width at gesture start and stays in the configurator. Cancel restores the entry preferences. Save keeps the completed change, which survives export and reapplication. |
@@ -207,6 +208,7 @@ The [EXP-015](experiments/EXP-015-datepicker-delegation.md) fallback was part of
 | Build hosts with neither library, PopupGuard alone, Configurator alone and both. Inspect dependencies, static assets and requests. | Each add-on loads only in opted-in hosts. The guard depends only on the Blazor library. No adapter is required. |
 | Explicitly protect linked date and list panels through the application. Omit the guard in a host that closes panels first. | Both policies work without editor-specific personalization scripts. Only Layer 4 decides whether search or date input is unfinished. |
 | Delay or fail guard startup. Retry and try a second owner. | A host relying on protection withholds affected actions until confirmed. Retry restores one owner. Unrelated forms remain usable. |
+| Lock with an existing hidden linked panel. Reveal it by style alone, then repeat in the same browser turn as unlock. | No Escape while hidden. Request dismissal once per opening and block activation through the last visible frame. Allow normal interaction again after hiding or an explicit reopening after unlock. |
 | Request removal during an open popup, held operation or preview. Toggle either add-on at rest. | The application maintains its protection policy through dismissal or refuses the switch. Later activations have no stale owners. |
 
 ### Unified popup protection
@@ -243,12 +245,14 @@ These are Layer 4 integration checks. The host chooses how to protect business a
 | Check | Expected outcome |
 |---|---|
 | Apply a layout with and without the configurator. Compare an integrated form and standalone session. | An accepted request completes after presentation. No preview permission callback, automatic business check, editor registration, prompt or layout Save. |
+| Receive a new preference during a record operation, change the draft policy and rerender. Reopen the same screen. | The current form stays unchanged. Its next initialization reads the latest applicable preference. No permission toggle, unlock or completion initiates a layout change. |
+| Initiate **Apply now**, then replace the stored preference during acquisition and again during release. | Only the chosen snapshot is submitted. The next initialization reads the latest preference even when it reuses an earlier document instance. |
 | Send revisions 1, 2 and a late 1 to an application that defers while editing. Finish a paused Save. | The host retains the relevant revision for this scope. Completion alone applies nothing. Explicitly delivering 2 applies it once. |
 | Attempt delivery and a structural change during preview. Save or cancel, wait, then issue a fresh request. | Competing requests report refusal. No deferred mutation on exit. Only the fresh request changes the layout. |
 | Leave unsaved data and a validation error. Compare a host that permits delivery with one that waits until editing finishes. | The host decides whether to call. The renderer never infers eligibility. Only the application can promise to preserve transient text. |
 | In a strict application, try editing or starting a business operation during delivery and presentation. Repeat with an open detached popup. | The host covers the entire interval, including any external panel. No preview guard is needed for delivery. |
 | Replace the record or preference scope, navigate away or dispose during presentation. Deliver a late reply. | No obsolete operation changes the replacement, resumes navigation or carries a queued revision into another scope. |
-| Fail presentation and retry recovery. | Report the failure separately from a busy refusal. No duplicate layout publication, business callback or spontaneous delivery. |
+| Fail presentation and retry recovery. Retire a failed screen while another operation waits. | Report the failure separately from a busy refusal. Only live operations retain Retry. No duplicate layout publication, business callback or spontaneous delivery. |
 
 ### Personalizer UI
 

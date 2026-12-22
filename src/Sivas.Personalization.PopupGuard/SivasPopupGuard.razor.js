@@ -81,11 +81,8 @@ function protect(root) {
     const held = new Map();
     const listeners = new AbortController();
     const watch = new MutationObserver(sync);
-    const closing = new MutationObserver(sync);
-    // CSS can finish hiding a portal without changing another attribute.
-    const visibility = new ResizeObserver(() => {
-        if (!disposed && !locked()) release();
-    });
+    // CSS can show or finish hiding a portal without changing another attribute.
+    const visibility = new ResizeObserver(() => sync(watch.takeRecords()));
     let disposed = false;
 
     // The related list can be nested inside a detached panel. Accept a
@@ -120,59 +117,62 @@ function protect(root) {
         }
     }
 
+    function hold(panel) {
+        panel.inert = true;
+        const observer = new MutationObserver(records => {
+            if (records.some(change => change.attributeName === 'inert')) release(panel, true);
+            else sync(watch.takeRecords());
+        });
+        observer.observe(panel, { attributeFilter: ['inert', 'class', 'style', 'hidden'] });
+        visibility.observe(panel);
+        held.set(panel, { observer, dismissing: false });
+    }
+
+    function release(panel, preserveInert = false) {
+        const { observer } = held.get(panel);
+        // A new application claim may still be waiting for observer delivery.
+        const changed = observer.takeRecords().some(change => change.attributeName === 'inert');
+        observer.disconnect();
+        visibility.unobserve(panel);
+        held.delete(panel);
+        if (!preserveInert && !changed) panel.inert = false;
+    }
+
     function sync(records) {
         if (disposed) return;
         remember(records);
-        if (!locked()) {
-            // A new explicit expansion can reopen the same portal before it finishes hiding.
-            for (const change of records) {
+        if (locked()) {
+            for (const panel of panels())
+                if (!held.has(panel) && !panel.inert) hold(panel);
+        } else {
+            // Only an explicit expansion after unlock can reopen a closing panel.
+            for (let i = records.length - 1; i >= 0; i--) {
+                const change = records[i];
+                if (change.target === root && (change.attributeName === 'disabled' || change.attributeName === 'inert'))
+                    break;
                 if (change.attributeName !== 'aria-expanded' || change.oldValue === 'true' ||
                     change.target.getAttribute('aria-expanded') !== 'true') continue;
                 const target = document.getElementById(change.target.getAttribute('aria-controls'));
                 const panel = target?.closest('body > *');
-                const claim = held.get(panel);
-                if (claim && change.target.closest(region) === root &&
-                    target.role === change.target.getAttribute('aria-haspopup')) claim.dismissing = false;
-            }
-            release();
-            return;
-        }
-        for (const panel of panels()) {
-            if (held.has(panel) || panel.inert) continue;
-            // Block first. Escape asks the popup to close through its own
-            // handler, without bubbling to a surrounding application dialog.
-            panel.inert = true;
-            const ownership = new MutationObserver(() => {
-                ownership.disconnect();
-                visibility.unobserve(panel);
-                held.delete(panel);
-            });
-            ownership.observe(panel, { attributeFilter: ['inert'] });
-            const claim = { ownership, dismissing: panel.getClientRects().length > 0 };
-            held.set(panel, claim);
-            if (claim.dismissing) {
-                const escape = new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', cancelable: true });
-                dismissals.add(escape);
-                panel.dispatchEvent(escape);
+                if (held.has(panel) && change.target.closest(region) === root &&
+                    target.role === change.target.getAttribute('aria-haspopup')) release(panel);
             }
         }
-    }
 
-    // Dismissal is owned by the panel we sent Escape to. Its trigger may omit
-    // aria-expanded, drop the attribute or disappear before the animation ends.
-    function release(force = false) {
-        closing.disconnect();
-        for (const [panel, { ownership, dismissing }] of held) {
-            if (!force && dismissing && panel.isConnected && panel.getClientRects().length) {
-                visibility.observe(panel);
-                closing.observe(panel, { attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
+        // A hidden panel can open during the lock, even just before unlock.
+        // Check the panel itself because its trigger can disappear during dismissal.
+        for (const [panel, claim] of held) {
+            if (!panel.isConnected || !panel.getClientRects().length) {
+                if (!panel.isConnected || !locked()) release(panel);
+                else claim.dismissing = false;
                 continue;
             }
-            visibility.unobserve(panel);
-            held.delete(panel);
-            const changed = ownership.takeRecords().length > 0;
-            ownership.disconnect();
-            if (!changed) panel.inert = false;
+            if (claim.dismissing) continue;
+            claim.dismissing = true;
+            // Ask the popup to close without bubbling to a surrounding application dialog.
+            const escape = new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', cancelable: true });
+            dismissals.add(escape);
+            panel.dispatchEvent(escape);
         }
     }
 
@@ -197,7 +197,7 @@ function protect(root) {
         watch.disconnect();
         visibility.disconnect();
         listeners.abort();
-        release(true);
+        for (const panel of held.keys()) release(panel);
     }
 
     for (const name of ['pointerdown', 'mousedown', 'click', 'beforeinput', 'input',
@@ -211,7 +211,7 @@ function protect(root) {
     return {
         busy() {
             // A switch can beat delivery of the resize notification.
-            if (!locked() && held.size) release();
+            if (!locked() && held.size) sync(watch.takeRecords());
             return held.size > 0 || [...panels()].some(panel => panel.getClientRects().length);
         },
         dispose

@@ -20,9 +20,11 @@ public partial class Workspace
     private Screen _active = default!;
     private Document _draft = default!;
     private EditContext _context = default!;
-    private SivasForm _form = default!;
+    private SivasForm? _form;
     private bool _native, _saving;
-    private LayoutDocument? _pendingLayout;
+    private static readonly LayoutDocument Dispatch = PersonalizationJson.Read("""
+        {"version":1,"components":{"pickup":{"container":"route","widthPercent":100}}}
+        """);
     private string _status = "", _import = "";
     private string? _export, _error, _notice;
     private IReadOnlyList<LayoutDiagnostic> _diagnostics = [];
@@ -81,41 +83,41 @@ public partial class Workspace
         try { _pendingInput = await JS.InvokeAsync<bool>("documents.focus", _root, false); }
         catch (Exception ex) when (InteropFailed(ex)) { /* Editing can continue without focus. */ }
         finally { _working = false; }
-        await ApplyPendingAsync();
     }
 
     private Task ReviewAsync(LayoutDocument _) => RunAsync(Operation.Review, new(null, false));
-    private Task OpenAsync(Screen next, bool native) => next == _active && native == _native
-        ? Task.CompletedTask : RunAsync(Operation.Leave, new(next, native));
+    private Task OpenAsync(Screen next, bool native)
+    {
+        if (next == _active && native == _native) return Task.CompletedTask;
+        if (_form != null) return RunAsync(Operation.Leave, new(next, native));
+
+        // Popup protection may still be starting. No editors have mounted yet.
+        Open(next, native);
+        return Task.CompletedTask;
+    }
+
     private Task SubmitAsync() => RunAsync(Operation.Save);
 
-    // Serialize application work. Recheck the latest delivery and the current
-    // policy after unlock, including after failed validation or a lost reply.
+    // Only an explicit command enters the application lock. A received layout
+    // can replace the next opening's preference while this command is in flight.
     private async Task RunAsync(Operation operation, Decision? choice = null)
     {
-        if (_working || _cleanup != null || _form.IsPersonalizing) return;
+        if (_working || _cleanup != null || _form == null || _form.IsPersonalizing) return;
         var answer = operation is Operation.Save or Operation.Discard ? choice : null;
         if (!ReferenceEquals(_decision, answer)) return;
+        if (_form.IsBusy)
+        {
+            _notice = Retry;
+            return;
+        }
 
         _working = true;
         try
         {
-            do
-            {
-                if (_form.IsBusy)
-                {
-                    _notice = Retry;
-                    return;
-                }
-                var pending = _pendingLayout;
-                var token = ++_sequence;
-                if (await TryAcquireAsync(operation, choice, token))
-                    await ExecuteAsync(operation, choice, token);
-                // Never reissue a refused request. Each new arrival gets its own lock.
-                if (operation == Operation.Layout && ReferenceEquals(pending, _pendingLayout)) return;
-                operation = Operation.Layout;
-                choice = null;
-            } while (_pendingLayout != null && ReadyForLayout);
+            var requested = _active.Layout;
+            var token = ++_sequence;
+            if (await TryAcquireAsync(operation, choice, token))
+                await ExecuteAsync(operation, choice, token, requested);
         }
         finally { _working = false; }
     }
@@ -147,6 +149,7 @@ public partial class Workspace
             {
                 "calendar" => "Cannot protect the calendar. Close it and try again.",
                 "invalid" => "Enter a complete, valid date before saving.",
+                "pending" when operation == Operation.Layout => "Finish editing and save or discard changes before applying the layout.",
                 "pending" => "Finish editing the current field and try again.",
                 _ => Retry
             };
@@ -154,7 +157,7 @@ public partial class Workspace
         return false;
     }
 
-    private async Task ExecuteAsync(Operation operation, Decision? choice, long token)
+    private async Task ExecuteAsync(Operation operation, Decision? choice, long token, LayoutDocument requested)
     {
         var completed = false;
         var leaving = false;
@@ -163,9 +166,8 @@ public partial class Workspace
             switch (operation)
             {
                 case Operation.Layout:
-                    if (!ReadyForLayout || _pendingLayout is not { } next) return;
-                    if (await _form.TryApplyLayoutAsync(next) && ReferenceEquals(_pendingLayout, next))
-                        _pendingLayout = null;
+                    if (!ReadyForLayout || _form == null || !await _form.TryApplyLayoutAsync(requested))
+                        _notice = "Layout unchanged. Finish editing and try again.";
                     break;
                 case Operation.Leave when Dirty:
                     _decision = choice;
@@ -212,7 +214,6 @@ public partial class Workspace
         _working = true;
         try { await ReleaseAsync(cleanup); }
         finally { _working = false; }
-        await ApplyPendingAsync();
     }
 
     private async Task ReleaseAsync(Unlock cleanup)
@@ -235,8 +236,7 @@ public partial class Workspace
         _decision = null;
         _pendingInput = false;
         _notice = null;
-        // An incoming shipment layout is already stored on that screen for its next mount.
-        _pendingLayout = null;
+        _form = null;
         _active = screen;
         _native = native;
         _import = "";
@@ -251,22 +251,12 @@ public partial class Workspace
     {
         var layout = PersonalizationJson.Read(_import);
         _error = layout.Diagnostics.FirstOrDefault(d => d.Severity == DiagnosticSeverity.Error)?.Message;
-        if (_error == null) await _form.PreviewAsync(layout);
+        if (_error == null && _form != null) await _form.PreviewAsync(layout);
     }
 
-    private Task PermitShipmentDraft() => _allowShipmentDraft ? ApplyPendingAsync() : Task.CompletedTask;
-
-    // The application retains the latest incoming preference even across navigation.
-    private Task DeliverAsync(bool dispatch)
+    // Initial is read once by each SivasForm. Receiving a preference is storage only.
+    private void ReceiveLayout(bool dispatch)
     {
-        _pendingLayout = _active.Layout = dispatch
-            ? PersonalizationJson.Read("""
-                {"version":1,"components":{"pickup":{"container":"route","widthPercent":100}}}
-                """)
-            : LayoutDocument.Empty;
-        return ApplyPendingAsync();
+        if (_draft is Shipment) _active.Layout = dispatch ? Dispatch : LayoutDocument.Empty;
     }
-
-    private Task ApplyPendingAsync() => _pendingLayout != null && CanPersonalize()
-        ? RunAsync(Operation.Layout) : Task.CompletedTask;
 }

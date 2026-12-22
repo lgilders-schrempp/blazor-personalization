@@ -93,8 +93,9 @@ internal sealed class ConfiguratorState
         Changed?.Invoke();
     }
 
+    // The target identifies a destination group for moves or the last crossed limit for resizes.
     internal async Task<bool> CompleteAsync(object owner, long version, int delta, int automaticStart,
-        string? group, int? position)
+        string? target, int? position)
     {
         if (_gesture != owner)
             return false;
@@ -105,23 +106,30 @@ internal sealed class ConfiguratorState
             LayoutEdit edit;
             if (_kind == "resize")
             {
-                decimal start = field.Width ?? automaticStart;
                 decimal minimum = field.Minimum == 0 ? Math.Min(1, field.Maximum) : field.Minimum;
-                decimal value = Math.Clamp(start + delta, minimum, field.Maximum);
+                decimal? start = target switch
+                {
+                    null => field.Width ?? automaticStart,
+                    "minimum" => minimum,
+                    "maximum" => field.Maximum,
+                    _ => null
+                };
+                if (start == null) return false;
                 // Opposite keys can cancel before submission. A current, unchanged
                 // batch completes successfully without publishing a layout.
-                if (delta == 0) return true;
+                if (target == null && delta == 0) return true;
+                decimal value = Math.Clamp(start.Value + delta, minimum, field.Maximum);
                 if (value == field.Width)
                     return false;
                 edit = new LayoutEdit.Width(value);
             }
-            else if (group != null)
+            else if (target != null)
             {
                 // Empty denotes the unnamed original group. Null is reserved for an in-place reorder.
-                string? target = group.Length == 0 ? null : group;
-                if (field.Group == target || !field.CanMove)
+                string? group = target.Length == 0 ? null : target;
+                if (field.Group == group || !field.CanMove)
                     return false;
-                edit = new LayoutEdit.Move(target, position);
+                edit = new LayoutEdit.Move(group, position);
             }
             else if (position != null && position != field.Order && field.Positions.Contains(position.Value))
                 edit = new LayoutEdit.Position(position);

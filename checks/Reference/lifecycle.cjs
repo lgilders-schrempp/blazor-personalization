@@ -319,21 +319,29 @@ for (const policy of ['none', 'grant', 'refuse']) {
     });
 }
 
+async function interceptOrder(page) {
+    await page.route(url => url.pathname.endsWith('/SivasScreen.razor.js') && !url.search,
+        route => route.fulfill({ contentType: 'text/javascript', body: `
+            import { createReader as original } from './SivasScreen.razor.js?real';
+            export function createReader(registry) {
+                const reader = original(registry);
+                return { ...reader, async read(...args) {
+                    if (window.failOrder) {
+                        window.failOrder = false;
+                        throw Error('Declaration read interrupted');
+                    }
+                    if (window.delayOrder) {
+                        window.delayOrder = false;
+                        await new Promise(resolve => window.resumeOrder = resolve);
+                    }
+                    return reader.read(...args);
+                }};
+            }` }));
+}
+
 for (const outcome of ['present', 'replace', 'replaceDelivery', 'save', 'cancelSave']) {
     test('structurePresentation-' + outcome, async page => {
-        await page.route(url => url.pathname.endsWith('/SivasScreen.razor.js') && !url.search,
-            route => route.fulfill({ contentType: 'text/javascript', body: `
-                import { createReader as original } from './SivasScreen.razor.js?real';
-                export function createReader(registry) {
-                    const reader = original(registry);
-                    return { ...reader, async read(...args) {
-                        if (window.delayOrder) {
-                            window.delayOrder = false;
-                            await new Promise(resolve => window.resumeOrder = resolve);
-                        }
-                        return reader.read(...args);
-                    }};
-                }` }));
+        await interceptOrder(page);
         await page.reload();
         await ready(page);
         const saving = outcome === 'save' || outcome === 'cancelSave';
@@ -455,7 +463,28 @@ test('lostEntryReply', async page => {
     assert.equal((await metrics(page)).attempts, '2');
 });
 
-test('releaseRecovery', async page => {
+async function replaceAfterFailedRead(page) {
+    await page.evaluate(() => window.failOrder = true);
+    await command(page, 'refresh');
+    await page.waitForFunction(() => window.failOrder === false);
+    await page.locator('[data-sivas-retry]').waitFor();
+    assert.ok(await page.isDisabled('#field'));
+    await command(page, 'replace');
+    await page.locator('#extra').waitFor();
+}
+
+test('obsoleteReadRecovery', async page => {
+    await interceptOrder(page);
+    await page.reload();
+    await ready(page);
+    await replaceAfterFailedRead(page);
+    await ready(page);
+    assert.equal(await page.locator('[data-sivas-retry]').count(), 0);
+    await edit(page, 'Replacement');
+    assert.equal((await metrics(page)).writes, '1');
+});
+
+async function interruptRelease(page) {
     await page.route(url => url.pathname.endsWith('/SivasPersonalization.razor.js') && !url.search,
         route => route.fulfill({ contentType: 'text/javascript', body: `
             export * from './SivasPersonalization.razor.js?real';
@@ -472,6 +501,23 @@ test('releaseRecovery', async page => {
     await command(page, 'save-layout');
     await page.locator('[data-sivas-retry]').waitFor();
     await active(page, true);
+}
+
+test('sharedRetryRecovery', async page => {
+    await interceptOrder(page);
+    await interruptRelease(page);
+    // Replacing the screen retires the failed read but the form still owns the release.
+    await replaceAfterFailedRead(page);
+    await active(page, true);
+    assert.ok(await page.isDisabled('#field'));
+    await page.click('[data-sivas-retry]');
+    await ready(page);
+    await active(page, false);
+    assert.equal((await metrics(page)).saved, '1');
+});
+
+test('releaseRecovery', async page => {
+    await interruptRelease(page);
     await page.click('[data-sivas-retry]');
     await ready(page);
     await active(page, false);

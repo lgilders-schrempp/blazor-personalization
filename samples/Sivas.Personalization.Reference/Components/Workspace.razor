@@ -13,7 +13,75 @@
 </header>
 
 <main class="shell" data-documents @ref="_root" data-allow-draft="@(AllowDraft ? "" : null)">
-    <SivasForm @ref="_form" @key="(_active, _native)" EditContext="_context"
+    @if (_draft is Shipment || (_draft is SalesOrder && !_native))
+    {
+        <SivasPopupGuard>@DocumentForm</SivasPopupGuard>
+    }
+    else
+    {
+        @DocumentForm
+    }
+
+    @if (_decision is { } choice)
+    {
+        <dialog @key="choice" @ref="_prompt" id="entry-prompt" aria-labelledby="entry-title" aria-describedby="entry-description">
+            <h2 id="entry-title">Finish editing @_draft.Number</h2>
+            <p id="entry-description">@(choice.Next == null
+                ? "Save or discard changes, then request the layout again."
+                : "Save or discard this record before switching.")</p>
+            <div class="actions">
+                <button type="button" id="stay" autofocus class="secondary" @onclick="() => StayAsync(choice)">Keep editing</button>
+                <button type="button" id="discard" class="secondary" @onclick="() => RunAsync(Operation.Discard, choice)">Discard changes</button>
+                <button type="button" id="save-record" class="primary" @onclick="() => RunAsync(Operation.Save, choice)">Save changes</button>
+            </div>
+        </dialog>
+    }
+
+    @if (_draft is Shipment)
+    {
+        <label class="check">
+            <input id="allow-draft" type="checkbox" @bind="_allowShipmentDraft" />
+            Allow immediate layout changes with unsaved edits
+        </label>
+        <p class="hint">Dispatch moves the pickup date to Route. Reopen Shipment to use the latest layout or choose Apply now.</p>
+    }
+    @foreach (var diagnostic in _diagnostics)
+    {
+        <p class="validation-message">@diagnostic.ComponentId @diagnostic.Property @diagnostic.Message</p>
+    }
+
+    <details @key="_active" class="layout">
+        <summary>Layout JSON</summary>
+        <div class="transfer">
+            <section>
+                <label for="generated">Current layout</label>
+                <textarea id="generated" readonly spellcheck="false" rows="6" value="@_export"></textarea>
+                @if (_export != null)
+                {
+                    <a href="@("data:application/json;charset=utf-8," + Uri.EscapeDataString(_export))"
+                       download="@($"{_draft.Number}-layout.json")">Download JSON</a>
+                }
+            </section>
+            @if (_draft is not Shipment)
+            {
+                <section>
+                    <label for="import">Import a layout</label>
+                    <textarea id="import" @bind="_import" rows="6" maxlength="6000" spellcheck="false"
+                              placeholder="Paste layout JSON for this screen"></textarea>
+                    <button type="button" class="secondary" id="preview" disabled="@(_form == null)" @onclick="ImportAsync">Preview JSON</button>
+                    @if (_error != null)
+                    {
+                        <p role="alert" class="validation-message">@_error</p>
+                    }
+                </section>
+            }
+        </div>
+    </details>
+    <p class="hint">Records and layouts are kept in this tab until you reload.</p>
+</main>
+
+@code {
+    private RenderFragment DocumentForm => @<SivasForm @ref="_form" @key="(_active, _native)" EditContext="_context"
                Label="@_draft.Title" CanPersonalize="CanPersonalize" ReservedIds="Reserved"
                OnPreviewRefused="ReviewAsync" OnSubmit="SubmitAsync" NoValidate
                Configurator="@(_draft is Shipment ? null : SivasConfigurator.Default)"
@@ -23,6 +91,10 @@
             <div>
                 <span class="number">@_draft.Number</span>
                 <h1>@_draft.Title</h1>
+                @if (_draft is Shipment)
+                {
+                    <span id="next-layout" class="hint" role="status">@(_active.Layout.Components.IsEmpty ? "Standard" : "Dispatch") on next open</span>
+                }
                 @if (_draft is Receipt)
                 {
                     <span class="hint">You can personalize without saving the checklist.</span>
@@ -43,8 +115,10 @@
             }
             else if (_draft is Shipment)
             {
-                <button id="standard" type="button" class="secondary" @onclick="() => DeliverAsync(false)">Standard layout</button>
-                <button id="dispatch" type="button" class="primary" @onclick="() => DeliverAsync(true)">Receive dispatch layout</button>
+                <button id="standard" type="button" class="secondary" @onclick="() => ReceiveLayout(false)">Receive standard</button>
+                <button id="dispatch" type="button" class="secondary" @onclick="() => ReceiveLayout(true)">Receive dispatch</button>
+                <button id="apply-layout" type="button" class="primary" disabled="@(_working || _cleanup != null)"
+                        @onclick="() => RunAsync(Operation.Layout)">Apply now</button>
             }
         </Actions>
         <Feedback>
@@ -81,66 +155,5 @@
                 </div>
             </div>
         </ChildContent>
-    </SivasForm>
-
-    @if (_decision is { } choice)
-    {
-        <dialog @key="choice" @ref="_prompt" id="entry-prompt" aria-labelledby="entry-title" aria-describedby="entry-description">
-            <h2 id="entry-title">Finish editing @_draft.Number</h2>
-            <p id="entry-description">@(choice.Next == null
-                ? "Save or discard changes, then request the layout again."
-                : "Save or discard this record before switching.")</p>
-            <div class="actions">
-                <button type="button" id="stay" autofocus class="secondary" @onclick="() => StayAsync(choice)">Keep editing</button>
-                <button type="button" id="discard" class="secondary" @onclick="() => RunAsync(Operation.Discard, choice)">Discard changes</button>
-                <button type="button" id="save-record" class="primary" @onclick="() => RunAsync(Operation.Save, choice)">Save changes</button>
-            </div>
-        </dialog>
-    }
-
-    @if (_draft is Shipment)
-    {
-        @if (_pendingLayout != null)
-        {
-            <p id="deferred" role="status">A new layout is waiting. Finish editing or allow unsaved changes.</p>
-        }
-        <label class="check">
-            <input id="allow-draft" type="checkbox" @bind="_allowShipmentDraft" @bind:after="PermitShipmentDraft" />
-            Allow layout changes with unsaved edits
-        </label>
-        <p class="hint">Dispatch moves the pickup date to Route. Finish typing before changing the layout.</p>
-    }
-    @foreach (var diagnostic in _diagnostics)
-    {
-        <p class="validation-message">@diagnostic.ComponentId @diagnostic.Property @diagnostic.Message</p>
-    }
-
-    <details @key="_active" class="layout">
-        <summary>Layout JSON</summary>
-        <div class="transfer">
-            <section>
-                <label for="generated">Current layout</label>
-                <textarea id="generated" readonly spellcheck="false" rows="6" value="@_export"></textarea>
-                @if (_export != null)
-                {
-                    <a href="@("data:application/json;charset=utf-8," + Uri.EscapeDataString(_export))"
-                       download="@($"{_draft.Number}-layout.json")">Download JSON</a>
-                }
-            </section>
-            @if (_draft is not Shipment)
-            {
-                <section>
-                    <label for="import">Import a layout</label>
-                    <textarea id="import" @bind="_import" rows="6" maxlength="6000" spellcheck="false"
-                              placeholder="Paste layout JSON for this screen"></textarea>
-                    <button type="button" class="secondary" id="preview" @onclick="ImportAsync">Preview JSON</button>
-                    @if (_error != null)
-                    {
-                        <p role="alert" class="validation-message">@_error</p>
-                    }
-                </section>
-            }
-        </div>
-    </details>
-    <p class="hint">Records and layouts are kept in this tab until you reload.</p>
-</main>
+    </SivasForm>;
+}

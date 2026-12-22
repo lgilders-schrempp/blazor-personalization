@@ -19,7 +19,7 @@ Open [SIVAS on localhost](http://127.0.0.1:5340/). The three screens share one I
 |---|---|
 | [Sales order](samples/Sivas.Personalization.Reference/Components/OrderFields.razor) | Edit the customer and select Personalize. The modal blocks the form and navigation. Press Escape to keep editing. After Save or Discard, select Personalize again. Move or resize a field and save the layout. Switch between Radzen and native editors to replay it. Expand Layout JSON to download or preview a saved layout. |
 | [Receiving checklist](samples/Sivas.Personalization.Reference/Components/ReceivingFields.razor) | Change a check and personalize before saving the record. Move the note into Checks. Verify that layout Save leaves the record modified. Return to the order to verify its independent layout. |
-| [Shipment](samples/Sivas.Personalization.Reference/Components/ShipmentFields.razor) | Change the tracking number and select Receive dispatch layout. Save or discard the record to move the pickup date to Route. Repeat with **Allow layout changes with unsaved edits**. This screen consumes layouts with the configurator disabled. |
+| [Shipment](samples/Sivas.Personalization.Reference/Components/ShipmentFields.razor) | Select **Receive dispatch**. Save or discard a record change. Pickup stays in place. Switch screens and reopen Shipment to see Pickup in Route. Select **Receive standard** and **Apply now** for an immediate change. Try it with unsaved edits before and after granting permission. Shipment has no configurator. |
 
 For a new screen, start with the [form markup](samples/Sivas.Personalization.Reference/Components/Workspace.razor), [business callbacks](samples/Sivas.Personalization.Reference/Components/Workspace.razor.cs) and [validation rules](samples/Sivas.Personalization.Reference/Documents.cs). The sample uses the [native](src/Sivas.Personalization.Native/README.md) and [Radzen](src/Sivas.Personalization.Radzen/README.md) adapters, the [configurator](#enable-the-default-editor) and the [popup guard](src/Sivas.Personalization.PopupGuard/README.md). Each is a separate choice for an application.
 
@@ -27,7 +27,7 @@ Use ordinary Blazor `OnSubmit` or `OnValidSubmit` and `OnInvalidSubmit` for reco
 
 Finish active editing before permitting preview. Supply an optional synchronous `CanPersonalize` check. The form exposes `IsPersonalizing` from entry through release. The application controls detached panels and outstanding business work, including results arriving after exit. A modified record can be safe. See the [migration guide](docs/research/application-readiness.md).
 
-Use `@key` to replace the mounted preference scope. Once the application is ready, call `await form.TryApplyLayoutAsync(layout)` or `TryUpdateStructureAsync` for a declaration change. A competing operation returns false. The host chooses whether and when to retry. The framework never queues delivery. Forms with automatic browser IDs use a small ID helper. Preview isolation loads only after permission is granted on a preview request. See [form transitions](docs/research/scope-and-architecture.md#form-transition-policy).
+By default, store [external preferences](docs/research/application-readiness.md#applying-an-incoming-layout) per screen and pass the latest to `Initial` on the next form initialization. Keep the form key stable while editing. For an immediate update, protect the active record and call `await form.TryApplyLayoutAsync(layout)`. Use `TryUpdateStructureAsync` for a declaration change. A competing operation returns false. The host decides whether to retry. Forms with automatic browser IDs use a small ID helper. Preview isolation loads only after permission is granted on a preview request. See [form transitions](docs/research/scope-and-architecture.md#form-transition-policy).
 
 In preview, the editor uses business labels and group titles where available. Saved preferences keep their original keys. If an interaction is interrupted, choose Retry and check the displayed position or width. Retry releases the interrupted gesture without replaying it. Cancel discards the preview. A request made while the form starts must be repeated once the form is ready.
 
@@ -37,7 +37,7 @@ With the host running and the [existing Playwright and Chrome setup](#run-exp-00
 node checks/Reference/browser.cjs
 ```
 
-The [fourth audit checks](docs/research/mvp-01-closeout.md#fourth-audit) can also run individually. For example, `node checks/Reference/browser.cjs gestureRecovery keyboardBurst` exercises the interaction bridge and buffered keystrokes.
+Run a subset by name. `node checks/Reference/browser.cjs shipmentSnapshot latePopup popupScope fractionalResize` exercises the [latest audit fixes](docs/research/application-readiness.md#full-stack-audit).
 
 ### Form contract checks
 
@@ -50,6 +50,8 @@ dotnet run --project checks/WEB-067/ConfiguratorOnly -c Release --no-build -- --
 ```powershell
 node checks/Reference/lifecycle.cjs
 ```
+
+To check recovery ownership alone, run `node checks/Reference/lifecycle.cjs obsoleteReadRecovery sharedRetryRecovery`.
 
 The [historical contract suite](checks/Reference/contracts.cjs) uses a separate combined-adapter host and the [MVP 01 workflow fixture](experiments/Mvp01/). Its short interop timeout is for dropped-reply tests only. Use this command in a dedicated terminal after the Release solution build.
 
