@@ -4,7 +4,7 @@
 @using Sivas.Personalization.Core
 @using Sivas.Personalization.Radzen
 
-<SivasForm @ref="_form" RecordKey="1" EditContext="_context" IdPrefix="first-">
+<SivasForm @ref="_form" EditContext="_context" IdPrefix="first-">
     <ChildContent>
         <SivasSection Id="order">
             <SivasGroup Id="details" Title="Order details">
@@ -28,9 +28,8 @@
     private EditContext _context = default!;
     private DateTime? _date = new(2026, 12, 21);
     private string _import = "";
-    private int _revision;
 
     protected override void OnInitialized() => _context = new(this);
 
-    private Task Import() => _form.ReceiveAsync(PersonalizationJson.Read(_import), ++_revision);
+    private Task Import() => _form.TryApplyLayoutAsync(PersonalizationJson.Read(_import));
 }

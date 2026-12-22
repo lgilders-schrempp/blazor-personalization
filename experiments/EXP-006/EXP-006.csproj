@@ -6,6 +6,6 @@
         <Nullable>enable</Nullable>
     </PropertyGroup>
     <ItemGroup>
-        <ProjectReference Include="../../src/Sivas.Personalization.Blazor/Sivas.Personalization.Blazor.csproj" />
+        <ProjectReference Include="../Mvp01/Sivas.Personalization.Blazor/Sivas.Personalization.Blazor.csproj" />
     </ItemGroup>
 </Project>

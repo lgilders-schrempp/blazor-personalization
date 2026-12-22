@@ -1,16 +1,41 @@
 # Project state
 
-**21 December 2026 · MVP 01 closed across Layers 1–4**
+**Layer 1 and Layer 2 audit resolved · [Migration and verification](application-readiness.md#layer-1-and-layer-2-audit)**
 
 ## Current decision
 
-Use the [reference application](../../README.md#run-the-reference-application) as the starting point for development and demonstrations. The original hosts remain regression fixtures for isolated dependency combinations, failure cases and earlier comparisons. See the [acceptance criteria](acceptance-criteria.md#four-layer-reference-application) and [combined verification](mvp-01-closeout.md#combined-verification).
+**Layer 1.** A full field reset clears all requests for that field, preserves unrelated preferences and repairs the group it left. Core rechecks supplied [resolution results](mvp-design.md#result-reuse) against both immutable inputs. [Width export](proposals/personalization-v1.md#exporting-widths) omits denied overrides, preserves permitted capped requests and keeps independent widths when a move fails. See the [regression evidence](#layer-1-verification).
 
-The [first](mvp-01-closeout.md#audit-follow-up), [second](mvp-01-closeout.md#second-audit) and [third](mvp-01-closeout.md#third-audit) reviews are resolved. The [form transition policy](scope-and-architecture.md#form-transition-policy) distinguishes departure from a clean record replacement on the same mounted form (`TryRebindRecordAsync`). For changes to declarations during preview, use `TryUpdateStructureAsync` on the existing form. Standard form markup and business callbacks remain unchanged.
+**Sizing.** Keep WEB-003 and JSON v1. [WEB-075 and WEB-076](sivas-web-requirements.md#planned-sizing) specify optional grid snapping and responsive stacking. Both are planned Layer 2 work. Existing screens retain percentage or automatic widths and natural wrapping.
 
-The [form lifecycle checks](acceptance-criteria.md#form-lifecycle-responsibility) passed for standard, custom and block-only screens. The foundation protects input and controls continuation. [Workflow assistance](scope-and-architecture.md#choosing-form-workflow-assistance) is optional within the same Blazor library. A clean form blocked by editor startup now asks the user to retry without starting a business decision. Existing applications keep their markup and callbacks. Custom editors should check the [unsettled-input signal](scope-and-architecture.md#editor-readiness).
+**Lifecycle.** Layer 4 finishes active editing, manages detached UI and pending business callbacks, and chooses when to apply incoming layouts. A clean record is optional. Layer 2 owns layout operations, exposes personalization state and isolates direct interaction and submission during preview. Layer 3 registers fields and forwards the underlying control's API. See the [requirements](sivas-web-requirements.md#personalization-mode), [transition policy](scope-and-architecture.md#form-transition-policy), [form markup](scope-and-architecture.md#form-markup) and [acceptance criteria](acceptance-criteria.md#form-lifecycle-responsibility).
 
-The next planning decision is which remaining personalization requirement to implement. Work directly in the responsible layer and demonstrate the outcome in the reference application. Reserve a separate experiment for a technical uncertainty that would change the design.
+**Rendering decision.** [EXP-019 is closed](experiments/EXP-019-editor-identity.md#closure). Keep the existing nested renderer. Named slots preserved editor instances and geometry, but the framework would still need lifecycle safeguards alongside additional Shadow DOM and JavaScript. The comparison remains available for regression checks.
+
+**Current implementation.** [SivasForm](../../src/Sivas.Personalization.Blazor/SivasForm.razor.cs) exposes `CanPersonalize`, `IsPersonalizing` and [explicit delivery](../../src/Sivas.Personalization.Blazor/SivasForm.Delivery.cs). The [reference application](../../README.md#run-the-reference-application) owns scheduling, dirty policy and external panels. See the [before-and-after comparison](application-readiness.md#before-and-after). The [prior migration](lifecycle-migration.md) and historic checks below cover older lifecycle behavior.
+
+**Historical boundary.** The [MVP 01 closeout](mvp-01-closeout.md#fourth-audit-verification) and first four audits describe the original workflow. The [historical forms](../../experiments/Mvp01/) and [form contract checks](../../README.md#form-contract-checks) preserve the baselines.
+
+### Current verification
+
+The [audit corrections and regression results](application-readiness.md#layer-1-and-layer-2-audit) cover 2,575 distinct cases. The Release build passed across 46 projects. All 31 current form cases passed. The 28 reference application cases passed on development and published hosts.
+
+The [four shipping consumers](../../README.md#web-067-architecture-checks) verify the renderer alone, the configurator, Radzen and both together. The checks compare project origins and Release assemblies. Automatic ID allocation works independently of the preview module. The first permitted preview request loads isolation.
+
+### Layer 1 verification
+
+All four new cases failed before the corrections. All 87 [Core checks](../../README.md#run-the-core-checks) passed at that checkpoint. No screen integration or preference migration is required.
+
+| Requirement | Evidence |
+|---|---|
+| WEB-041 | [ExportOnlyPermittedWidths](../../checks/Sivas.Personalization.Core.Checks/JsonChecks.cs) verifies the exact saved document, replay after permission changes, temporary hiding, capping and refused moves. |
+| WEB-069 | [RecheckChangedDeclaration, RecheckChangedPreferences and RecheckUntrustedResult](../../checks/Sivas.Personalization.Core.Checks/EditChecks.cs) verify current capabilities, edit results and diagnostics after replacement, revocation and removal. Matching original results remain reusable. |
+
+At the preceding Layer 1 checkpoint the [full regression procedure](mvp-01-closeout.md#reproduction) plus the [current form and reference checks](../../README.md#form-contract-checks) covered 2,551 distinct cases. The [previous 2,547](lifecycle-migration.md#regression-results) gained four Core cases. All 21 application cases passed on development and published hosts and count once. The Release build was clean across 39 projects. The six packed libraries matched the published application.
+
+Five cases needed fresh hosts. The Radzen order in EXP-004 and three EXP-015 popup cases (`fallback-incoming-acquire`, `fallback-incoming-release`, `editor-incoming-release`) timed out. Native `ResizePointer` on the EXP-007 zones driver reported a browser console error. All passed with unchanged assertions and timeouts. The underlying causes remain unconfirmed.
+
+Separate evidence includes 72 [EXP-019 observations](experiments/EXP-019-editor-identity.md), 17 historical control reproductions, EXP-007 comparisons, EXP-011 timings, both numeric publish modes and five trimming variants. [IL2060 and IL2091](experiments/EXP-017-trimming.md#diagnostics) remain. AOT was excluded. WEB-075 and WEB-076 have acceptance criteria only.
 
 ## MVP 01 closeout
 
@@ -21,7 +46,7 @@ The next planning decision is which remaining personalization requirement to imp
 | 3 · Adapters | [Native](../../src/Sivas.Personalization.Native/README.md) and [Radzen](../../src/Sivas.Personalization.Radzen/README.md) text and date components share layout identity. The [DatePicker](experiments/EXP-015-datepicker-delegation.md) retains its standalone fallback. |
 | 4 · Application | One [Interactive Server application](../../samples/Sivas.Personalization.Reference/) owns sample records, validation, business decisions and preferences for an order, a receiving checklist and a shipment. |
 
-Core and Blazor remain the primary deliverables. The optional libraries and sample demonstrate the [four-layer contract](scope-and-architecture.md#four-layers). Closure covers local, in-memory workflows. Production SIVAS integration, durable preference storage, remote lookups and a broader editor catalogue remain outside this milestone. Keep generic forwarding on Interactive Server. [IL2060 and IL2091](experiments/EXP-017-trimming.md#diagnostics) remain open for full trimming of native adapters. AOT was excluded.
+Core and Blazor remain the primary deliverables. The optional libraries and sample demonstrate the earlier four-layer implementation. Closure covers local, in-memory workflows. Production SIVAS integration, durable preference storage, remote lookups and a broader editor catalogue remain outside this milestone. That baseline uses generic forwarding on Interactive Server. [IL2060 and IL2091](experiments/EXP-017-trimming.md#diagnostics) remain open for full trimming of native adapters. AOT was excluded.
 
 ### Integration evidence
 
@@ -31,7 +56,7 @@ Core and Blazor remain the primary deliverables. The optional libraries and samp
 
 ## Investigation candidates
 
-[Q-018 through Q-021](open-questions.md#layout-investigations) cover 12-column snapping, narrow-screen layouts, inheritance of application, role and user preferences, and undo/redo. These questions remain open for future planning. The current [MVP scope](sivas-web-requirements.md#live-configurator) stays unchanged.
+[Q-018 and Q-019](open-questions.md#layout-investigations) now have agreed requirements. Compare snapping with precise sizing and test narrow containers against [the planned acceptance criteria](acceptance-criteria.md#responsive-form-layout) when implementing them. Q-020 and Q-021 remain open for inheritance and undo/redo.
 
 ## Planning cycle
 

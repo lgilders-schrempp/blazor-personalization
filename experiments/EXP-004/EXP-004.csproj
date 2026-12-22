@@ -6,10 +6,10 @@
         <Nullable>enable</Nullable>
     </PropertyGroup>
     <ItemGroup>
-        <ProjectReference Include="../../src/Sivas.Personalization.Configurator/Sivas.Personalization.Configurator.csproj" />
-        <ProjectReference Include="../../src/Sivas.Personalization.Blazor/Sivas.Personalization.Blazor.csproj" />
+        <ProjectReference Include="../Mvp01/Sivas.Personalization.Configurator/Sivas.Personalization.Configurator.csproj" />
+        <ProjectReference Include="../Mvp01/Sivas.Personalization.Blazor/Sivas.Personalization.Blazor.csproj" />
         <ProjectReference Include="../../src/Sivas.Personalization.Core/Sivas.Personalization.Core.csproj" />
-        <ProjectReference Include="../../src/Sivas.Personalization.Radzen/Sivas.Personalization.Radzen.csproj" />
+        <ProjectReference Include="../Mvp01/Sivas.Personalization.Radzen/Sivas.Personalization.Radzen.csproj" />
         <!-- Reuse the exact input documents and regression fixtures of the comparison. -->
         <Content Include="../EXP-003/Datasets/*.json" Link="Datasets/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
         <Compile Include="../EXP-003/Components/Datasets.cs" Link="Components/Datasets.cs" />

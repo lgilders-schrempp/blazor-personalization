@@ -1,6 +1,6 @@
 # SIVAS Web personalization
 
-**MVP 01 is closed across all four layers.** Start with the [reference application](samples/Sivas.Personalization.Reference/) to see the framework, both editor libraries and the application workflow together.
+**MVP 01 is closed across all four layers.** Start with the [reference application](samples/Sivas.Personalization.Reference/) to see the framework, both editor libraries and the application workflow together. See the [Layer 2 migration and before-and-after comparison](docs/research/application-readiness.md) before upgrading an earlier form.
 
 [Project state](docs/research/project-state.md) · [Architecture](docs/research/scope-and-architecture.md#four-layers) · [Web requirements](docs/research/sivas-web-requirements.md) · [Closeout results](docs/research/mvp-01-closeout.md)
 
@@ -17,17 +17,19 @@ Open [SIVAS on localhost](http://127.0.0.1:5340/). The three screens share one I
 
 | Screen | Try it |
 |---|---|
-| [Sales order](samples/Sivas.Personalization.Reference/Components/OrderFields.razor) | Edit the customer and select Personalize. Resolve the dirty record. Move or resize a field and save the layout. Switch between Radzen and native editors to replay it. Expand Layout JSON to download or preview a saved layout. |
-| [Receiving checklist](samples/Sivas.Personalization.Reference/Components/ReceivingFields.razor) | Update the checks and save the record. Move the inspection note into Checks. Return to the order to verify its independent layout. |
-| [Shipment](samples/Sivas.Personalization.Reference/Components/ShipmentFields.razor) | Change the tracking number and select Receive dispatch layout. Save or discard the record to move the pickup date to Route. This screen consumes layouts with the configurator disabled. |
+| [Sales order](samples/Sivas.Personalization.Reference/Components/OrderFields.razor) | Edit the customer and select Personalize. Save or discard changes, then select Personalize again. Move or resize a field and save the layout. Switch between Radzen and native editors to replay it. Expand Layout JSON to download or preview a saved layout. |
+| [Receiving checklist](samples/Sivas.Personalization.Reference/Components/ReceivingFields.razor) | Change a check and personalize before saving the record. Move the note into Checks. Verify that layout Save leaves the record modified. Return to the order to verify its independent layout. |
+| [Shipment](samples/Sivas.Personalization.Reference/Components/ShipmentFields.razor) | Change the tracking number and select Receive dispatch layout. Save or discard the record to move the pickup date to Route. Repeat with **Allow layout changes with unsaved edits**. This screen consumes layouts with the configurator disabled. |
 
 For a new screen, start with the [form markup](samples/Sivas.Personalization.Reference/Components/Workspace.razor), [business callbacks](samples/Sivas.Personalization.Reference/Components/Workspace.razor.cs) and [validation rules](samples/Sivas.Personalization.Reference/Documents.cs). The sample uses the [native](src/Sivas.Personalization.Native/README.md) and [Radzen](src/Sivas.Personalization.Radzen/README.md) adapters, the [configurator](#enable-the-default-editor) and the [popup guard](src/Sivas.Personalization.PopupGuard/README.md). Each is a separate choice for an application.
 
-Use `SivasForm` with `OnSave` and `OnDiscard` for the standard dirty-record prompt. Supply `OnResolveDirty` for an application-owned decision, or omit all three resolution callbacks for block-only behavior. `OnSubmit`, `RunSaveAsync` and `RunDiscardAsync` remain available for independent guarded operations. The application validates, saves or restores the record and explicitly confirms success. Layout Save sends authorized JSON to `OnLayoutChanged` for the application to store. See [form workflow assistance](docs/research/scope-and-architecture.md#choosing-form-workflow-assistance).
+Use ordinary Blazor `OnSubmit` or `OnValidSubmit` and `OnInvalidSubmit` for record actions. The application owns dirty-state decisions, validation, Save, Discard, navigation and record replacement. Layout Save sends authorized JSON to `OnLayoutChanged`. Keep the record and layout lifetimes separate. See [form workflow assistance](docs/research/scope-and-architecture.md#choosing-form-workflow-assistance).
 
-Use the [form transition policy](docs/research/scope-and-architecture.md#form-transition-policy) when changing records. `RequestChangeAsync` offers the configured decision for dirty input. `TryChangeAsync` returns false when the form cannot leave immediately. Both settle eligible incoming layout delivery before invoking the application's departure callback. A refusal requires a fresh request, including when a clean form is waiting for editor startup. If the same form and preference scope stay mounted, `TryRebindRecordAsync` can switch clean records outside preview and retain a pending layout. Use `TryUpdateStructureAsync` for changes to declarations within the same mounted record and preference scope, including during preview.
+Finish active editing before permitting preview. Supply an optional synchronous `CanPersonalize` check. The form exposes `IsPersonalizing` from entry through release. The application controls detached panels and outstanding business work, including results arriving after exit. A modified record can be safe. See the [migration guide](docs/research/application-readiness.md).
 
-Existing forms keep their markup and callbacks. For custom editors, reserve `data-sivas-unsettled="busy"` for [setup or work without a draft](docs/research/scope-and-architecture.md#editor-readiness). Keep the empty attribute for an unresolved browser edit. Both block Save and clean entry. Only actual edits or reported errors call for a business decision. Deploy the updated Blazor browser module and DatePicker adapter together.
+Use `@key` to replace the mounted preference scope. Once the application is ready, call `await form.TryApplyLayoutAsync(layout)` or `TryUpdateStructureAsync` for a declaration change. A competing operation returns false. The host chooses whether and when to retry. The framework never queues delivery. Forms with automatic browser IDs use a small ID helper. Preview isolation loads only after permission is granted on a preview request. See [form transitions](docs/research/scope-and-architecture.md#form-transition-policy).
+
+In preview, the editor uses business labels and group titles where available. Saved preferences keep their original keys. If an interaction is interrupted, choose Retry and check the displayed position or width. Retry releases the interrupted gesture without replaying it. Cancel discards the preview. A request made while the form starts must be repeated once the form is ready.
 
 With the host running and the [existing Playwright and Chrome setup](#run-exp-003), run the [application checks](checks/Reference/browser.cjs) from a second terminal. Set `REFERENCE_URL` to override the loopback address.
 
@@ -35,9 +37,21 @@ With the host running and the [existing Playwright and Chrome setup](#run-exp-00
 node checks/Reference/browser.cjs
 ```
 
+The [fourth audit checks](docs/research/mvp-01-closeout.md#fourth-audit) can also run individually. For example, `node checks/Reference/browser.cjs gestureRecovery keyboardBurst` exercises the interaction bridge and buffered keystrokes.
+
 ### Form contract checks
 
-The [contract suite](checks/Reference/contracts.cjs) uses a separate combined-adapter host. Its short interop timeout is for dropped-reply tests only. Use this command in a dedicated terminal after the Release solution build.
+The [current form suite](checks/Reference/lifecycle.cjs) uses the configurator-only consumer and the same Chrome setup. Run the host in one terminal and the checks in another. Set `CONFIGURATOR_ONLY_URL` to override the address.
+
+```powershell
+dotnet run --project checks/WEB-067/ConfiguratorOnly -c Release --no-build -- --environment Development --urls http://127.0.0.1:5321
+```
+
+```powershell
+node checks/Reference/lifecycle.cjs
+```
+
+The [historical contract suite](checks/Reference/contracts.cjs) uses a separate combined-adapter host and the [MVP 01 workflow fixture](experiments/Mvp01/). Its short interop timeout is for dropped-reply tests only. Use this command in a dedicated terminal after the Release solution build.
 
 ```powershell
 dotnet run --project experiments/EXP-016.Combined -c Release --no-build -- --environment Development --urls http://127.0.0.1:5328 --CheckInterruptedInterop true
@@ -47,7 +61,9 @@ Run `node checks/Reference/contracts.cjs` from the repository root in another te
 
 ## Regression fixtures and earlier decisions
 
-The numbered hosts remain independent for regression checks and comparisons. The reference app has no dependency on them.
+The [historical fixture](experiments/Mvp01/) preserves the earlier lifecycle for EXP-003 through EXP-017 and EXP-019. EXP-004 through EXP-016 also import the earlier document workflow. The fixture shares Core and unchanged sources. The six shipping libraries and reference app have no dependency on it. Use [the current form suite](#form-contract-checks), [reference screens](#run-the-reference-application) and [boundary checks](#web-067-architecture-checks) for the revised API.
+
+[EXP-019](docs/research/experiments/EXP-019-editor-identity.md#closure) is closed. The framework retains nested groups. The [renderer comparison](#run-exp-019) remains available for regression checks.
 
 [EXP-018](docs/research/experiments/EXP-018-reflection-free-numbers.md) fixes [Core JSON number validation](#run-exp-018) when JSON reflection is disabled.
 
@@ -55,7 +71,7 @@ The numbered hosts remain independent for regression checks and comparisons. The
 
 [EXP-016](docs/research/experiments/EXP-016-native-adapters.md) adds [native text and date adapters](src/Sivas.Personalization.Native/README.md) and tests [layout exchange with Radzen](#run-exp-016).
 
-[EXP-015](docs/research/experiments/EXP-015-datepicker-delegation.md) verifies [DatePicker delegation](#run-exp-015) with an independent standalone fallback.
+[EXP-015](docs/research/experiments/EXP-015-datepicker-delegation.md) verified historical [DatePicker delegation](#run-exp-015) with the old standalone fallback.
 
 [EXP-014](docs/research/experiments/EXP-014-optional-popup-guard.md) extracts an [independent Layer 2 popup guard](#run-exp-014). The application retains input rules and business decisions.
 
@@ -83,6 +99,22 @@ foreach ($project in 'Core', 'Blazor', 'Radzen') {
 
 Keep the default `bin/` exclusion when packing. When reusing an isolated build, pass its exact `-p:OutputPath=bin/Verified/Release/net10.0/` to `dotnet pack --no-build` and use a fresh package directory. Overriding `BaseOutputPath` at pack time can include old build files from sibling directories.
 
+## Run EXP-019
+
+[Plan](docs/research/proposals/EXP-019-editor-identity.md) · [Results and limitations](docs/research/experiments/EXP-019-editor-identity.md) · [Form](experiments/EXP-019/Components/Workspace.razor) · [Browser checks](checks/EXP-019/browser.cjs)
+
+Use Windows, the .NET 10 SDK, the existing NuGet cache, Node.js and Playwright. Set `PLAYWRIGHT_MODULE` to an existing Playwright module directory if needed. Set `CHROME_PATH` to use an existing Chrome executable. From the repository root, stage the private library copies before building. Repeat staging after source changes. The solution and packaged libraries exclude this comparison.
+
+```powershell
+node checks/EXP-019/stage.cjs
+dotnet build obj/Exp019Lab/experiments/EXP-019 -c Release --source "$env:USERPROFILE\.nuget\packages" -p:NuGetAudit=false
+node checks/EXP-019/browser.cjs
+```
+
+The runner starts and stops its own loopback server. A full run writes `results.json` and section screenshots under `obj/Exp019Lab/`. Expected observations include the flat layout overflowing and the focused field writing to the model. To repeat just the two event probes, run `node checks/EXP-019/browser.cjs editorState captureControl`.
+
+For manual use, run `dotnet run --project obj/Exp019Lab/experiments/EXP-019 -c Release --no-build -- --environment Development --urls http://127.0.0.1:5349`. Open [the slot comparison](http://127.0.0.1:5349/slots/radzen). Choose `nested`, `flat` or `slots` as the first path segment and `native` or `radzen` as the second. Enter a memo and an invalid quantity such as `1.5`, tab out and select **Deliver**. Use **Move fields** for preview. The fixture deliberately permits draft changes. Use the automated probes for the focused-field comparison because a real button click can itself blur the input.
+
 ## Run EXP-018
 
 [Plan](docs/research/proposals/EXP-018-reflection-free-numbers.md) · [Results](docs/research/experiments/EXP-018-reflection-free-numbers.md) · [Shared numeric checks](checks/Sivas.Personalization.Core.Checks/NumericJsonChecks.cs) · [Consumer](experiments/EXP-018/Program.cs)
@@ -106,7 +138,7 @@ Use Windows x64, the .NET 10 SDK, Node.js and an existing NuGet cache containing
 node checks/EXP-017/publish.cjs
 ```
 
-With no arguments this runs all five variants. Pass one or more of `baseline`, `trimmed`, `typed`, `generated` and `json-control` for focused checks. The production variant exercises the real adapter. The comparison variants are experiment-only. Since EXP-018 the runner requires successful layout import in every variant and rejects Core's former IL2026 warning. The generated control still demonstrates an untracked event outside its registry. See the [remaining native warnings](docs/research/experiments/EXP-017-trimming.md#diagnostics) before considering a trimmed deployment.
+The default run checks the current adapter with `direct` and the archived tracking experiment with `baseline`, `trimmed`, `typed`, `generated` and `json-control`. Pass variant names to select a subset. The [direct probe](checks/EXP-017/Direct.cs) requires a warning-free trimmed build, preserved callback tasks and correct payloads. The five historical variants still check layout import and [earlier linker diagnostics](docs/research/experiments/EXP-017-trimming.md#diagnostics).
 
 For the ordinary .NET consumer after a Release solution build, run the following commands. Use [EXP-016](#run-exp-016) for the corresponding Interactive Server browser checks.
 
@@ -171,9 +203,9 @@ foreach ($project in 'Core', 'Blazor', 'Native') {
 
 ## Run EXP-015
 
-[Plan](docs/research/proposals/EXP-015-datepicker-delegation.md) · [Results and limits](docs/research/experiments/EXP-015-datepicker-delegation.md) · [DatePicker](src/Sivas.Personalization.Radzen/README.md#optional-layer-2-delegation) · [Browser contract](docs/research/scope-and-architecture.md#delegating-an-external-panel)
+[Plan](docs/research/proposals/EXP-015-datepicker-delegation.md) · [Results and limits](docs/research/experiments/EXP-015-datepicker-delegation.md) · [DatePicker](src/Sivas.Personalization.Radzen/README.md#optional-popup-guard) · [Browser contract](docs/research/scope-and-architecture.md#delegating-an-external-panel)
 
-The four hosts use the [EXP-014 shipment](experiments/EXP-014.Shared/GuardedOrder.razor) with the [shipped DatePicker](experiments/EXP-015.Shared/TrialDate.razor). Build with .NET 10 and the existing local NuGet cache. Start each host in its own terminal.
+The four hosts use the [EXP-014 shipment](experiments/EXP-014.Shared/GuardedOrder.razor) with the [historical DatePicker](experiments/EXP-015.Shared/TrialDate.razor). Build with .NET 10 and the existing local NuGet cache. Start each host in its own terminal.
 
 ```powershell
 foreach ($hostName in 'EXP-015', 'EXP-015.Configured', 'EXP-015.Fallback', 'EXP-015.Editor') {
@@ -209,7 +241,7 @@ node checks/EXP-015/dependencies.cjs
 node checks/EXP-015/browser.cjs
 ```
 
-Use PowerShell 7 to verify local packages after the Release builds.
+Use PowerShell 7 to verify the current packages after the Release solution build. The Radzen package must contain no adapter script.
 
 ```powershell
 foreach ($project in 'Core', 'Blazor', 'Radzen', 'Configurator', 'PopupGuard') {
@@ -358,7 +390,7 @@ node checks/EXP-011/timing.cjs
 
 ## Run EXP-010
 
-[Plan](docs/research/proposals/EXP-010-layout-readiness.md) · [Results and limits](docs/research/experiments/EXP-010-layout-readiness.md) · [Readiness contract](src/Sivas.Personalization.Blazor/ILayoutReadiness.cs)
+[Plan](docs/research/proposals/EXP-010-layout-readiness.md) · [Results and limits](docs/research/experiments/EXP-010-layout-readiness.md) · [Readiness contract](experiments/Mvp01/Sivas.Personalization.Blazor/ILayoutReadiness.cs)
 
 Use the .NET 10 SDK and the existing local NuGet cache. The application references Blazor and Radzen.Blazor 13.6.1 and links the same two trial components as EXP-009. Neither the configurator nor the Radzen integration library is referenced.
 
@@ -441,15 +473,15 @@ node checks/EXP-008/readiness.cjs
 node checks/EXP-008/policy.cjs
 ```
 
-The [audit checks](docs/research/experiments/EXP-008-radzen-integration.md#audit-regressions) exercise the shared [editor readiness contract](docs/research/scope-and-architecture.md#editor-readiness). To run a second Release build while another demo is open, set `$env:BaseOutputPath = "bin/Verified/"` for the build and dependency checks and launch the generated hosts from their own project directories on separate ports.
+The [audit checks](docs/research/experiments/EXP-008-radzen-integration.md#audit-regressions) exercise the earlier [editor readiness fixture](experiments/Mvp01/). To run a second Release build while another demo is open, set `$env:BaseOutputPath = "bin/Verified/"` for the build and dependency checks and launch the generated hosts from their own project directories on separate ports.
 
 ## WEB-067 architecture checks
 
 [Acceptance](docs/research/acceptance-criteria.md#architectural-separation) · [Results and limitations](docs/research/experiments/EXP-008-radzen-integration.md#web-067-audit)
 
-The [WEB-069 through WEB-074 checks](docs/research/experiments/EXP-008-radzen-integration.md#web-069-through-web-074-results) cover independent use, the typed API, popup ownership and input policies. The compiler check expects only the type mismatch in the opt-in invalid example. Run it before launching the test hosts.
+The [WEB-069 through WEB-074 checks](docs/research/experiments/EXP-008-radzen-integration.md#web-069-through-web-074-results) record the original evidence. Current checks enforce independent use, the typed API, direct callback forwarding, script-free adapters and application-owned readiness. The compiler check expects only the type mismatch in the opt-in invalid example. Run it before launching the test hosts.
 
-Build all four dependency combinations with the existing .NET 10 SDK and local cache. The [graph check](checks/WEB-067/dependencies.cjs) reads the Release manifests and scans source for cross-layer dependencies.
+Build all four dependency combinations with the existing .NET 10 SDK and local cache. The [graph check](checks/WEB-067/dependencies.cjs) checks each resolved project path under `src`, compares the compiled DLLs with the shipping outputs and checks Release assets and source boundaries. The [Blazor-only](checks/WEB-067/BlazorOnly/) and [combined](checks/WEB-067/Combined/) consumers exercise the current libraries.
 
 ```powershell
 dotnet restore Sivas.Personalization.slnx --source "$env:USERPROFILE\.nuget\packages" -p:NuGetAudit=false
@@ -459,11 +491,13 @@ dotnet run --project checks/Sivas.Personalization.Radzen.Checks -c Release --no-
 node checks/WEB-067/typed-layout.cjs
 ```
 
-Start [EXP-003](#run-exp-003) and [EXP-008](#run-exp-008), then run each test host in its own terminal. Each host references just one optional project.
+Start [EXP-003](#run-exp-003) and [EXP-008](#run-exp-008) for the historical comparisons. Run each shipping test host in its own terminal.
 
 ```powershell
 dotnet run --project checks/WEB-067/ConfiguratorOnly -c Release --no-build -- --environment Development --urls http://127.0.0.1:5369
 dotnet run --project checks/WEB-067/RadzenOnly -c Release --no-build -- --environment Development --urls http://127.0.0.1:5370
+dotnet run --project checks/WEB-067/BlazorOnly -c Release --no-build -- --environment Development --urls http://127.0.0.1:5371
+dotnet run --project checks/WEB-067/Combined -c Release --no-build -- --environment Development --urls http://127.0.0.1:5372
 ```
 
 Use the [Chrome and Playwright setup](#run-exp-003) to run the [handoff and standalone checks](checks/WEB-067/browser.cjs). Override the addresses when using alternate loopback ports.
@@ -473,11 +507,13 @@ $env:EXP_URL = "http://127.0.0.1:5310"
 $env:STANDALONE_URL = "http://127.0.0.1:5187"
 $env:CONFIGURATOR_ONLY_URL = "http://127.0.0.1:5369"
 $env:RADZEN_ONLY_URL = "http://127.0.0.1:5370"
+$env:BLAZOR_ONLY_URL = "http://127.0.0.1:5371"
+$env:CURRENT_COMBINED_URL = "http://127.0.0.1:5372"
 node checks/WEB-067/browser.cjs
 node checks/EXP-008/integration.cjs native-pendingChange radzen-pendingChange nativeReplacement
 ```
 
-The last three cases are also part of the full EXP-008 integration runner. [EXP-006](#separation-checks) exercises the consumer with neither optional library.
+The last three cases are also part of the full EXP-008 integration runner. [EXP-006](#separation-checks) retains the historical workflow comparison.
 
 ## Run EXP-007
 
@@ -537,14 +573,14 @@ Open [the orders](http://127.0.0.1:5206/). Type in the first customer field, the
 Forms without a `Configurator` parameter apply saved layouts and incoming updates. To migrate an existing interactive form, reference [Sivas.Personalization.Configurator](src/Sivas.Personalization.Configurator/Sivas.Personalization.Configurator.csproj), import `Sivas.Personalization.Configurator` in `_Imports.razor` and add `Configurator="@SivasConfigurator.Default"`. The add-on depends on the Blazor library. Keep the host's bundled stylesheet and static assets enabled. No page script or service registration is required.
 
 ```razor
-<SivasForm RecordKey="@Order.Id" EditContext="@Context" Initial="@Preferences"
-           IsDirty="@HasChanges" IsSaving="@IsSaving" OnSave="SaveAsync" OnDiscard="Discard"
+<SivasForm @key="@Order.Id" EditContext="@Context" Initial="@Preferences"
+           OnValidSubmit="SaveAsync" CanPersonalize="CanPersonalize"
            Configurator="@SivasConfigurator.Default" OnLayoutChanged="SavePreferencesAsync">
     @OrderFields
 </SivasForm>
 ```
 
-Omit the last two parameters for layout consumption alone. Keep `OnLayoutChanged` if the application needs the accepted JSON. Use a stable editor definition per form. Changing the definition cancels an active preview. Editor authors should use the current command handle and rebind view subscriptions on change. Applications with a custom business dialog can await the decision with `DirtyResolution.CancellationToken` to dismiss a withdrawn request. See the [complete markup](experiments/EXP-005/Components/Pages/Target.razor) and [public contract](docs/research/scope-and-architecture.md#public-editor-contract).
+For consumption only omit `CanPersonalize`, `Configurator` and `OnLayoutChanged`. The permission check applies to preview entry. The application schedules direct delivery. Use a stable editor definition per form. Changing the definition cancels an active preview. Editor authors should use the current command handle and rebind view subscriptions on change. See the [current markup](samples/Sivas.Personalization.Reference/Components/Workspace.razor) and [public contract](docs/research/scope-and-architecture.md#public-editor-contract).
 
 ### Separation checks
 
@@ -582,7 +618,7 @@ dotnet run --project experiments/EXP-005 -c Release --no-build -- --environment 
 | [Block-only order](http://127.0.0.1:5196/order/block) and [checklist](http://127.0.0.1:5196/checklist/block) | Request entry with changes, finish editing through the ordinary controls and try again. |
 | [Mixed workflows](http://127.0.0.1:5196/mixed) | Resolve one screen while the other has a pending decision. |
 
-For a screen integration, start with the [target markup](experiments/EXP-005/Components/Pages/Target.razor) and [business callbacks](experiments/EXP-005/Components/Pages/Target.razor.cs). `IsDirty` and `IsSaving` are live queries. Call `RecordOperation.Accept()` only after a successful business save or restoration. The custom [batch example](experiments/EXP-005/Components/Pages/Checklist.razor.cs) uses a one-use `DirtyResolution` instead of the standard prompt. The application stores accepted layout JSON separately from its business data.
+The [target markup](experiments/EXP-005/Components/Pages/Target.razor) and [batch example](experiments/EXP-005/Components/Pages/Checklist.razor.cs) now use the historical `DocumentForm`. Its acknowledgement and prompt types are test fixtures. Use [the migration guide](docs/research/application-readiness.md) for new screens.
 
 With the [existing Chrome and Playwright setup](#run-exp-003), run the inherited and new checks against that host from a second terminal.
 
@@ -637,7 +673,7 @@ dotnet build checks/Sivas.Personalization.Core.Checks -c Release
 dotnet run --project checks/Sivas.Personalization.Core.Checks -c Release --no-build
 ```
 
-The runner loads the [seven datasets](experiments/EXP-003/Datasets/) from its output directory and exits with a nonzero status on failure. [EXP-003 Core results](docs/research/experiments/EXP-003-core.md) cover data resolution.
+The runner loads the [seven datasets](experiments/EXP-003/Datasets/) from its output directory and exits with a nonzero status on failure. [EXP-003 Core results](docs/research/experiments/EXP-003-core.md) cover data resolution. The [Layer 1 review](docs/research/project-state.md#layer-1-verification) covers stale input detection and [width export](docs/research/proposals/personalization-v1.md#exporting-widths). The [planned sizing options](docs/research/sivas-web-requirements.md#planned-sizing) require no JSON migration.
 
 ## Run EXP-003
 

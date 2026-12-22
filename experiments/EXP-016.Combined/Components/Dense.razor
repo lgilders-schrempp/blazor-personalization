@@ -1,8 +1,9 @@
+@using MvpFixtures
 @page "/dense-checks"
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
 
 @* Exercise the full browser representation of the Core inspection budget. *@
-<SivasForm RecordKey="1" EditContext="_context" Configurator="SivasConfigurator.Default">
+<DocumentForm RecordKey="1" EditContext="_context" Configurator="SivasConfigurator.Default">
     <SivasSection Id="main">
         @for (int i = 0; i < 20; i++)
         {
@@ -16,7 +17,7 @@
             </SivasGroup>
         }
     </SivasSection>
-</SivasForm>
+</DocumentForm>
 
 @code {
     private readonly EditContext _context = new(new object());

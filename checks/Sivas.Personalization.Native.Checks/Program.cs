@@ -15,7 +15,7 @@ Check<InputDate<DateOnly?>, SivasInputDate<DateOnly?>>();
 Check<InputDate<TimeOnly>, SivasInputDate<TimeOnly>>();
 Check<InputDate<TimeOnly?>, SivasInputDate<TimeOnly?>>();
 
-await CheckForwardingAsync();
+await ForwardingChecks.RunAsync();
 
 static void Check<TInput, TWrapper>()
     where TInput : new()
@@ -49,64 +49,3 @@ static void Check<TInput, TWrapper>()
 static Dictionary<string, PropertyInfo> Parameters(Type type) => type.GetProperties()
     .Where(property => property.SetMethod?.IsPublic == true && property.IsDefined(typeof(ParameterAttribute)))
     .ToDictionary(property => property.Name, StringComparer.Ordinal);
-
-// Preserve a previously unknown payload type without registering it in the adapter.
-static async Task CheckForwardingAsync()
-{
-    var session = new PersonalizationSession(Sivas.Personalization.Core.Personalization.Empty, () => Task.FromResult(true));
-    using var editor = new ProbeEditor(session.Editors);
-    var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-    var payload = new BusinessEvent();
-    BusinessEvent? received = null;
-    var callback = EventCallback.Factory.Create<BusinessEvent>(new object(), (BusinessEvent value) =>
-    {
-        received = value;
-        return hold.Task;
-    });
-    var attributes = editor.Forward(callback);
-    var forwarded = (EventCallback<BusinessEvent>)attributes["onbusiness"];
-    if (((EventCallback<BusinessEvent>)attributes["onempty"]).HasDelegate ||
-        !ReferenceEquals(attributes["data-example"], editor.Example))
-        throw new InvalidOperationException("An empty callback or ordinary attribute was rewritten.");
-
-    var work = forwarded.InvokeAsync(payload);
-    if (!ReferenceEquals(received, payload) || work.IsCompleted || session.Editors.IsReady)
-        throw new InvalidOperationException("The business callback lost its argument or pending state.");
-    hold.SetResult();
-    await work;
-    if (!session.Editors.IsReady) throw new InvalidOperationException("The callback did not release its hold.");
-
-    var throwing = EventCallback.Factory.Create<BusinessEvent>(new object(),
-        (BusinessEvent _) => Task.FromException(new ApplicationException("Failed change")));
-    var failed = (EventCallback<BusinessEvent>)editor.Forward(throwing)["onbusiness"];
-    try
-    {
-        await failed.InvokeAsync(payload);
-        throw new InvalidOperationException("The callback failure was swallowed.");
-    }
-    catch (ApplicationException) { }
-    if (!session.Editors.IsReady) throw new InvalidOperationException("A failed event stranded the editor.");
-    Console.WriteLine("Passed native-custom-event");
-}
-
-sealed class BusinessEvent : EventArgs;
-
-// Exercise the real adapter and session without requiring a renderer for this check.
-sealed class ProbeEditor : NativeEditor<string?>, IHandleEvent
-{
-    public ProbeEditor(EditorReadiness readiness) => Editors = readiness;
-    public List<string> Example { get; } = ["attribute"];
-
-    public IReadOnlyDictionary<string, object> Forward(EventCallback<BusinessEvent> callback)
-    {
-        AdditionalAttributes = new Dictionary<string, object>
-        {
-            ["onbusiness"] = callback,
-            ["onempty"] = default(EventCallback<BusinessEvent>),
-            ["data-example"] = Example
-        };
-        return InputAttributes;
-    }
-
-    Task IHandleEvent.HandleEventAsync(EventCallbackWorkItem item, object? arg) => item.InvokeAsync(arg);
-}

@@ -6,8 +6,8 @@
         <Nullable>enable</Nullable>
     </PropertyGroup>
     <ItemGroup>
-        <ProjectReference Include="../../src/Sivas.Personalization.Radzen/Sivas.Personalization.Radzen.csproj" />
-        <ProjectReference Include="../../src/Sivas.Personalization.Configurator/Sivas.Personalization.Configurator.csproj" />
+        <ProjectReference Include="../Mvp01/Sivas.Personalization.Radzen/Sivas.Personalization.Radzen.csproj" />
+        <ProjectReference Include="../Mvp01/Sivas.Personalization.Configurator/Sivas.Personalization.Configurator.csproj" />
         <RazorComponent Include="../EXP-016.Exchange/Components/App.razor" Link="Components/App.razor" />
     </ItemGroup>
     <Import Project="../EXP-016.Shared/Fixtures.props" />

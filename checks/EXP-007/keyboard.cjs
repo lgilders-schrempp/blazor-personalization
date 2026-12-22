@@ -7,7 +7,7 @@ assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(host.hostname));
 
 async function selected(client) {
     const { nodes } = await client.send('Accessibility.getFullAXTree');
-    const matches = nodes.filter(n => n.role?.value === 'button' && n.name?.value === 'Select quantity');
+    const matches = nodes.filter(n => n.role?.value === 'button' && /^Select quantity$/i.test(n.name?.value));
     assert.equal(matches.length, 1, 'Expected one named button');
     const properties = Object.fromEntries(matches[0].properties.map(p => [p.name, p.value.value]));
     assert.equal(String(properties.pressed), 'true');
@@ -29,7 +29,7 @@ async function check(browser, variant, vendor) {
             await page.locator('#carrier.rz-textbox').waitFor();
         }
         await page.locator('#personalize').press('Enter');
-        const button = page.getByRole('button', { name: 'Select quantity', exact: true });
+        const button = page.getByRole('button', { name: /^Select quantity$/i });
         await button.press('Enter');
         await page.locator('[data-select-item=quantity][aria-pressed=true]').waitFor();
         await selected(client);

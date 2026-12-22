@@ -1,3 +1,4 @@
+using MvpFixtures;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using Sivas.Personalization.Blazor;
@@ -19,7 +20,7 @@ public partial class PopupOrder : IDisposable
         public override string ToString() => $"{Date:yyyy-MM-dd} · {Carrier}";
     }
 
-    private SivasForm _form = default!;
+    private DocumentForm _form = default!;
     private EditContext _context = default!;
     private Shipment _draft = new(), _saved = new();
     private bool _enabled, _hold;

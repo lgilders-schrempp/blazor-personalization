@@ -5,6 +5,8 @@ builder.Services.AddRazorComponents().AddInteractiveServerComponents();
 var app = builder.Build();
 app.UseAntiforgery();
 app.MapStaticAssets();
+app.MapGet("/mvp01/documentGuard.js", () => Results.File(
+    Path.Combine(AppContext.BaseDirectory, "Fixtures", "documentGuard.js"), "text/javascript"));
 // Serve the exact same application files as the standalone host.
 app.MapGet("/popupGuard.js", () => Results.File(
     Path.Combine(AppContext.BaseDirectory, "Fixtures", "popupGuard.js"), "text/javascript"));

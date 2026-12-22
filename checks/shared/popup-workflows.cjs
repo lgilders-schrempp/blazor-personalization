@@ -90,10 +90,10 @@ function popupWorkflows({ standalone, configured, modulePath, startup, duplicate
     // Dispatch at the browser lock itself, before observer delivery and before
     // the application callback. This is intentionally only test interception.
     async function instrument(page, f) {
-        await page.route(url => url.pathname.endsWith('/SivasPersonalization.razor.js') && !url.search, route =>
+        await page.route(url => url.pathname.endsWith('/documentGuard.js') && !url.search, route =>
             route.fulfill({ contentType: 'text/javascript', body: `
-                export * from './SivasPersonalization.razor.js?original';
-                import { tryLock as original, release as unlock } from './SivasPersonalization.razor.js?original';
+                export * from './documentGuard.js?original';
+                import { tryLock as original, release as unlock } from './documentGuard.js?original';
                 function select(step) {
                     if (window.step !== step) return;
                     window.step = null;
@@ -160,6 +160,11 @@ function popupWorkflows({ standalone, configured, modulePath, startup, duplicate
     }
 
     async function guardAssets(page, editor) {
+        // The historical Radzen fallback imports independently of the popup guard.
+        if (adapterModule) {
+            await page.waitForFunction(path => performance.getEntriesByType('resource')
+                .some(entry => new URL(entry.name).pathname === path), adapterModule);
+        }
         const scripts = await page.evaluate(() => performance.getEntriesByType('resource')
             .map(r => new URL(r.name).pathname).filter(p => p.endsWith('.js')));
         assert.equal(scripts.filter(p => p.endsWith(modulePath)).length, 1);

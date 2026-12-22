@@ -6,8 +6,8 @@
         <Nullable>enable</Nullable>
     </PropertyGroup>
     <ItemGroup>
-        <ProjectReference Include="../../src/Sivas.Personalization.Blazor/Sivas.Personalization.Blazor.csproj" />
-        <ProjectReference Include="../../src/Sivas.Personalization.PopupGuard/Sivas.Personalization.PopupGuard.csproj" />
+        <ProjectReference Include="../Mvp01/Sivas.Personalization.Blazor/Sivas.Personalization.Blazor.csproj" />
+        <ProjectReference Include="../Mvp01/Sivas.Personalization.PopupGuard/Sivas.Personalization.PopupGuard.csproj" />
     </ItemGroup>
     <Import Project="../EXP-014.Shared/Fixtures.props" />
 </Project>

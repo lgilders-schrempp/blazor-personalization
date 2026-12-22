@@ -1,8 +1,9 @@
+@using MvpFixtures
 @page "/protected-moves"
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
 
 @* Adding B activates C's dormant third slot. A and B cannot cross each other. *@
-<SivasForm RecordKey="1" EditContext="_context" Initial="_initial" Configurator="SivasConfigurator.Default">
+<DocumentForm RecordKey="1" EditContext="_context" Initial="_initial" Configurator="SivasConfigurator.Default">
     <SivasSection Id="main">
         <SivasGroup Id="g" Title="Origin">
             <SivasLayoutItem Id="A" CanMove CanReorder="false"><span>Alpha</span></SivasLayoutItem>
@@ -15,7 +16,7 @@
             <SivasLayoutItem Id="D"><span>Delta</span></SivasLayoutItem>
         </SivasGroup>
     </SivasSection>
-</SivasForm>
+</DocumentForm>
 
 @code {
     private readonly EditContext _context = new(new object());

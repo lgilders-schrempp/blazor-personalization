@@ -56,6 +56,19 @@ Add optional properties under version 1 only when older readers can safely ignor
 
 Use the schema to check authored datasets. Its three width alternatives cover scales up to 26, 27 and 28 within the coefficient limit. Some validators round numbers before checking them. Pass the original JSON to the reader to verify exact precision and maximum nesting. Runtime resolution can recover valid parts of a document that fails a property check. The current screen determines which IDs, destinations, positions and widths are allowed.
 
+## Exporting widths
+
+[WEB-041](../sivas-web-requirements.md#feat-006--configuration-generation) uses the resolver's decision for the actual placement. Export preserves the requested percentage for a permitted deviation. A temporary bound and a resize prohibition have different effects.
+
+| Example | Effective result | Export |
+|---|---|---|
+| Request 60% and move to a group capped at 50% with resizing allowed | 50% in the new group | Keep 60% and the move. |
+| Request 40% on a 45% default and move to a group that prohibits resizing but accepts 45% | 45% in the new group | Keep the move and any winning order. Omit the denied width. |
+| Request 40% and a prohibited move | 40% at home if permitted there | Keep 40% alone. Drop the move and its associated order. |
+| Request the declared default or violate the source bounds or resize permission | Use the default subject to destination rules | Omit the width. |
+
+Temporarily hidden authorized items keep their eligible preferences. Unauthorized items are excluded. Export leaves the working document and original import intact. If resizing is later allowed, the original request can become active again. Reopening an export that omitted it cannot restore it.
+
 ## Exporting orders
 
 WEB-041 describes the current authorized layout. Export drops denied, blocked, out-of-range and losing slot requests. A resident requesting its declared slot keeps that reservation only if removing it would change placement. A winning explicit change of slot or an explicit position in a new container remains a preference. The replay must give the same placement on the same declarations.

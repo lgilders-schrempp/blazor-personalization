@@ -1,3 +1,4 @@
+using MvpFixtures;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using Sivas.Personalization.Blazor;
@@ -27,7 +28,7 @@ public partial class OrderForm : IDisposable
     public bool Disabled { get; set; }
     public bool ReadOnly { get; set; }
     private Order _saved = new();
-    private SivasForm _form = default!;
+    private DocumentForm _form = default!;
     private EditContext _context = default!;
     private Personalization? _initial;
     private readonly Dictionary<string, Queue<TaskCompletionSource>> _pending = [];

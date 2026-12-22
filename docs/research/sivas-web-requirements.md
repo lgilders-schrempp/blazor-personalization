@@ -1,10 +1,10 @@
 # SIVAS Web personalization requirements
 
-**MVP 01 · Closed across four layers · 21 December 2026**
+**Application-owned readiness implemented · [Migration and checks](application-readiness.md)**
 
-The [reference application](../../README.md#run-the-reference-application) demonstrates the [agreed integration scope](acceptance-criteria.md#four-layer-reference-application). The [closeout](mvp-01-closeout.md) records verification and remaining boundaries.
+The [architecture](scope-and-architecture.md#form-transition-policy) and [acceptance criteria](acceptance-criteria.md#form-lifecycle-responsibility) define the contract. The [previous migration](lifecycle-migration.md) and [MVP 01 closeout](mvp-01-closeout.md) describe earlier implementations.
 
-[Live configurator](#live-configurator) · [Integration requirements](#integration-requirements) · [SivasForm and dirty state](#sivasform-and-dirty-state) · [Optional configurator](#personalizer-ui) · [Architectural separation](#architectural-separation) · [Independent adoption and thin wrappers](#independent-adoption-and-thin-wrappers) · [Application input rules](#application-input-rules) · [Deferred scope](#deferred)
+[Live configurator](#live-configurator) · [Integration requirements](#integration-requirements) · [SivasForm and dirty state](#sivasform-and-dirty-state) · [Optional configurator](#personalizer-ui) · [Architectural separation](#architectural-separation) · [Independent adoption and thin wrappers](#independent-adoption-and-thin-wrappers) · [Application input rules](#application-input-rules) · [Planned sizing](#planned-sizing) · [Deferred scope](#deferred)
 
 ## Declarative component layout
 
@@ -21,8 +21,8 @@ A screen author declares each field once. The form can consume layouts on its ow
 | WEB-005 | Movement between containers | Move a component between permitted groups in the same section with its label, validation messages and associated content. |
 | WEB-006 | Constraints | Allow the developer to restrict resizing, reordering and movement between containers independently. A resident that cannot reorder [retains its slot](mvp-design.md#fixed-residents). |
 | WEB-007 | External configuration | Apply different JSON datasets to the same application code and markup. Store only [deviations from application defaults](scope-and-architecture.md#preference-format). |
-| WEB-008 | Runtime changes | Preview layouts without reloading the application or resetting the business record. Keep the latest incoming revision queued until an eligible [safe point](#personalization-mode), subject to any application [readiness reservation](scope-and-architecture.md#incoming-layout-readiness). |
-| WEB-009 | Personalization mode | Require a clean business record before entry. Handle pending edits through the configured [dirty-state workflow](#sivasform-and-dirty-state). Disable business input and submission during live preview. Save the layout or cancel to exit. |
+| WEB-008 | Runtime changes | Apply an explicitly supplied layout to a mounted screen without resetting the record. Layer 4 schedules delivery and selects the current revision. Layer 2 reports whether it applied the request and never queues a refused change. |
+| WEB-009 | Personalization mode | Layer 4 establishes and maintains [application readiness](#personalization-mode). Layer 2 exposes personalization state, isolates direct form interaction during live configuration and accepts or cancels only layout changes. |
 | WEB-010 | Application authority | Keep application visibility, read-only state, permissions and validation rules in force. |
 | WEB-011 | Invalid configuration | Keep the form usable when references are missing, positions conflict or dimensions are invalid. Apply [compatible changes](scope-and-architecture.md#preference-compatibility) independently. Report skipped requests once at the [appropriate scope](mvp-design.md#screen-ownership), preserve the source dataset and prevent duplicate rendering. Fall back to defaults for an unreadable or unsupported document. |
 | WEB-012 | Reset layout | In personalization mode, preview the current application defaults. Save accepts the reset. Cancel restores the layout from entry. Neither operation changes business data or application rules. |
@@ -30,18 +30,19 @@ A screen author declares each field once. The form can consume layouts on its ow
 
 ## Personalization mode
 
-- **Enter.** The application reports dirty state, validation and pending work. Layer 2 also checks the edit context and browser for unsynchronized or rejected input. All three [dirty-state workflows](#sivasform-and-dirty-state) require a clean record before the first layout change. Only an explicit business Discard may abandon edits.
-- **Preview.** Layout controls remain usable. Business fields and actions that change the record are disabled. Preview and reset cannot commit input, submit the form or replay business callbacks. Visibility, permissions and restrictions still apply immediately.
-- **Exit.** Save accepts the preview as the active layout. Cancel discards all preview changes, including reset, and reapplies the entry preferences against current application rules. Resume normal editing of the same record. Layout Save is independent of saving the business record. The experiment keeps the accepted preferences in memory.
-- **External updates.** A safe point is outside preview, with no pending business input or save and with settled editors and any optional application delivery policy granting a reservation. An incoming layout must wait while either workflow is active. Apply it against the current declarations at a safe point. The latest waiting revision takes precedence at the next eligible delivery, including after layout Save or Cancel.
+**Application authority.** Layer 4 decides when editing has finished and keeps the screen safe through the entire change. It may allow unsaved data. It owns transient text, validation, focus-sensitive edits, external popups and any business operation that could conflict with a change. Layer 2 never infers permission from an editor, the record or its validation state.
 
-**EXP-003.** The host treats a record as dirty from the first input event until a successful business save or explicit discard, even if the user retypes the original value. The [browser checks](experiments/EXP-003-personalization-mode.md) also cover focused text and partial numbers that the model alone cannot identify.
+- **Prepare.** Before allowing entry or sending a layout, Layer 4 settles or abandons pending input as appropriate. It prevents conflicting new work and waits for, cancels, defers or ignores outstanding business callbacks. Check the result is still current before committing it, even after personalization ends.
+- **Enter.** Check the application's current permission on every route into preview, including Reset from outside preview, presets, imports, shortcuts and replacement editors. Omitting a restriction means the host considers entry safe. A refusal ends that request.
+- **Isolate.** Layer 2 exposes read-only personalization state from accepted entry through release. Live configuration blocks pointer and keyboard interaction with the protected business controls and form submission while keeping the layout tools operable. This guarantee excludes detached UI, programmatic changes and callbacks already dispatched. The host covers those paths.
+- **Exit.** Save layout accepts the preview. Cancel restores the entry preferences under current restrictions. Present the result before releasing isolation. Neither command submits, validates, saves or discards the business record.
+- **Deliver.** Layer 4 supplies runtime layouts and requests structural changes when safe. If a change conflicts with preview or other layout work, Layer 2 refuses it without replay. Layer 4 selects any later retry and keeps only relevant revisions for the current scope. Access revocations always take effect immediately.
 
-**Trade-off.** Users finish or discard edits before reorganizing a form. This removes the need to transfer partial input, parse errors and caret positions between recreated editors. The [earlier implementation](experiments/EXP-003-blazor.md#research-baseline) tested that more demanding behavior.
+**Trade-off.** A move can recreate an editor. The [EXP-003 clean-record policy](experiments/EXP-003-personalization-mode.md) remains a valid application choice. A screen that permits a move with pending text must decide what should survive before allowing it. See the [earlier draft-preservation work](experiments/EXP-003-blazor.md#research-baseline).
 
 ## Live configurator
 
-**Layer 2 · [EXP-003 results](experiments/EXP-003-live-configurator.md)** — After settling business edits, a user can change the width, position and group of an existing field directly on the form or through one panel. This extends the [dataset preview baseline](experiments/EXP-003-personalization-mode.md).
+**Layer 2 · [EXP-003 results](experiments/EXP-003-live-configurator.md)** — When entry is permitted, a user can change the width, position and group of an existing field directly on the form or through one panel. This extends the [dataset preview baseline](experiments/EXP-003-personalization-mode.md).
 
 [Acceptance criteria](live-configurator-acceptance.md) · [Implementation plan](live-configurator-plan.md) · [Personalization mode](#personalization-mode)
 
@@ -52,9 +53,9 @@ A screen author declares each field once. The form can consume layouts on its ow
 | WEB-014 | In personalization mode, reserve the full-height 8 CSS px strip at an eligible field’s right edge for resizing. The strip blends into the field at rest. Show a visible edge highlight and an `ew-resize` cursor when the pointer hovers over the strip. |
 | WEB-015 | Support horizontal resizing from the right edge and keyboard arrow keys. Start a pointer resize when movement from the initial press reaches 5 CSS px. |
 | WEB-016 | Preview the changing width live and show its percentage during the interaction. |
-| WEB-017 | Measure against the current group’s available width. Use one percentage point per interactive step. Preserve the [v1 precision](proposals/personalization-v1.md#input-limits) of untouched requests. |
+| WEB-017 | Measure against the current group’s available width. Use one percentage point per interactive step by default. Keep this fine adjustment available with [optional snapping](#planned-sizing). Retain repeated resize keys for the same focused field while a step is in flight. Preserve the [v1 precision](proposals/personalization-v1.md#input-limits) of untouched requests. |
 | WEB-018 | Enforce effective minimum, maximum and inherited resize permissions throughout the interaction, including restrictions at the current destination. |
-| WEB-019 | Let fields wrap naturally. Resizing one field leaves its neighbors’ configured widths and logical order unchanged. |
+| WEB-019 | Let fields wrap naturally by default. See [WEB-076](#planned-sizing) for narrow containers. Resizing one field leaves its neighbors’ configured widths and logical order unchanged. |
 | WEB-020 | Reset an individual field to its application width, including automatic sizing, subject to the current group’s limits. |
 | WEB-021 | Include width changes in live preview, layout Save, Cancel and whole-layout Reset. |
 | WEB-022 | Express a changed width as a v1 deviation. Keep independent placement and other preferences intact. |
@@ -85,9 +86,9 @@ A screen author declares each field once. The form can consume layouts on its ow
 |---|---|
 | WEB-033 | Click anywhere in an eligible field’s hitbox, including its right edge, to select it in personalization mode. |
 | WEB-034 | Outline the field on pointer hover. Highlight the selected field and its current group. |
-| WEB-035 | Show the application defaults and the current effective configuration of the selection. |
+| WEB-035 | Show the application defaults and the current effective configuration of the selection. Prefer field labels and group titles to technical keys. |
 | WEB-036 | Offer precise controls for percentage width, one-based position and destination group. |
-| WEB-037 | Disable prohibited settings and explain the applicable restrictions. |
+| WEB-037 | Disable prohibited settings and explain the applicable restrictions. Every offered insertion must be possible with the current declarations and preferences. |
 | WEB-038 | Keep direct interactions and panel edits synchronized in both directions. Retain prior changes when selection changes. |
 | WEB-039 | Reset one property or all preferences for the selected field independently of the rest of the form. |
 
@@ -96,7 +97,7 @@ A screen author declares each field once. The form can consume layouts on its ow
 | ID | Agreed behavior |
 |---|---|
 | WEB-040 | Maintain editable layout preferences for the duration of a personalization session. |
-| WEB-041 | Generate [JSON v1](proposals/personalization-v1.md) containing only deviations needed to reproduce the layout against current application defaults. Omit rejected orders, including collision losers and unreachable slots. |
+| WEB-041 | Generate [JSON v1](proposals/personalization-v1.md) that reproduces the layout on the current authorized declarations. Write only permitted deviations from the defaults, including an accepted width temporarily capped at its destination. Omit a vetoed width. A rejected move drops the destination and dependent order but keeps a valid independent width. Omit losing, blocked and out-of-range orders. See [width export](proposals/personalization-v1.md#exporting-widths). |
 | WEB-042 | Show the generated JSON live in the experiment application as edits complete. |
 | WEB-043 | Preserve unrelated preferences in the working document when editing a property. Keep the original input available independently of export under the [compatibility rules](scope-and-architecture.md#preference-compatibility). |
 | WEB-044 | Allow users to export the generated configuration and reapply it to the same screen. |
@@ -105,59 +106,59 @@ A screen author declares each field once. The form can consume layouts on its ow
 
 | ID | Agreed behavior |
 |---|---|
-| WEB-045 | The Blazor engine owns each screen’s preview. The [default personalizer UI](#personalizer-ui) manages selection and direct interaction for that screen. |
-| WEB-046 | Provide Personalize, Save layout, Cancel and Reset through the default UI. The framework accepts or discards the session’s changes together. Disable Reset whenever the owner cannot take the request, including during an open decision or a layout save waiting for declarations. Reject a Reset already in transit during that wait. |
-| WEB-047 | Enforce the [clean-record workflow](#personalization-mode) for every entry path. Keep business input, submission and callbacks isolated from configuration. |
-| WEB-048 | Prevent conflicting interactions from running at the same time. |
+| WEB-045 | The Blazor engine owns each screen's preview and exposes its state to the host. The [personalizer UI](#personalizer-ui) owns selection and gestures. Both default and replacement tools use the same form isolation. |
+| WEB-046 | Provide Personalize, Save layout, Cancel and Reset through the default UI. Accept or discard the session’s changes together. Disable Reset during conflicting layout work, including a layout save waiting for declarations. Reject a Reset already in transit during that wait. |
+| WEB-047 | Apply the [same permission check and interaction isolation](#personalization-mode) for every preview entry path. Layout commands must never invoke business submission or replay a business callback. |
+| WEB-048 | Prevent conflicting interactions from running at the same time. Let users recover an interrupted gesture without repeating an edit or discarding earlier preview changes. |
 | WEB-049 | Handle changes to declarations, permissions and restrictions safely during configuration, including during an active gesture. |
 | WEB-050 | Existing field declarations support the configurator without extra per-field markup or application interaction handlers. Native and composed Radzen editors use the same mechanism. |
 
 ## Integration requirements
 
-**FEAT-007 · [EXP-004 baseline](experiments/EXP-004-application-integration.md) and [EXP-005 plan](proposals/EXP-005-sivas-form.md).** A screen author declares each field once and supplies business behavior. The [integration checks](live-configurator-acceptance.md#application-integration) extend the [tested configurator](experiments/EXP-003-live-configurator.md). Keep JSON v1 and the existing [clean-record workflow](#personalization-mode).
+**FEAT-007 · [EXP-004 baseline](experiments/EXP-004-application-integration.md) and [EXP-005 plan](proposals/EXP-005-sivas-form.md).** Keep JSON v1 and one field declaration per editor. Use the [integration checks](live-configurator-acceptance.md#application-integration) to verify the revised boundary.
 
 | ID | Agreed behavior |
 |---|---|
-| WEB-051 | Integrating personalization requires zero application-specific JavaScript or JS interop. Reusable libraries own any browser code they require. |
+| WEB-051 | Declaring, rendering, applying and visually editing layouts requires no application-specific JavaScript or JS interop. Applications choose their own mechanisms for business readiness and external UI. |
 | WEB-052 | Declare components, stable IDs, defaults and restrictions through the public Blazor configuration API. A screen needs no second layout definition, rendering switch or per-field interaction handlers. |
 | WEB-053 | Layer 2 creates, maintains and disposes the personalization session and its resources for each screen. |
-| WEB-054 | The Layer 2 foundation owns rendering and safe transitions for preview entry, layout Save, Cancel, Reset, incoming delivery and form changes. It resumes editing after presenting the accepted layout. Each editor that needs setup stays protected until ready. |
-| WEB-055 | The Layer 2 foundation checks managed editor work and pending browser input, locks and unlocks business interaction, manages focus and waits for rendering. Use the same input protection for guarded business operations and form transitions with or without workflow assistance. |
-| WEB-056 | Layer 4 owns record lifetime, [input interpretation and validation](#application-input-rules), authorization, actual business Save and Discard, navigation, business readiness and persistence of data and layout preferences. It reports business state and confirms operation outcomes. It chooses the resolution workflow and provides custom decision UI when needed. |
-| WEB-057 | The Layer 2 foundation owns cancellation, stale-request checks and single-use continuation. Prevent concurrent decisions and ignore stale actions, including late completions after cancellation, record replacement or disposal. Optional assistance presents the standard prompt or calls the application resolver through the same guard. |
-| WEB-058 | Ordinary and custom screens use the same form contract without application-specific lifecycle overrides, interop, manual refreshes, synchronization flags or direct session management. The application explicitly requests guarded operations and form transitions where its workflow needs them. |
-| WEB-059 | Native Blazor and Radzen editors use the same screen contract. Layer 3 forwards bindings, events and any required setup signals through the public [Layer 2 readiness contract](scope-and-architecture.md#editor-readiness). Layer 2 coordinates readiness and enforces the input guard. Isolate any necessary component-specific handling, including [external popups](live-configurator-acceptance.md#popup-editors), in Layer 3 under [WEB-073](#independent-adoption-and-thin-wrappers). |
+| WEB-054 | Layer 2 owns preview, layout Save, Cancel, Reset, explicit layout application and presentation. Serialize layout operations within a mounted screen. Navigation never depends on completion of a layout request. |
+| WEB-055 | Layer 2 exposes live personalization state, maintains direct interaction and submit isolation through preview presentation and attempts focus restoration on exit. Report technical failures and allow safe recovery. A focus failure must leave the form usable. |
+| WEB-056 | Layer 4 owns readiness before and during a change, authorization, [input interpretation](#application-input-rules), dirty and draft policy, business callbacks and locks, external panels, revision selection, record lifetime, business operations, navigation and persistence. It decides when to resume work. |
+| WEB-057 | Layer 2 rejects stale layout commands, retires obsolete layout work and ignores late layout completions after replacement or disposal. It never schedules a business operation, navigation or a retry of a refused request. |
+| WEB-058 | Ordinary and custom screens use the same layout contract without manual render synchronization, per-field gesture or callback registration, business reservations or direct session management. Hosts may share application policy across screens. |
+| WEB-059 | Native Blazor, Radzen and arbitrary content use the same layout mechanism. Standard Layer 3 adapters forward bindings and events directly. No editor attachment signal, callback tracking or popup protection is required for personalization. See [WEB-073](#independent-adoption-and-thin-wrappers). |
 
 ### Editor integration
 
 | ID | Agreed behavior |
 |---|---|
-| WEB-068 | Keep `SivasLayoutItem` available for arbitrary content and existing controls. Provide optional [thin Layer 3 wrappers](#independent-adoption-and-thin-wrappers) for common native Blazor and Radzen editors. Each registers one layout item and preserves binding and validation. Ordinary bindings and business callbacks automatically participate in Layer 2 protection throughout setup and asynchronous changes. The screen needs no outer wrapper or manual readiness registration. |
+| WEB-068 | Keep `SivasLayoutItem` for arbitrary content. Offer [thin Layer 3 wrappers](#independent-adoption-and-thin-wrappers) for common native Blazor and Radzen editors. Register one item and preserve normal binding, validation, event completion and error behavior without another wrapper or readiness registration. |
 
 [Acceptance checks](live-configurator-acceptance.md#editor-integration) · [Layer responsibilities](scope-and-architecture.md#four-layers) · [Editor readiness](scope-and-architecture.md#editor-readiness)
 
 ### SivasForm and dirty state
 
-**FEAT-007 · [EXP-005 results](experiments/EXP-005-sivas-form.md) · [Acceptance checks](live-configurator-acceptance.md#sivasform-and-dirty-state).** A screen author supplies the record, edit context and field declarations once. `IsDirty` reports current business state. It never authorizes entry on its own.
+**FEAT-007 · [Acceptance checks](live-configurator-acceptance.md#sivasform-and-dirty-state).** WEB-063 through WEB-065 retain the [EXP-005](experiments/EXP-005-sivas-form.md) workflow choices as optional Layer 4 policies. No screen must implement a dirty workflow.
 
 | ID | Agreed behavior |
 |---|---|
-| WEB-062 | [SivasForm](../../src/Sivas.Personalization.Blazor/SivasForm.razor) supplies one session, form protection and layout rendering. Set `Initial` to load preferences and opt in per form with `Configurator` using the same fields, bindings and business callbacks. The optional `OnLayoutChanged` delivers authorized JSON once per layout Save. Use the same façade with or without a configured dirty workflow or configurator. |
-| WEB-063 | **Standard.** The configured `OnSave` and `OnDiscard` callbacks enable the built-in Save, Discard and Keep editing prompt for dirty preview or requested departure. Only the chosen business operation runs. The application validates, persists or restores the record and explicitly confirms success. Keep editing cancels the request and preserves input. |
-| WEB-064 | **Custom.** With `OnResolveDirty`, invoke the application resolver once for a dirty preview or requested departure. The application owns the decision and supplies the selected operation to the guarded request. It can decline without an operation. Show no additional prompt and run no automatic Save or Discard. Signal cancellation when the owner withdraws the decision so the application can dismiss its obsolete UI. |
-| WEB-065 | **Block only.** Without resolution callbacks, preserve editing, explain why an unsafe preview or requested departure is blocked and retire that request. Independent submit, Save and Discard remain available through the form guard. A fresh request is required after the application resolves edits. |
-| WEB-066 | **Shared transition rule.** Clean preview or departure skips dirty resolution. When only startup, connection failure or an outstanding editor callback blocks a clean form, refuse the transition and require a fresh request. Explain unavailability on preview and requested departure. Run no prompt, resolver or business operation. Pending edits and rejected input still use the configured dirty workflow, including while a callback is outstanding. Before continuing after a single confirmed resolution, recheck request, record, edit revision, business readiness, validation and browser input. Callback return, a staged batch or a cleared dirty flag alone cannot authorize continuation. |
+| WEB-062 | `SivasForm` supplies one session, layout rendering and isolation around normal Blazor form submission. Load initial preferences and opt into a configurator independently. Publish authorized JSON once per accepted layout Save. Layer 4 owns durable storage and failure reporting. |
+| WEB-063 | **Standard prompt · Layer 4.** A host that requires clean entry can offer Save, Discard and Keep editing. It runs only the selected operation, handles failure and decides whether to request entry again. |
+| WEB-064 | **Custom policy · Layer 4.** A host may use its own dialog, batch decision or workflow. It owns cancellation and stale decisions. Layer 2 checks current permission synchronously at entry. A later decision requires a fresh request. |
+| WEB-065 | **Block or allow · Layer 4.** A host may refuse without a dialog or permit changes with unsaved edits. Omitting a policy adds no clean-record check. A refusal ends an interactive request and leaves editing available. |
+| WEB-066 | **Technical safety · Layer 2.** Require a current scope, an exclusive layout operation and, for preview, working interaction isolation. Refuse stale or conflicting requests. Never infer readiness by monitoring editor attachment, validation, binding tasks, arbitrary callbacks or external popups. Recovery can finish an accepted layout operation but cannot restart a refused one. |
 
-Apply the same entry rule to Personalize, Reset, presets and shortcuts that would start a preview. An incoming layout waits silently for a [safe point](#personalization-mode). Use the [form transition policy](scope-and-architecture.md#form-transition-policy) to distinguish departure, retained-record replacement and updates to declarations. Business Save and Discard have their own guarded entry points.
+See the [form transition policy](scope-and-architecture.md#form-transition-policy) for the distinction between live configuration and application-initiated changes.
 
 ### Personalizer UI
 
-**FEAT-007 · [EXP-006](proposals/EXP-006-optional-configurator.md) · [Acceptance](live-configurator-acceptance.md#personalizer-ui).** Choose the layout editor independently of the dirty-state workflow. WEB-064 changes the business decision UI only.
+**FEAT-007 · [EXP-006](experiments/EXP-006-optional-configurator.md) · [Acceptance](live-configurator-acceptance.md#personalizer-ui).** Choose the layout editor independently of the application's business workflow.
 
 | ID | Agreed behavior |
 |---|---|
-| WEB-060 | A Blazor application can build and run without the default configurator or its assets. A form without an editor applies initial and incoming layouts, protects pending edits and supplies no preview entry path. Removing an editor cancels its preview and pending preview request. Preserve business input and keep the latest incoming revision queued until eligible. |
-| WEB-061 | The [public contract](scope-and-architecture.md#personalizer-ui) gives the default and alternative editors the same form-local commands, resolved layout, field capabilities and change notifications. Reject unavailable fields, prohibited operations and stale edits. Retire commands on exit, replacement and disposal before calling subscribers. Keep the clean-record rule and authorized export under framework control. Scope DOM IDs to the form, keep controls keyboard-accessible and restore focus on exit. |
+| WEB-060 | A Blazor application can build and run without the default configurator or its assets. A form without layout tools accepts initial and explicit runtime layouts, with no preview entry path or preview guard. Removing the tools cancels preview and retires outstanding editor requests. |
+| WEB-061 | Default and alternative editors use the same [public commands, layout and capabilities](scope-and-architecture.md#personalizer-ui). Reject unavailable fields, prohibited operations and stale edits. Retire commands on exit, replacement and disposal before notifying subscribers. Enforce application permission and authorized export. Scope DOM IDs to the form, keep controls keyboard-accessible and attempt focus restoration on exit. |
 
 ## Architectural separation
 
@@ -171,11 +172,11 @@ The [acceptance checks](acceptance-criteria.md#architectural-separation) apply t
 
 | ID | Agreed behavior |
 |---|---|
-| WEB-069 | **Independent adoption.** Core must support preference parsing, resolution, editing and serialization in plain .NET. Blazor with Core must support generic layout declarations, rendering, form protection and layout delivery without Layer 3. Adding the optional Layer 2 configurator must enable visual editing without requiring any Layer 3 integration. |
-| WEB-070 | **Thin integration.** A standard Layer 3 wrapper registers one item, forwards parameters and events, and connects bindings to shared Layer 2 services. It requires no additional JavaScript, lifecycle coordination or workflow logic for personalization. |
+| WEB-069 | **Independent adoption.** Core must support preference parsing, resolution, editing and serialization in plain .NET. Inspection and editing must use the current declaration and preferences, even when supplied an [outdated resolution](mvp-design.md#result-reuse). Blazor with Core must support generic layout declarations, rendering and explicit layout application without Layer 3. Adding the optional Layer 2 configurator must enable visual editing without requiring any Layer 3 integration. |
+| WEB-070 | **Thin integration.** A standard Layer 3 wrapper registers one item, forwards parameters and events, and preserves ordinary binding semantics. It requires no additional JavaScript, lifecycle coordination or workflow logic for personalization. |
 | WEB-071 | **API preservation.** Expose the underlying component's public parameters, events and templates alongside personalization settings as a flat, strongly typed parameter list. Preserve names, types, defaults and binding behavior. Document any unavoidable differences under WEB-073. |
-| WEB-072 | **Centralized infrastructure.** The Layer 2 foundation owns personalization JavaScript, form guarding, lifecycle coordination, readiness tracking and safe continuation. Optional Layer 2 prompt and workflow assistance use that infrastructure. The optional configurator owns editing gestures and tools. These responsibilities are independent of vendor types, APIs and markup. |
-| WEB-073 | **Explicit exceptions.** Any component-specific adaptation beyond WEB-070 or departure from WEB-071 requires a documented technical reason and regression coverage. Keep the exception in Layer 3 and limit it to the affected behavior. It must preserve the shared guard and the dependency rules of WEB-067. |
+| WEB-072 | **Centralized infrastructure.** Layer 2 owns layout rendering, layout operation state and recovery. Live configuration adds interaction isolation and gesture handling. Layer 4 may opt into a separate popup guard. Layers 1–3 never coordinate business callbacks or decide when application work is safe. Layers 1–2 remain vendor-independent. |
+| WEB-073 | **Explicit exceptions.** Document and regression-test unavoidable deviations from WEB-070 or WEB-071 needed for component fidelity. Keep them local to Layer 3 and respect WEB-067. An exception cannot assign readiness, business event suppression or external popup policy to the adapter. |
 
 [Architecture](scope-and-architecture.md#thin-editor-wrappers) · [Independent adoption checks](acceptance-criteria.md#architectural-separation) · [Wrapper checks](live-configurator-acceptance.md#editor-integration)
 
@@ -183,15 +184,26 @@ The [acceptance checks](acceptance-criteria.md#architectural-separation) apply t
 
 | ID | Agreed behavior |
 |---|---|
-| WEB-074 | **Layer 4 owns business input interpretation, parsing and validation.** This includes deciding whether input is complete, how to normalize it and which errors to report, even when those rules live in a reusable application component. Layers 1–3 must not impose or override such rules. Layer 3 forwards values and reported state. Layer 2 protects pending or rejected edits using those signals. WEB-073 cannot transfer input rules into the framework. |
+| WEB-074 | **Layer 4 owns business input interpretation, parsing and validation.** This includes deciding whether input is complete, how to normalize it and which errors to report, even in a reusable application component. Layers 1–3 must not impose or override such rules. Layer 3 forwards values and reported state. Layer 2 does not inspect business input to authorize layout changes. WEB-073 cannot transfer input rules into the framework. |
 
 [Architecture](scope-and-architecture.md#application-input-rules) · [EXP-008 acceptance](live-configurator-acceptance.md#popup-editors)
+
+## Planned sizing
+
+**Agreed for future implementation.** WEB-003 remains unchanged. Width is relative to the resolved group. Neither feature introduces grid coordinates, spans or breakpoints into JSON v1.
+
+| ID | Agreed behavior |
+|---|---|
+| WEB-075 | **Optional grid snapping · FEAT-002.** Let the application enable a configurable alignment grid for the Layer 2 configurator. Offer pointer and keyboard snapping to permitted widths relative to the current group, with a precise percentage override. Default to off. Respect WEB-017 and WEB-018. Never round an untouched request or change another field to make it fit. |
+| WEB-076 | **Responsive form layout · FEAT-001.** Let the application opt into stacking at a container breakpoint, including on screens without a configurator. Preserve logical, visual and keyboard order, visibility, restrictions, values and focus. Reflow alone must leave preferences unchanged and restore the current resolved widths when space returns. |
+
+[Layer responsibilities](scope-and-architecture.md#planned-sizing) · [Snapping checks](live-configurator-acceptance.md#optional-grid-snapping) · [Responsive checks](acceptance-criteria.md#responsive-form-layout)
 
 ## Deferred
 
 **FEAT-008 · User-controlled visibility is deferred.** Application-controlled hiding, authorization, read-only rules and reserved slots remain in force. Revisit user hide and restore when the preference format and eligibility rules for required and restricted fields are in scope. This iteration adds no visibility preference or visibility control.
 
-Vertical resizing, resizing multiple fields together, additional snapping, undo/redo history, touch-specific refinements, persistent storage, user management, shared or named layouts, dynamic creation of components or containers, grid-specific personalization and performance optimization are outside this iteration.
+Vertical resizing, resizing multiple fields together, alignment to neighboring edges, undo/redo history, touch-specific refinements, persistent storage, user management, shared or named layouts, dynamic creation of components or containers, data-grid personalization and performance optimization are outside this iteration.
 
 ## Relationship to SIVAS Standard
 

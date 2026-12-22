@@ -1,5 +1,6 @@
+@using MvpFixtures
 <section class="lab" id="@(Prefix + "order")">
-    <SivasForm @ref="_form" RecordKey="_record" EditContext="_context" IdPrefix="@Prefix" NoValidate
+    <DocumentForm @ref="_form" RecordKey="_record" EditContext="_context" IdPrefix="@Prefix" NoValidate
                IsDirty="HasChanges" OnSubmit="Submit" OnSave="Save" OnDiscard="Discard"
                Configurator="@(_enabled ? SivasConfigurator.Default : null)" OnLayoutChanged="Capture"
                Label="Order fields" RecordLabel="this order" SaveLabel="Save order">
@@ -87,7 +88,7 @@
                 <button type="submit" class="primary" data-submit>Save order</button>
             </div>
         </ChildContent>
-    </SivasForm>
+    </DocumentForm>
     <div class="results">
         <span>Draft <output data-value>@Date(_draft.DeliveryDate)</output></span>
         <span>Saved <output data-saved>@Date(_saved.DeliveryDate)</output></span>

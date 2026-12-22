@@ -2,7 +2,7 @@
 
 [Plan](../proposals/EXP-017-trimming.md) · [Run instructions](../../../README.md#run-exp-017) · [Consumer](../../../experiments/EXP-017/Program.cs) · [Publish checks](../../../checks/EXP-017/publish.cjs) · [EXP-016](EXP-016-native-adapters.md#generic-event-forwarding)
 
-**Follow-up.** [EXP-018](EXP-018-reflection-free-numbers.md) fixed the Core defect and removed IL2026. All five variants must now accept the 40% layout. The MVP audit moved the generic forwarding method to [SivasEditor.Events.cs](../../../src/Sivas.Personalization.Blazor/SivasEditor.Events.cs) so both adapters use it. The publish check follows the new warning location. The results below preserve the original EXP-017 observations. IL2060 and IL2091 remain open.
+**Follow-up.** [EXP-018](EXP-018-reflection-free-numbers.md) fixed the Core defect and removed IL2026. All five variants must now accept the 40% layout. The MVP audit moved the generic forwarding method to [SivasEditor.Events.cs](../../../experiments/Mvp01/Sivas.Personalization.Blazor/SivasEditor.Events.cs) so both adapters use it. The publish check follows the new warning location. The results below preserve the original EXP-017 observations. IL2060 and IL2091 remain open.
 
 ## Decision
 

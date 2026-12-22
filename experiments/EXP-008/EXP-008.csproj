@@ -6,10 +6,10 @@
         <Nullable>enable</Nullable>
     </PropertyGroup>
     <ItemGroup>
-        <ProjectReference Include="../../src/Sivas.Personalization.Configurator/Sivas.Personalization.Configurator.csproj" />
-        <ProjectReference Include="../../src/Sivas.Personalization.Blazor/Sivas.Personalization.Blazor.csproj" />
+        <ProjectReference Include="../Mvp01/Sivas.Personalization.Configurator/Sivas.Personalization.Configurator.csproj" />
+        <ProjectReference Include="../Mvp01/Sivas.Personalization.Blazor/Sivas.Personalization.Blazor.csproj" />
         <ProjectReference Include="../../src/Sivas.Personalization.Core/Sivas.Personalization.Core.csproj" />
-        <ProjectReference Include="../../src/Sivas.Personalization.Radzen/Sivas.Personalization.Radzen.csproj" />
+        <ProjectReference Include="../Mvp01/Sivas.Personalization.Radzen/Sivas.Personalization.Radzen.csproj" />
         <!-- Preserve the EXP-005 order and stylesheet. -->
         <Compile Include="../EXP-005/Components/Order.cs" Link="Components/Order.cs" />
         <Content Include="../EXP-005/wwwroot/app.css" Link="Fixtures/app.css" CopyToOutputDirectory="PreserveNewest" />

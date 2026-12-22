@@ -1,8 +1,9 @@
 using Microsoft.AspNetCore.Components;
 
-namespace Sivas.Personalization.Blazor;
+using Sivas.Personalization.Blazor;
+namespace MvpFixtures;
 
-public partial class SivasPersonalization
+public partial class DocumentHost
 {
     [Parameter] public ILayoutReadiness? LayoutReadiness { get; set; }
 
@@ -28,7 +29,7 @@ public partial class SivasPersonalization
     // queue. A business lock alone cannot grant application readiness.
     private bool CanDeliver() => !_disposed && (_reservation == null
         ? _readiness == null
-        : _reservation.PolicyVersion == _policyVersion && _reservation.Generation == _generation);
+        : _reservation.PolicyVersion == _policyVersion && _reservation.Generation == Generation);
 
     // Normal delivery reserves before acquiring the browser lock. A confirmed
     // navigation already holds it and must settle the queue before unmounting.
@@ -36,18 +37,21 @@ public partial class SivasPersonalization
     {
         if (_reservation != null || _readiness == null) return CanDeliver();
         var version = _policyVersion;
-        var generation = _generation;
+        var generation = Generation;
         var handle = _readiness.TryReserve();
         if (handle == null) return false;
         _reservation = new(version, generation, handle);
         return CanDeliver();
     }
 
-    private bool PrepareDeparture()
+    private async Task<bool> PrepareDepartureAsync()
     {
         if (Deferred == null) return true;
         if (CanCheckRecord && TryReserveDelivery())
-            Session.ApplyDeferred();
+        {
+            _committed = true;
+            await Session.RetryDeferredAsync();
+        }
         NavigationDeferred = Deferred != null;
         return !NavigationDeferred;
     }

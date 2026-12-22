@@ -4,9 +4,6 @@
 const owner = Symbol.for('Sivas.Personalization.PopupGuard.owner');
 const scope = '[data-sivas-popup-guard]';
 const region = '[data-sivas-business]';
-// Public Layer 2 browser contract. Only a connected fieldset can accept a panel.
-const protection = Symbol.for('sivas.popup.protection.v1');
-const fallback = '[data-sivas-popup-fallback]';
 
 export function connect(surface, attachment) {
     // A reply may be lost after the observer was armed. Only the same mounted
@@ -48,11 +45,6 @@ export function connect(surface, attachment) {
         for (const root of fields()) {
             if (root.disabled || root.inert || root.closest('[inert]') ||
                 root.querySelector('[aria-haspopup][aria-expanded="true"]') ||
-                [...root.querySelectorAll(fallback)].some(host => {
-                    const id = host.getAttribute('data-sivas-popup-fallback');
-                    const panel = id && document.getElementById(id);
-                    return panel && !host.contains(panel) && panel.getClientRects().length;
-                }) ||
                 [...root.querySelectorAll('[aria-haspopup][aria-controls]')].some(trigger => {
                     const target = document.getElementById(trigger.getAttribute('aria-controls'));
                     return target && !root.contains(target) && target.getClientRects().length;
@@ -90,6 +82,10 @@ function protect(root) {
     const listeners = new AbortController();
     const watch = new MutationObserver(sync);
     const closing = new MutationObserver(sync);
+    // CSS can finish hiding a portal without changing another attribute.
+    const visibility = new ResizeObserver(() => {
+        if (!disposed && !locked()) release();
+    });
     let disposed = false;
 
     // The related list can be nested inside a detached panel. Accept a
@@ -100,17 +96,6 @@ function protect(root) {
         return filters.length === 1 && filters[0].getAttribute('aria-controls') === target.id;
     }
 
-    // An editor with its own safeguard can offer one exact, independently
-    // linked panel. Keep nested, ambiguous or locally inert panels local.
-    function accepts(host, panel) {
-        if (held.has(panel)) return true;
-        if (!locked() || !panel || panel.inert || panel.parentElement !== document.body ||
-            host.closest(region) !== root || host.getAttribute('data-sivas-popup-fallback') !== panel.id)
-            return false;
-        return [...host.querySelectorAll('[aria-haspopup][aria-controls]')].some(trigger =>
-            trigger.getAttribute('aria-controls') === panel.id && trigger.getAttribute('aria-haspopup') === panel.role);
-    }
-
     // Only expand a nested target to a body child with evidence of ownership.
     function* panels() {
         for (const trigger of root.querySelectorAll('[aria-haspopup][aria-controls]')) {
@@ -118,8 +103,6 @@ function protect(root) {
             const target = document.getElementById(id);
             if (!target || target.role !== trigger.getAttribute('aria-haspopup') || root.contains(target)) continue;
             if (trigger.closest(region) !== root) continue;
-            const local = trigger.closest(fallback);
-            if (local && !accepts(local, target)) continue;
             const panel = target.closest('body > *');
             if (panel && (panel === target || moved.has(panel) || filterOwnsList(panel, target))) yield panel;
         }
@@ -141,6 +124,16 @@ function protect(root) {
         if (disposed) return;
         remember(records);
         if (!locked()) {
+            // A new explicit expansion can reopen the same portal before it finishes hiding.
+            for (const change of records) {
+                if (change.attributeName !== 'aria-expanded' || change.oldValue === 'true' ||
+                    change.target.getAttribute('aria-expanded') !== 'true') continue;
+                const target = document.getElementById(change.target.getAttribute('aria-controls'));
+                const panel = target?.closest('body > *');
+                const claim = held.get(panel);
+                if (claim && change.target.closest(region) === root &&
+                    target.role === change.target.getAttribute('aria-haspopup')) claim.dismissing = false;
+            }
             release();
             return;
         }
@@ -151,11 +144,13 @@ function protect(root) {
             panel.inert = true;
             const ownership = new MutationObserver(() => {
                 ownership.disconnect();
+                visibility.unobserve(panel);
                 held.delete(panel);
             });
             ownership.observe(panel, { attributeFilter: ['inert'] });
-            held.set(panel, ownership);
-            if (panel.getClientRects().length) {
+            const claim = { ownership, dismissing: panel.getClientRects().length > 0 };
+            held.set(panel, claim);
+            if (claim.dismissing) {
                 const escape = new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', cancelable: true });
                 dismissals.add(escape);
                 panel.dispatchEvent(escape);
@@ -163,24 +158,17 @@ function protect(root) {
         }
     }
 
-    // A portal can still accept events after the form unlocks. A collapsed
-    // trigger with a visible panel is still dismissing. Keep that panel inert.
-    function dismissing(panel) {
-        if (!panel.isConnected || !panel.getClientRects().length) return false;
-        for (const trigger of root.querySelectorAll('[aria-controls][aria-expanded="false"]')) {
-            const target = document.getElementById(trigger.getAttribute('aria-controls'));
-            if (target && panel.contains(target)) return true;
-        }
-        return false;
-    }
-
+    // Dismissal is owned by the panel we sent Escape to. Its trigger may omit
+    // aria-expanded, drop the attribute or disappear before the animation ends.
     function release(force = false) {
         closing.disconnect();
-        for (const [panel, ownership] of held) {
-            if (!force && dismissing(panel)) {
+        for (const [panel, { ownership, dismissing }] of held) {
+            if (!force && dismissing && panel.isConnected && panel.getClientRects().length) {
+                visibility.observe(panel);
                 closing.observe(panel, { attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
                 continue;
             }
+            visibility.unobserve(panel);
             held.delete(panel);
             const changed = ownership.takeRecords().length > 0;
             ownership.disconnect();
@@ -206,8 +194,8 @@ function protect(root) {
     function dispose() {
         if (disposed) return;
         disposed = true;
-        delete root[protection];
         watch.disconnect();
+        visibility.disconnect();
         listeners.abort();
         release(true);
     }
@@ -217,12 +205,15 @@ function protect(root) {
         window.addEventListener(name, guard, { capture: true, signal: listeners.signal });
     // A portal can be attached after the business region has already locked.
     watch.observe(document.body, { childList: true });
-    watch.observe(root, { subtree: true, childList: true, attributes: true,
+    watch.observe(root, { subtree: true, childList: true, attributes: true, attributeOldValue: true,
         attributeFilter: ['inert', 'disabled', 'aria-controls', 'aria-expanded'] });
-    root[protection] = accepts;
     sync([]);
     return {
-        busy: () => held.size > 0 || [...panels()].some(panel => panel.getClientRects().length),
+        busy() {
+            // A switch can beat delivery of the resize notification.
+            if (!locked() && held.size) release();
+            return held.size > 0 || [...panels()].some(panel => panel.getClientRects().length);
+        },
         dispose
     };
 }

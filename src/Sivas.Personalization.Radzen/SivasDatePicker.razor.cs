@@ -69,9 +69,4 @@ public partial class SivasDatePicker<TValue>
     [Parameter] public RenderFragment? FooterTemplate { get; set; }
     [Parameter] public Expression<Func<TValue>>? ValueExpression { get; set; }
     [Parameter] public global::Radzen.PopupRenderMode PopupRenderMode { get; set; } = global::Radzen.PopupRenderMode.Initial;
-    protected override void OnParametersSet()
-    {
-        base.OnParametersSet();
-        if (InputAttributes != null) Forwarded[nameof(InputAttributes)] = TrackAttributes(InputAttributes);
-    }
 }

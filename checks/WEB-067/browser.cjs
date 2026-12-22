@@ -8,6 +8,8 @@ function local(value) {
 
 const native = local(process.env.CONFIGURATOR_ONLY_URL || 'http://127.0.0.1:5369');
 const vendor = local(process.env.RADZEN_ONLY_URL || 'http://127.0.0.1:5370');
+const blazorOnly = local(process.env.BLAZOR_ONLY_URL || 'http://127.0.0.1:5371');
+const currentCombined = local(process.env.CURRENT_COMBINED_URL || 'http://127.0.0.1:5372');
 const legacy = local(process.env.STANDALONE_URL || 'http://127.0.0.1:5187');
 const item = '[data-sivas-item][data-item=deliveryDate]';
 const moved = '[data-group=shipping] ' + item;
@@ -51,6 +53,55 @@ async function dateStyle({ date }) {
     });
     assert.ok(result[0] > 0 && Math.abs(result[0] - result[1]) <= 1, 'Calendar fills its field');
     assert.equal(result[2], 4, 'Scoped trailing space for calendar buttons');
+}
+
+// Cold start the production renderer with no optional libraries. A missing
+// isolation module must have no bearing on delivery, independent IDs or submit.
+async function layoutOnlyColdStart({ page, field, click, wait }) {
+    let isolation = 0;
+    await page.route(url => url.pathname.endsWith('/SivasPersonalization.razor.js'), route => {
+        isolation++;
+        return route.abort();
+    });
+    await page.goto(blazorOnly);
+    await field('[data-form="0"] [data-width="50"] input:enabled').waitFor();
+    await field('[data-form="1"] [data-width="50"] input:enabled').waitFor();
+    const ids = await page.locator('[data-form] [data-item=field] input').evaluateAll(inputs => inputs.map(input => input.id));
+    assert.equal(ids.length, 2);
+    assert.equal(new Set(ids).size, 2);
+    assert.ok(ids.includes('name') && ids.every(Boolean));
+    assert.equal(await field('#personalize, [data-sivas-retry]').count(), 0);
+    for (const i of [1, 0]) {
+        const scope = '[data-form="' + i + '"] ';
+        const value = 'Document ' + i;
+        await click(scope + 'label');
+        assert.equal(await page.evaluate(() => document.activeElement.id), ids[i]);
+        await field(scope + '[data-item=field] input').fill(value);
+        await click(scope + '[data-apply]');
+        await wait(scope + '[data-applied]', 'True');
+        await field(scope + '[data-group=second] [data-item=field][data-width="75"]').waitFor();
+        assert.equal(await field(scope + '[data-item=field] input').inputValue(), value);
+        assert.equal(await field(scope + '[data-item=field] input').getAttribute('id'), ids[i]);
+        await click(scope + 'button[type=submit]');
+        await wait(scope + '[data-saved]', value);
+        if (i === 1) await field('[data-form="0"] [data-group=first] [data-width="50"]').waitFor();
+    }
+    assert.equal(isolation, 0);
+    assert.ok(!(await assets(page)).some(p => /Configurator|SelectionLayer|Radzen|PopupGuard/i.test(p)));
+}
+
+async function currentCombinedReplay(ctx) {
+    const { page, field, wait } = ctx;
+    assert.equal(page.url(), currentCombined);
+    const { json } = await edit(ctx, 40, true);
+    await wait('[data-value]', '2026-12-21');
+    const requests = await assets(page);
+    assert.ok(requests.some(p => p.endsWith('/SelectionLayer.razor.js')));
+    assert.ok(!requests.some(p => /DateInput\.razor\.js|PopupGuard/.test(p)));
+    for (const target of [native, vendor]) {
+        await page.goto(target);
+        await replay(ctx, json, 40);
+    }
 }
 
 // Carry the actual exported string through two different processes and back.
@@ -176,11 +227,8 @@ async function popupModes({ page, field, click }) {
     const popup = field('body > [role=dialog]:visible');
     await popup.waitFor();
     assert.equal(await popup.evaluate(el => el.inert), false);
-    await field('[data-sivas-business]').evaluate(el => el.inert = true);
-    await popup.waitFor({ state: 'hidden' });
-    await field('[data-sivas-business]').evaluate(el => el.inert = false);
-    await click('[data-item=lazy] [aria-haspopup]');
-    await popup.waitFor();
+    // The host can close the panel itself. There is no adapter guard script.
+    assert.ok(!(await assets(page)).some(p => /DateInput\.razor\.js/.test(p)));
     await popup.locator('[id$="-day-2026-12-23"]').click();
     await popup.waitFor({ state: 'hidden' });
     // Disabling text entry must still allow selection from the calendar.
@@ -199,12 +247,6 @@ async function standaloneSession({ page, field, click, wait }) {
     await trigger.click();
     const popup = field('body > [id="' + await trigger.getAttribute('aria-controls') + '"]');
     await popup.waitFor();
-    // Only the inner business fieldset locks. Its outer layout div stays interactive.
-    await root.evaluate(el => el.inert = true);
-    await popup.waitFor({ state: 'hidden' });
-    assert.ok(await popup.evaluate(el => el.inert));
-    await root.evaluate(el => el.inert = false);
-    await trigger.click();
     await popup.locator('[id$="-day-2026-12-23"]').click();
     await field('[data-finish]:enabled').waitFor();
     await click('[data-probe]');
@@ -217,42 +259,31 @@ async function standaloneSession({ page, field, click, wait }) {
     await wait('[data-locks]', 1);
 }
 
-// Hold the actual module request, so the session must veto entry even
-// before the picker has connected its browser guard.
+// The standalone host can refuse for a business callback. Explicit delivery
+// while previewing must fail without a deferred update on cancellation.
 async function standaloneReadiness({ page, field, click, wait }) {
-    const dateModule = url => url.pathname.endsWith('/DateInput.razor.js');
-    let resume;
-    const held = new Promise(resolve => resume = resolve);
-    await page.route(dateModule, async route => {
-        await held;
-        await route.continue();
-    });
-    try {
-        const request = page.waitForRequest(r => dateModule(new URL(r.url())));
-        await page.goto(vendor);
-        await request;
-        await field('#standalone-date:disabled').waitFor();
-        await click('[data-probe]');
-        await wait('[data-attempts]', 1);
-        await wait('[data-locks]', 0);
-    } finally {
-        resume();
-    }
-    await field('#standalone-date:enabled').waitFor();
-    await click('[data-probe]');
-    await wait('[data-locks]', 1);
+    await page.goto(vendor);
     const text = field('#standalone-text');
     await text.fill('West Freight');
     await text.press('Tab');
     await field('[data-finish]:enabled').waitFor();
     await click('[data-probe]');
-    await wait('[data-attempts]', 3);
-    await wait('[data-locks]', 1);
+    await wait('[data-attempts]', 1);
+    await wait('[data-locks]', 0);
     await click('[data-finish]');
     await field('[data-finish]:disabled').waitFor();
     await click('[data-probe]');
-    await wait('[data-attempts]', 4);
-    await wait('[data-locks]', 2);
+    await wait('[data-locks]', 1);
+    await click('[data-apply-standalone]');
+    await wait('[data-delivery]', 'Refused');
+    await click('[data-cancel-standalone]');
+    await field('#standalone-text:enabled').waitFor();
+    const half = field('[data-item=standalone-text][data-width="50"]');
+    assert.equal(await half.count(), 0);
+    await click('[data-apply-standalone]');
+    await wait('[data-delivery]', 'Applied');
+    await half.waitFor();
+    assert.equal(await text.inputValue(), 'West Freight');
 }
 
 async function standaloneVeto({ page, field, click, wait }) {
@@ -270,12 +301,15 @@ async function standaloneVeto({ page, field, click, wait }) {
     await editor.waitFor();
 }
 
+// Only the two historical comparisons require an experiment host.
 run([
-    ['parameterParity', '/', parameterParity],
-    ['popupModes', '/', popupModes],
-    ['isolatedReorder', '/', isolatedReorder],
+    ['layoutOnlyColdStart', currentCombined, layoutOnlyColdStart],
+    ['currentCombinedReplay', currentCombined, currentCombinedReplay],
+    ['parameterParity', currentCombined, parameterParity],
+    ['popupModes', currentCombined, popupModes],
+    ['isolatedReorder', currentCombined, isolatedReorder],
     ['crossEditorReplay', '/', crossEditorReplay],
-    ['standaloneSession', '/', standaloneSession],
-    ['standaloneReadiness', '/', standaloneReadiness],
+    ['standaloneSession', currentCombined, standaloneSession],
+    ['standaloneReadiness', currentCombined, standaloneReadiness],
     ['standaloneVeto', '/', standaloneVeto]
 ]);

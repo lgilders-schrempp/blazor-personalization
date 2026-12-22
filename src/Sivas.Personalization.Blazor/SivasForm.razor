@@ -1,9 +1,8 @@
 @using Microsoft.AspNetCore.Components.Forms
+@inherits SivasPersonalization
 
-<SivasPersonalization @ref="_owner" RecordKey="RecordKey" Form="EditContext" IdPrefix="@IdPrefix" SaveButtonId="@SaveButtonId"
-                      IsDirty="IsDirty" IsSaving="IsSaving" NavigationPending="NavigationPending"
-                      Save="OnSave" Discard="OnDiscard" ResolveDirty="OnResolveDirty"
-                      LayoutReadiness="LayoutReadiness" Configurator="Configurator" Initial="Initial" Defaults="Defaults" LayoutSaved="OnLayoutChanged">
+@RetryNotice
+<CascadingValue Value="@((SivasPersonalization)this)">
     <div class="sivas-form-header">
         @Header
         <div class="actions">
@@ -11,12 +10,17 @@
             <SivasPersonalizationActions />
         </div>
     </div>
-    <SivasPersonalizationNotice RecordLabel="@RecordLabel" SaveLabel="@SaveLabel"
-                                LayoutName="LayoutName" ChildContent="Presets" />
+    @Feedback
+    <SivasPersonalizationNotice ChildContent="Presets" />
+    @if (_unavailable)
+    {
+        <p role="status" data-editor-unavailable>The layout is unavailable. Try again.</p>
+    }
     <div class="@(Sidebar == null ? null : "sivas-form-with-sidebar")">
         <div>
             <SivasBusinessRegion Label="@Label">
-                <EditForm EditContext="EditContext" @key="EditContext" OnSubmit="SubmitAsync" novalidate="@NoValidate">
+                <EditForm EditContext="EditContext" @key="EditContext" OnSubmit="OnSubmit"
+                          OnValidSubmit="OnValidSubmit" OnInvalidSubmit="OnInvalidSubmit" novalidate="@NoValidate">
                     <SivasScreen EditSession="EditContext" OnResolved="OnResolved" OnExportChanged="OnExportChanged">
                         @ChildContent
                     </SivasScreen>
@@ -25,4 +29,4 @@
         </div>
         @Sidebar
     </div>
-</SivasPersonalization>
+</CascadingValue>

@@ -30,6 +30,7 @@ public sealed class LayoutDeclaration
 {
     // Input order defines sibling order. Walking sections, groups and items defines ties.
     public ImmutableArray<LayoutNode> Entries { get; }
+    internal object Identity { get; } = new();
     internal ILookup<string?, LayoutNode> Children { get; }
     internal FrozenDictionary<string, LayoutNode> ByKey { get; }
     internal FrozenDictionary<string, LayoutRules> Rules { get; }

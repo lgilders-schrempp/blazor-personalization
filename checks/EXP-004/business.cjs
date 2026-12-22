@@ -26,6 +26,8 @@ async function exercise(browser, path, test) {
 
 async function order({ page, field, click, wait }, vendor) {
     if (vendor) {
+        // The switch is outside the fieldset. Wait until the form can accept a structure change.
+        await page.locator('#carrier:enabled').waitFor();
         await click('vendor');
         await page.locator('#carrier.rz-textbox').waitFor();
     }

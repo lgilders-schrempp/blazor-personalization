@@ -12,6 +12,8 @@ public sealed class LayoutEditorView(PersonalizationSession session)
     private bool _preview;
     private HashSet<string>? _remaining;
 
+    // Standalone hosts control their own session. Integrated tools share the toolbar's gate.
+    internal LayoutCommands? Commands { get; init; }
     public event Action? Changed;
     public LayoutSnapshot? Current { get; private set; }
     public long Generation { get; private set; }
@@ -89,7 +91,8 @@ public sealed class LayoutSnapshot
     public ResolvedLayout Layout { get; }
     private readonly Lazy<ImmutableArray<FieldOptions>> _fields;
     public ImmutableArray<FieldOptions> Fields => _fields.Value;
-    public bool CanEdit => _preview && _view.Current == this && _screen.ReadyForInput &&
+    public bool CanEdit => _preview && _view.Current == this && _view.Commands?.Busy != true &&
+        _screen.ReadyForInput &&
         _screen.Session?.IsPreviewing == true && _record == _screen.EditSession;
 
     public string? HomeGroupKey(string id) => _view.Current == this && _view.IsVisible(id) ? _screen.HomeGroupKey(id) : null;

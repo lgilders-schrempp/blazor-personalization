@@ -3,7 +3,7 @@ const run = require('./business.cjs');
 
 async function mountGuardRoots(page) {
     await page.evaluate(async () => {
-        const guard = await import('/_content/Sivas.Personalization.Blazor/SivasPersonalization.razor.js');
+        const guard = await import('/mvp01/documentGuard.js');
         const roots = {};
         for (const owner of ['first', 'second']) {
             const root = document.createElement('fieldset');
@@ -211,10 +211,10 @@ async function orderScreenIsolation({ page, click }) {
 // Hold only the reply to the real browser lock. Blazor has not rendered disabled
 // controls yet, so the guard must already prevent a programmatic submission.
 async function delayedLock({ page, click, wait, field }) {
-    await page.route(url => url.pathname.endsWith('/SivasPersonalization.razor.js') && !url.search,
+    await page.route(url => url.pathname.endsWith('/documentGuard.js') && !url.search,
         route => route.fulfill({ contentType: 'text/javascript', body: `
-            import * as guard from './SivasPersonalization.razor.js?original';
-            export * from './SivasPersonalization.razor.js?original';
+            import * as guard from './documentGuard.js?original';
+            export * from './documentGuard.js?original';
             export async function tryLock(...args) {
                 if (window.holdBefore) await new Promise(resolve => window.resumeBefore = resolve);
                 const result = guard.tryLock(...args);

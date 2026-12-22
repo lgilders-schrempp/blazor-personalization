@@ -46,7 +46,7 @@ for (const library of ['Core', 'Configurator', 'Radzen']) {
         assert.doesNotMatch(read(file), /ILayoutReadiness|ReviewReadiness/);
 }
 console.log('Passed EXP-010 isolated host, trial editor reuse and readiness boundaries');
-for (const file of ['EditorHold.razor', 'ReviewReadiness.cs', 'ILayoutReadiness.cs', 'SivasPersonalization.Delivery.cs']) {
-    const dir = /^(ILayout|Sivas)/.test(file) ? blazor : path.join(app, 'Components');
+for (const file of ['EditorHold.razor', 'ReviewReadiness.cs', 'ILayoutReadiness.cs', 'SivasForm.Delivery.cs']) {
+    const dir = /^(ILayout|Sivas)/.test(file) ? path.join(repo, 'experiments/Mvp01', framework) : path.join(app, 'Components');
     console.log(file, read(path.join(dir, file)).split(/\r?\n/).filter(line => line.trim()).length, 'nonblank lines');
 }

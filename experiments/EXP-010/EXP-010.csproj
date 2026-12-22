@@ -6,7 +6,7 @@
         <Nullable>enable</Nullable>
     </PropertyGroup>
     <ItemGroup>
-        <ProjectReference Include="../../src/Sivas.Personalization.Blazor/Sivas.Personalization.Blazor.csproj" />
+        <ProjectReference Include="../Mvp01/Sivas.Personalization.Blazor/Sivas.Personalization.Blazor.csproj" />
         <PackageReference Include="Radzen.Blazor" Version="13.6.1" />
         <RazorComponent Include="../EXP-009/Components/TrialDate.razor" Link="Components/TrialDate.razor" />
         <RazorComponent Include="../EXP-009/Components/TrialList.razor" Link="Components/TrialList.razor" />

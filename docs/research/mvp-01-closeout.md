@@ -1,12 +1,14 @@
 # MVP 01 closeout
 
+This report preserves the original workflow and its audit evidence. For the shipping API, reference screens and new verification, see the [Layer 2 lifecycle migration](lifecycle-migration.md).
+
 **21 December 2026 · All four layers closed for the agreed [scope](sivas-web-requirements.md).**
 
 The [reference application](../../README.md#run-the-reference-application) is the default working example. Its [project](../../samples/Sivas.Personalization.Reference/Sivas.Personalization.Reference.csproj) consumes the public libraries directly. The numbered hosts stay separate so their checks can still detect accidental dependencies, including a configurator or popup guard being required where it should be optional.
 
 ## Application verification
 
-The [13 browser cases](../../checks/Reference/browser.cjs) cover the [reference application acceptance criteria](acceptance-criteria.md#four-layer-reference-application). They passed against both the development host and the published application running in Production mode on loopback. Each case counts once.
+The [original 13 browser cases](../../checks/Reference/browser.cjs) cover the [reference application acceptance criteria](acceptance-criteria.md#four-layer-reference-application). They passed against both the development host and the published application running in Production mode on loopback. Each case counts once.
 
 | Requirement | Evidence |
 |---|---|
@@ -105,7 +107,56 @@ Warmed Release calls measured cumulative allocations on the calling thread. Expl
 
 The 12 MiB ceiling applies to each operation separately. The 400-field dense reorder measured 943 KiB in this run. Repeated slot trials can still take quadratic CPU time. Server concurrency, rendering and end-to-end latency remain unmeasured.
 
+## Fourth audit
+
+The [acceptance checks](acceptance-criteria.md#fourth-audit) extend the existing MVP. The reference screens retain their original declarations and callbacks. The [form owner](../../src/Sivas.Personalization.Blazor/SivasPersonalization.razor.cs) now retires a single pending decision with its prompt, resolver and edit baseline. The [form contracts](../../checks/Reference/contracts.cjs) still exercise all three workflows. The six [additional reference cases](../../checks/Reference/browser.cjs) use real components with faults confined to the browser page. The [Core checks](../../checks/Sivas.Personalization.Core.Checks/EditChecks.cs) use the public inspection, editing and replay APIs.
+
+| Finding | Outcome and regression |
+|---|---|
+| 1 · Focus failure | `focusFailure` makes focus throw once on entry and once on exit. Cancel, a subsequent layout Save and navigation remain available. |
+| 2 · Stale placement | `StaleDestinationReplay` rejects the impossible protected insertion, explains the restriction and enables it after the obsolete request is reset. It checks 12,632 generated offers including obsolete destinations. `AdvertisedMoveReplay` keeps the original 14,419 offers. Both verify position and exported replay. |
+| 3 · Initial startup | `ownerStartup` delays the form module before any editor attachment. Both JSON preview and requested departure explain the refusal and require a fresh request. |
+| 4 · Lost replies | `gestureRecovery` interrupts Begin, End and Cancel both before dispatch and after handling. A second interruption during Retry preserves recovery. A completed edit occurs once and prior edits survive. |
+| 5 · Popup dismissal | `animatedPopup` uses a linked dialog that remains protected during CSS dismissal. The guard releases the hidden panel and permits switching without another attribute change. This covers the generic popup contract independently of the Radzen calendar. |
+| 6 · Many sections | `SectionInspectionBudget` checks 400 fields across 80 and 100 sections. Each field lists its local group only. A direct cross-section move is rejected. |
+| 7 · Keyboard bursts | `keyboardBurst` holds the first submission while nine more keystrokes arrive. It also checks limits, direction changes and Escape with another pending edit. |
+| 8 · Display names | `displayNames` checks native, Radzen and checkbox labels, group titles and stable exported keys. `protectedArrival` checks the fallback for an unlabeled fragment. |
+
+On the original implementation the stale insertion was offered and the 80-section check allocated 17,399 KiB. Both new Core checks failed. The complete Release run after correction measured 588 KiB for 80 sections and 630 KiB for 100. The original one-section, 20-group case used 2,556 KiB. These are allocations on the calling thread, subject to the 12 MiB ceiling. They do not predict server latency.
+
 ## Full regression
+
+### Fourth audit verification
+
+The 39-project Release build completed with zero warnings and errors. All projects used the same Core DLL. The six packed libraries matched the published application, with no experiment assembly. Comparing the exported types and declared public member signatures in the previous and current six libraries found no difference across 1,248 entries. The reference screens required no changes.
+
+| Scope | Passed |
+|---|---:|
+| Core, including generated placement and allocation checks | 83 |
+| Native and Radzen adapter contracts | 13 |
+| EXP-003 through EXP-006 | 477 |
+| EXP-007, including the three original and three projected drivers | 1,246 |
+| EXP-008 through EXP-016 and WEB-067 | 648 |
+| Reference application | 19 |
+| Form contracts | 42 |
+| **Total** | **2,528** |
+
+Passed: 2528, Failed: 0, Skipped: 0
+
+Each host and scenario counts once. The 19 application cases passed on development and published hosts. The counts include successful retries. Eight cases initially failed during overlapping browser runs. The following cases passed on fresh hosts with the original assertions and timeouts.
+
+| Initial symptom | Cases |
+|---|---|
+| Browser console error | EXP-007 virtual Native `FixtureGuard`, WEB-067 `standaloneVeto` |
+| Timed out waiting for the Radzen editor | EXP-007 native Radzen `Registration`, EXP-007 virtual Radzen order |
+| Unexpected focus | EXP-007 A Native `ReorderKeyboardReplay` |
+| Timed out opening or selecting a popup | EXP-015 `standalone-date-business-acquire`, EXP-013 `standalone-list-incoming-release` |
+| Timed out waiting for the next screen | Development reference `dirtyNavigation` |
+
+The EXP-013 list case also timed out on a first retry during the parallel run. It passed after those hosts exited. The cause remains unconfirmed. The [reproduction commands](#reproduction) can use separate ports and sequential runs to isolate failures.
+
+Both negative compilation checks, dependency checks, package checks, both numeric reflection modes and all five callback publish variants passed with their expected outcomes. Native trimming still reports IL2060 and IL2091. AOT was excluded. The 17 historical control reproductions, 24 layout delivery observations and EXP-007 measurements completed separately. The latter covered 18 original comparison rounds, 32 projected rounds and 32 large-form rounds.
+
 
 ### Combined verification
 

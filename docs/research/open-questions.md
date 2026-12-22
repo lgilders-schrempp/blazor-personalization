@@ -21,12 +21,12 @@ All four [independent audit findings](mvp-design-audit.md#findings) are resolved
 
 ## Personalization mode
 
-The [mode rules](sivas-web-requirements.md#personalization-mode) apply to the current implementation. [EXP-003](experiments/EXP-003-personalization-mode.md) establishes the following behavior for this experiment.
+The [revised mode rules](sivas-web-requirements.md#personalization-mode) leave clean entry optional. Layer 4 covers business events during acquisition and [schedules incoming updates](scope-and-architecture.md#incoming-layout-readiness). Earlier experiments illustrate possible host policies.
 
 | ID | Question | Current answer and limits |
 |---|---|---|
-| Q-013 | How does the host confirm clean entry before blur? | Check the saved record, edit context and save status. Also check a form-level browser input flag and incomplete native input before locking the form. This covers the tested native controls and composed carrier. Verify editors that use other events before adopting them. |
-| Q-014 | What if external updates compete with a preview? | EXP-003 holds the latest complete incoming dataset. At the next safe point it takes precedence over the local layout, including on exit from preview. The page identifies the waiting layout. This is a provisional experiment policy. Production conflict handling remains open. |
+| Q-013 | How does the host confirm clean entry before blur? | A host may finish editing in a protected review state. The earlier [reference policy](lifecycle-migration.md#application-policy) used a final browser check. Layer 4 must cover new edits and callbacks during entry if they could invalidate its decision. |
+| Q-014 | What if external updates compete with a preview? | Layer 2 refuses concurrent delivery. Layer 4 chooses whether a newer revision supersedes a local Save and explicitly requests delivery if appropriate. [EXP-003](experiments/EXP-003-personalization-mode.md) gave incoming updates priority. The production application's conflict policy remains open. |
 
 ## Live configurator
 
@@ -40,23 +40,23 @@ The [experiment](experiments/EXP-003-live-configurator.md) resolved these questi
 
 ## Layout investigations
 
-These candidates inform [future planning](project-state.md#investigation-candidates). Each needs a decision before it changes the [current requirements](sivas-web-requirements.md#live-configurator).
+Decisions on sizing feed the [planned requirements](sivas-web-requirements.md#planned-sizing). Implementation and browser verification remain open. Other candidates inform [future planning](project-state.md#investigation-candidates).
 
 | ID | Question | What to investigate |
 |---|---|---|
-| Q-018 | Would snapping to a 12-column grid make fields easier to align? | Compare snapping with the current one-percentage-point step. Check whether existing widths and field limits can be preserved. |
-| Q-019 | How should a personalized form adapt when its container narrows? | Compare wrapping with stacking fields at a breakpoint. Check readability, focus order and restoration of the saved layout when space returns. See [Q-006](#evaluation-questions). |
+| Q-018 | Would snapping to a 12-column grid make fields easier to align? | **Direction agreed · [WEB-075](sivas-web-requirements.md#planned-sizing).** Keep WEB-003 and offer a configurable guide in the optional configurator. Check pointer and keyboard usability, precise overrides and limits before shipping. |
+| Q-019 | How should a personalized form adapt when its container narrows? | **Direction agreed · [WEB-076](sivas-web-requirements.md#planned-sizing).** Preserve wrapping by default and support opt-in stacking at a container breakpoint. Verify [focus, layout restoration and current permissions](acceptance-criteria.md#responsive-form-layout). See [Q-006](#evaluation-questions). |
 | Q-020 | How should application defaults, role settings and user preferences combine? | Work through conflicting roles, a role change and which inherited value a reset should restore. |
 | Q-021 | Would undo and redo help users revise a sequence of layout edits? | Compare reversing one resize, reorder or move with the existing reset and cancel actions. Determine when edit history should end. |
 | Q-028 | When would an external interaction library reduce total development or maintenance effort? | **Closed 21 December 2026.** [EXP-007](experiments/EXP-007-interaction-libraries.md#closure) retained the existing configurator. With identical placement choices both libraries added integration code and startup cost. A future requirement such as nearby alignment or cross-tab movement can justify a new comparison. |
 
 ## Application integration
 
-The [EXP-004 results](experiments/EXP-004-application-integration.md) address the tested forms. The remaining limits guide further work.
+These findings record earlier experiments. The [revised boundary](scope-and-architecture.md#editor-readiness) assigns safe entry, callback handling and external panel policy to Layer 4. Earlier integration costs and guard behavior describe those experiments only.
 
 | ID | Question | Findings and remaining work |
 |---|---|---|
-| Q-022 | Where does native pending-input detection need an editor adapter? | The [guard and checklist](experiments/EXP-004-application-integration.md#stage-3--reuse) handled optional fields, partial numbers, composition and buffered native text. [EXP-008](experiments/EXP-008-radzen-integration.md#web-069-through-web-074-results) demonstrated managed tracking of attachment and callbacks and protection of an external calendar. Under [WEB-074](sivas-web-requirements.md#application-input-rules), Layer 4 decides which input to reject. [EXP-009](experiments/EXP-009-external-popups.md) protected a filterable list and calendar during personalization. [EXP-010](experiments/EXP-010-layout-readiness.md) deferred delivery until an application-defined review state. [EXP-011](experiments/EXP-011-continuous-editing.md) kept the shipment editable across successful Save, Discard and navigation. [EXP-012](experiments/EXP-012-business-popups.md) protected both panels during delayed business operations. [EXP-013](experiments/EXP-013-unified-popups.md) covered all three workflows in an opted-in application. [EXP-014](experiments/EXP-014-optional-popup-guard.md) isolated generic protection in an optional Layer 2 library. [EXP-015](experiments/EXP-015-datepicker-delegation.md) verified delegation and a standalone fallback for the shipped calendar. Which other production editors need a local fallback, and which work with generic protection alone? |
+| Q-022 | Where does native pending-input detection need an editor adapter? | The [guard and checklist](experiments/EXP-004-application-integration.md#stage-3--reuse) handled optional fields, partial numbers, composition and buffered native text. [EXP-008](experiments/EXP-008-radzen-integration.md#web-069-through-web-074-results) demonstrated managed tracking of attachment and callbacks and protection of an external calendar. Under [WEB-074](sivas-web-requirements.md#application-input-rules), Layer 4 decides which input to reject. [EXP-009](experiments/EXP-009-external-popups.md) protected a filterable list and calendar during personalization. [EXP-010](experiments/EXP-010-layout-readiness.md) deferred delivery until an application-defined review state. [EXP-011](experiments/EXP-011-continuous-editing.md) kept the shipment editable across successful Save, Discard and navigation. [EXP-012](experiments/EXP-012-business-popups.md) protected both panels during delayed business operations. [EXP-013](experiments/EXP-013-unified-popups.md) covered all three workflows in an opted-in application. [EXP-014](experiments/EXP-014-optional-popup-guard.md) isolated generic protection in an optional Layer 2 library. [EXP-015](experiments/EXP-015-datepicker-delegation.md) verified delegation and a standalone fallback for the shipped calendar. Which production screens need the optional guard and which can close their panels before entry? |
 | Q-023 | Can one business contract support both an editable record and a parent-owned batch? | Yes for both [tested forms](experiments/EXP-004-application-integration.md#stage-2--decisions-and-layout-delivery). Late decisions could not resume on a replacement. A staged batch waited for simulated acceptance. |
 | Q-024 | Can the default controls handle both forms without page-specific synchronization? | Both use the same controls. Order navigation stays in the application. The [remaining wiring](experiments/EXP-004-application-integration.md#integration-cost) motivated the unified form API. |
 | Q-025 | How much per-screen wiring does `SivasForm` remove on each form? | The [standard workflows](experiments/EXP-005-sivas-form.md#integration-cost) removed 14 recurring additions on the order and one on the checklist relative to audited EXP-004. The custom dialog is counted separately. |
@@ -71,7 +71,7 @@ The [compatibility rules](scope-and-architecture.md#preference-compatibility) ar
 
 | ID | Question | Available evidence |
 |---|---|---|
-| Q-001 | How can edits, focus and validation survive reparenting? | Historical for layout changes. [EXP-003](experiments/EXP-003-blazor.md#research-baseline) preserved tested text and integer drafts with an adapter and browser handling. The current workflow settles edits before entry. See [Q-013](#personalization-mode). |
+| Q-001 | How can edits, focus and validation survive reparenting? | [EXP-003](experiments/EXP-003-blazor.md#research-baseline) preserved selected drafts through adapters. [EXP-019 closed](experiments/EXP-019-editor-identity.md#closure) with nested groups retained. Moves may recreate editors. Layer 4 owns draft preservation. The [focused-input result](experiments/EXP-019-editor-identity.md#focused-input) remains relevant if uninterrupted editing becomes a requirement. See [Q-013](#personalization-mode). |
 | Q-002 | Can the agreed registration phase capture defaults, constraints and content without mounting a second editor? | [EXP-003 registration](experiments/EXP-003-blazor.md#step-5--registration) passed the synchronous direct and composed cases. Asynchronous registration remains open. |
 | Q-003 | Can a SIVAS screen declare each field once without a separate layout definition or rendering switch? | [EXP-003](experiments/EXP-003-live-configurator.md#integration-observations) kept the seven declarations and identified recurring workflow overhead. [EXP-004](experiments/EXP-004-application-integration.md#integration-cost) measured the recurring cost on two forms. |
 | Q-004 | What overhead does the engine add to initial rendering and normal interaction? | No performance budget or measured comparison is available. |

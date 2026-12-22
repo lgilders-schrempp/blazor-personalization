@@ -12,10 +12,10 @@
     </div>
 </header>
 
-<main class="shell">
-    <SivasForm @ref="_form" @key="(_active, _native)" RecordKey="_draft.Number" EditContext="_context"
-               Label="@_draft.Title" RecordLabel="@_draft.Number" IsDirty="HasChanges" IsSaving="() => _saving"
-               OnSave="SaveAsync" OnDiscard="Discard" NoValidate
+<main class="shell" @ref="_root" data-allow-draft="@(AllowDraft ? "" : null)">
+    <SivasForm @ref="_form" @key="(_active, _native)" EditContext="_context"
+               Label="@_draft.Title" CanPersonalize="CanPersonalize" ReservedIds="Reserved"
+               OnPreviewRefused="ReviewAsync" OnSubmit="SubmitAsync" NoValidate
                Configurator="@(_draft is Shipment ? null : SivasConfigurator.Default)"
                Initial="_active.Layout" OnLayoutChanged="StoreLayout" OnExportChanged="json => _export = json"
                OnResolved="result => _diagnostics = result.Diagnostics">
@@ -23,7 +23,11 @@
             <div>
                 <span class="number">@_draft.Number</span>
                 <h1>@_draft.Title</h1>
-                @if (_form?.IsPreviewing == true)
+                @if (_draft is Receipt)
+                {
+                    <span class="hint">You can personalize without saving the checklist.</span>
+                }
+                @if (_form?.IsPersonalizing == true)
                 {
                     <span class="hint" role="status">Save or cancel the layout before switching.</span>
                 }
@@ -32,7 +36,7 @@
         <Actions>
             @if (_draft is SalesOrder)
             {
-                <button id="switch" type="button" class="secondary" disabled="@(_form?.IsPreviewing == true)"
+                <button id="switch" type="button" class="secondary" disabled="@(_form?.IsPersonalizing == true)"
                         @onclick="() => OpenAsync(_active, !_native)">
                     Use @(_native ? "Radzen" : "native") editors
                 </button>
@@ -43,6 +47,25 @@
                 <button id="dispatch" type="button" class="primary" @onclick="() => DeliverAsync(true)">Receive dispatch layout</button>
             }
         </Actions>
+        <Feedback>
+            @if (_unavailable && _form?.IsPersonalizing != true)
+            {
+                <p data-editor-unavailable role="status">Wait for the current operation to finish, then try again.</p>
+            }
+            @if (_decision is { } choice)
+            {
+                <div class="notice pending" role="alert" id="entry-prompt">
+                    <div><strong>Finish editing @_draft.Number</strong>
+                        <p>@(choice.Next == null ? "Save or discard changes, then request the layout again." : "Save or discard this record before switching.")</p>
+                    </div>
+                    <div class="actions">
+                        <button type="button" id="stay" @onclick="() => StayAsync(choice)">Keep editing</button>
+                        <button type="button" id="discard" @onclick="() => CompleteAsync(false, choice)">Discard changes</button>
+                        <button type="button" class="primary" id="save-record" @onclick="() => CompleteAsync(true, choice)">Save changes</button>
+                    </div>
+                </div>
+            }
+        </Feedback>
         <ChildContent>
             <DataAnnotationsValidator />
             @switch (_draft)
@@ -60,7 +83,7 @@
             <div class="footer">
                 <span role="status" id="status">@Status</span>
                 <div class="actions">
-                    <button id="restore" type="button" class="secondary" @onclick="() => _form.DiscardAsync()">Discard</button>
+                    <button id="restore" type="button" class="secondary" @onclick="() => CompleteAsync(false)">Discard</button>
                     <button id="save" type="submit" class="primary">@(_saving ? "Saving…" : "Save record")</button>
                 </div>
             </div>
@@ -69,7 +92,15 @@
 
     @if (_draft is Shipment)
     {
-        <p class="hint">Dispatch moves the pickup date to Route. Incoming layouts wait for you to save or discard edits.</p>
+        @if (_pendingLayout != null)
+        {
+            <p id="deferred" role="status">A new layout is waiting. Finish editing or allow unsaved changes.</p>
+        }
+        <label class="check">
+            <input id="allow-draft" type="checkbox" @bind="_allowShipmentDraft" @bind:after="PermitShipmentDraft" />
+            Allow layout changes with unsaved edits
+        </label>
+        <p class="hint">Dispatch moves the pickup date to Route. Finish typing before changing the layout.</p>
     }
     @foreach (var diagnostic in _diagnostics)
     {

@@ -1,3 +1,4 @@
+using MvpFixtures;
 using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
@@ -23,7 +24,7 @@ public partial class GuardedOrder : IDisposable
         public override string ToString() => $"{Date:yyyy-MM-dd} · {Carrier} · {Reference}";
     }
 
-    private SivasForm _form = default!;
+    private DocumentForm _form = default!;
     private EditContext _context = default!;
     private Shipment _draft = new(), _saved = new();
     private TaskCompletionSource? _pending;

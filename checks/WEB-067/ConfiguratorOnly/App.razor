@@ -1,4 +1,6 @@
 @page "/"
+@page "/lifecycle"
+@inject NavigationManager Navigation
 @using Microsoft.AspNetCore.Components.Web
 
 <!DOCTYPE html>
@@ -10,7 +12,14 @@
     <link rel="stylesheet" href="@Assets["ConfiguratorOnly.styles.css"]" />
 </head>
 <body>
-    <Consumer @rendermode="@(new InteractiveServerRenderMode(prerender: false))" />
+    @if (new Uri(Navigation.Uri).AbsolutePath == "/lifecycle")
+    {
+        <LifecycleForm @rendermode="@(new InteractiveServerRenderMode(prerender: false))" />
+    }
+    else
+    {
+        <Consumer @rendermode="@(new InteractiveServerRenderMode(prerender: false))" />
+    }
     <script src="@Assets["_framework/blazor.web.js"]"></script>
 </body>
 </html>

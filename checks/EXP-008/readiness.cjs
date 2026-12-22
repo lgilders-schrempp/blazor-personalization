@@ -16,10 +16,10 @@ async function noSave({ field }) {
 // real guard and paused application callback. The popup is outside the form.
 async function preLockSelection(ctx) {
     const { page, click, field, open, day, wait } = ctx;
-    await page.route(url => url.pathname.endsWith('/SivasPersonalization.razor.js') && !url.search, route =>
+    await page.route(url => url.pathname.endsWith('/documentGuard.js') && !url.search, route =>
         route.fulfill({ contentType: 'text/javascript', body: `
-            export * from './SivasPersonalization.razor.js?original';
-            import { tryLock as original } from './SivasPersonalization.razor.js?original';
+            export * from './documentGuard.js?original';
+            import { tryLock as original } from './documentGuard.js?original';
             export function tryLock(...args) {
                 if (args[2] === 'save' && window.selectedDay) {
                     window.selectedDay.click();

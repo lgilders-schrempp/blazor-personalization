@@ -1,3 +1,4 @@
+using MvpFixtures;
 using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
@@ -25,7 +26,7 @@ public partial class BusinessForm : IAsyncDisposable
         public override string ToString() => $"{Date:yyyy-MM-dd} · {Carrier} · {Reference}";
     }
 
-    private SivasForm _form = default!;
+    private DocumentForm _form = default!;
     private EditContext _context = default!;
     private Shipment _draft = new(), _saved = new();
     private ElementReference _surface;
@@ -97,7 +98,7 @@ public partial class BusinessForm : IAsyncDisposable
     private Task Save(RecordOperation operation) => Execute(operation, true);
     private Task Discard(RecordOperation operation) => Execute(operation, false);
 
-    // All submit routes run under SivasForm's business lock. Wait for A's
+    // All submit routes run under DocumentForm's business lock. Wait for A's
     // replacement view before starting work. B also checks explicit Discard,
     // which intentionally bypasses the normal unsettled-input veto.
     private async Task Execute(RecordOperation operation, bool saving)

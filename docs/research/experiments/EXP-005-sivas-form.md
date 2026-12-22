@@ -8,7 +8,7 @@ The new host started from all 12 tracked EXP-004 files at `cc34736`. Before migr
 
 ## Stage 1 · One decision path
 
-The [screen owner](../../../src/Sivas.Personalization.Blazor/SivasPersonalization.razor.cs) guards business actions and resumes only a confirmed request. A [custom decision](../../../src/Sivas.Personalization.Blazor/DirtyResolution.cs) can invoke one guarded operation. The browser tracks edits made while an application dialog is open, including input that has yet to reach the edit context. A blur that commits an already buffered value does not count as another browser edit.
+The [screen owner](../../../experiments/Mvp01/DocumentHost.cs) guards business actions and resumes only a confirmed request. A [custom decision](../../../experiments/Mvp01/DirtyResolution.cs) can invoke one guarded operation. The browser tracks edits made while an application dialog is open, including input that has yet to reach the edit context. A blur that commits an already buffered value does not count as another browser edit.
 
 All 21 existing prompt, workflow, guard and checklist cases passed, as did [nine new decision checks](../../../checks/EXP-005/decisions.cjs). The fixture verified clean bypass, confirmation, decline, missing acknowledgement, late actions, competing submits, invalid numbers and recovery. An unconfirmed staged change could not open preview.
 

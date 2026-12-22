@@ -1,3 +1,4 @@
+using MvpFixtures;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using Sivas.Personalization.Blazor;
@@ -11,7 +12,7 @@ public partial class EditorChecks
     private readonly EditContext _context = new(new object());
     private readonly Personalization _initial = Width(75);
     private ValidationMessageStore _errors = default!;
-    private SivasForm _form = default!;
+    private DocumentForm _form = default!;
     private LayoutConfigurator? _editor;
     private LayoutCommands? _current, _old;
     private bool _mounted = true;

@@ -1,3 +1,4 @@
+@using MvpFixtures
 @page "/checklist"
 @page "/checklist/{Workflow}"
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
@@ -24,7 +25,7 @@
             </div>
         </section>
     }
-    <SivasForm Configurator="@(_editorEnabled ? SivasConfigurator.Default : null)" @ref="_form" RecordKey="@RecordId" EditContext="_context" Label="Checklist items"
+    <DocumentForm Configurator="@(_editorEnabled ? SivasConfigurator.Default : null)" @ref="_form" RecordKey="@RecordId" EditContext="_context" Label="Checklist items"
                IsDirty="() => ChangedItems.Any()" IsSaving="() => _saving" OnSubmit="SaveAsync"
                OnSave="@(Independent ? default : EventCallback.Factory.Create<RecordOperation>(this, SaveAsync))"
                OnDiscard="@(Independent ? default : EventCallback.Factory.Create<RecordOperation>(this, Discard))"
@@ -118,5 +119,5 @@
                 </details>
             </aside>
         </Sidebar>
-    </SivasForm>
+    </DocumentForm>
 </main>

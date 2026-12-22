@@ -1,5 +1,7 @@
 # SIVAS Web personalization
 
+For the current form API and verification, start with the [lifecycle migration](docs/research/application-readiness.md), [reference screens](samples/Sivas.Personalization.Reference/Components/Workspace.razor), [live form checks](checks/Reference/lifecycle.cjs) and [run instructions](README.md#form-contract-checks). The earlier numbered forms use the [MVP 01 fixture](experiments/Mvp01/) for historical workflow regressions.
+
 Start with [project state](docs/research/project-state.md) for the current decision and planning cycle. Follow the [documentation conventions](docs/documentation-conventions.md) when recording or revising work.
 
 | Task | Read |
@@ -7,6 +9,7 @@ Start with [project state](docs/research/project-state.md) for the current decis
 | Check architectural separation | [WEB-067](docs/research/sivas-web-requirements.md#architectural-separation) · [Responsibilities](docs/research/scope-and-architecture.md#three-layers) · [Acceptance](docs/research/acceptance-criteria.md#architectural-separation) · [Checks](README.md#web-067-architecture-checks) |
 | Select Web requirements | [Native inventory and evidence](docs/reference/sivas-personalization-requirements.md) · [Web proposals and ratings](docs/research/sivas-web-requirement-ratings.md) · [Disposition, scope and priority](docs/documentation-conventions.md#selecting-web-requirements) |
 | Plan the framework | [Web requirements](docs/research/sivas-web-requirements.md) · [Architecture](docs/research/scope-and-architecture.md) · [Open questions](docs/research/open-questions.md) |
+| Compare editor identity across groups | [EXP-019 results](docs/research/experiments/EXP-019-editor-identity.md) · [Run instructions](README.md#run-exp-019) · [Plan](docs/research/proposals/EXP-019-editor-identity.md) · [Staging](checks/EXP-019/stage.cjs) |
 | Verify reflection-free Core numbers | [EXP-018 results](docs/research/experiments/EXP-018-reflection-free-numbers.md) · [Run instructions](README.md#run-exp-018) · [Plan](docs/research/proposals/EXP-018-reflection-free-numbers.md) · [Numeric limits](docs/research/proposals/personalization-v1.md#input-limits) |
 | Verify trimming of native event forwarding | [EXP-017 results](docs/research/experiments/EXP-017-trimming.md) · [Run instructions](README.md#run-exp-017) · [Plan](docs/research/proposals/EXP-017-trimming.md) · [Checks](checks/EXP-017/publish.cjs) |
 | Work on Layer 3 native editors | [RCL usage](src/Sivas.Personalization.Native/README.md) · [Run instructions](README.md#run-exp-016) · [EXP-016 results](docs/research/experiments/EXP-016-native-adapters.md) · [Plan](docs/research/proposals/EXP-016-native-adapters.md) · [Acceptance](docs/research/live-configurator-acceptance.md#native-and-radzen-interchangeability) |

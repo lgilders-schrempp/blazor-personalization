@@ -6,6 +6,8 @@ builder.Services.AddSingleton(new Datasets());
 var app = builder.Build();
 app.UseAntiforgery();
 app.MapStaticAssets();
+app.MapGet("/mvp01/documentGuard.js", () => Results.File(
+    Path.Combine(AppContext.BaseDirectory, "Fixtures", "documentGuard.js"), "text/javascript"));
 // Use EXP-005's exact stylesheet, including narrow-screen field sizing.
 app.MapGet("/order.css", () => Results.File(
     Path.Combine(AppContext.BaseDirectory, "Fixtures", "app.css"), "text/css"));

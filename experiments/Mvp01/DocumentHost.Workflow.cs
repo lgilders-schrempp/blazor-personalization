@@ -1,10 +1,11 @@
 using Microsoft.AspNetCore.Components;
 
-namespace Sivas.Personalization.Blazor;
+using Sivas.Personalization.Blazor;
+namespace MvpFixtures;
 
 // Optional application conveniences over the same guarded operations and
 // departure path. A form without these callbacks needs no decision UI.
-public partial class SivasPersonalization
+public partial class DocumentHost
 {
     [Parameter] public EventCallback<RecordOperation> Save { get; set; }
     [Parameter] public EventCallback<RecordOperation> Discard { get; set; }
@@ -20,19 +21,19 @@ public partial class SivasPersonalization
     public Task SaveAsync() => RunConfiguredAsync(true);
     public Task DiscardAsync() => RunConfiguredAsync(false);
 
-    private Task RunConfiguredAsync(bool saving, long? requestId = null)
+    private Task RunConfiguredAsync(bool saving, PendingDecision? pending = null)
     {
         var callback = saving ? Save : Discard;
-        return callback.HasDelegate ? DecideAsync(saving, callback.InvokeAsync, requestId) : Task.CompletedTask;
+        return callback.HasDelegate ? DecideAsync(saving, callback.InvokeAsync, pending) : Task.CompletedTask;
     }
 
     // Bind each button to the request that rendered it. The owner rechecks
     // the request and edit revisions before invoking a business callback.
     internal sealed record DirtyPrompt(string? Message, Action KeepEditing, Func<Task>? Save, Func<Task>? Discard);
 
-    internal DirtyPrompt? Prompt { get; private set; }
+    internal DirtyPrompt? Prompt => _decision?.Prompt;
 
-    private async Task ResolveEditsAsync(long requestId)
+    private async Task ResolveEditsAsync(PendingDecision pending)
     {
         if (!ResolveDirty.HasDelegate)
         {
@@ -43,21 +44,21 @@ public partial class SivasPersonalization
                 return;
             }
 
-            Prompt = new(_requested?.Message, () => Stay(requestId),
-                Save.HasDelegate ? () => RunConfiguredAsync(true, requestId) : null,
-                Discard.HasDelegate ? () => RunConfiguredAsync(false, requestId) : null);
+            pending.Prompt = new(pending.Request.Message, () => Stay(pending),
+                Save.HasDelegate ? () => RunConfiguredAsync(true, pending) : null,
+                Discard.HasDelegate ? () => RunConfiguredAsync(false, pending) : null);
             return;
         }
 
-        var decision = new DirtyResolution((saving, operation) => DecideAsync(saving, operation, requestId));
-        _custom = decision;
+        var decision = new DirtyResolution((saving, operation) => DecideAsync(saving, operation, pending));
+        pending.Custom = decision;
         try
         {
             await ResolveDirty.InvokeAsync(decision);
         }
         catch (OperationCanceledException)
         {
-            if (_custom == decision)
+            if (_decision == pending)
             {
                 _confirmed = null;
                 _operation = null;
@@ -65,16 +66,16 @@ public partial class SivasPersonalization
         }
         finally
         {
-            if (_custom == decision)
+            if (_decision == pending)
                 CloseRequest(withdrawn: false);
         }
     }
 
-    private void Stay(long requestId)
+    private void Stay(PendingDecision pending)
     {
-        if (!CanStart(Transition.Decision) || Prompt == null || RequestId != requestId)
+        if (!CanStart(Transition.Decision) || Prompt == null || _decision != pending)
             return;
-        HasPendingInput = _stamp?.PendingInput == true;
+        HasPendingInput = pending.Stamp?.PendingInput == true;
         _focusReturn = FocusReturn.Editor;
         CloseRequest();
         InputBlocked = false;

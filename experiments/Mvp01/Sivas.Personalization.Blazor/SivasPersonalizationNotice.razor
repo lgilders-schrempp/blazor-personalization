@@ -1,0 +1,49 @@
+@{
+    // A delayed acknowledgement can run after the session changed again.
+    _renderedPreview = Owner.IsPreviewing;
+}
+@if (Owner.Commands != null && ChildContent != null)
+{
+    <nav class="datasets" @ref="_presets" tabindex="-1" aria-label="Layout preview" @onmousedown:preventDefault>
+        @ChildContent
+    </nav>
+}
+@if (_renderedPreview && Owner.Configurator?.Instructions != null)
+{
+    <div class="notice" role="status" @ref="_notice" tabindex="-1"><strong>Layout preview</strong>
+        @Owner.Configurator?.Instructions
+    </div>
+}
+@if (Owner.Deferred is { } waiting)
+{
+    <p id="@Owner.DomId("deferred")" role="status">The latest external layout @(LayoutName == null ? "" : $"({LayoutName(waiting)})") will take effect when editing and preview finish.</p>
+}
+
+@code {
+    [CascadingParameter] private SivasPersonalization Owner { get; set; } = default!;
+    [Parameter] public Func<PreferencesDocument, string>? LayoutName { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private ElementReference _presets, _notice;
+    private bool _preview, _renderedPreview;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_preview == _renderedPreview)
+            return;
+        _preview = _renderedPreview;
+        if (!_preview || !Owner.IsPreviewing)
+            return;
+        try
+        {
+            if (ChildContent != null)
+                await _presets.FocusAsync(preventScroll: true);
+            else if (Owner.Configurator?.Instructions != null)
+                await _notice.FocusAsync(preventScroll: true);
+        }
+        catch (Exception error) when (error is Microsoft.JSInterop.JSDisconnectedException or Microsoft.JSInterop.JSException or OperationCanceledException)
+        {
+            // Focus is optional. A failed browser call must not interrupt the form transition.
+        }
+    }
+}

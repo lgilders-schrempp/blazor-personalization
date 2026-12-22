@@ -165,10 +165,10 @@ public static class PersonalizationJson
                 if (item.Id is not { } id || !preferences.Components.TryGetValue(id, out var request))
                     continue;
 
-                var source = placement.Source;
+                // Retain a permitted width even when capped. A veto at either end
+                // suppresses it only if that restriction applies to the actual placement.
                 var deviation = new ComponentPreference(
-                    request.WidthPercent is { } width && width != item.Layout?.WidthPercent && source.CanResize &&
-                        width >= source.Minimum && width <= source.Maximum ? width : null,
+                    placement.WidthAccepted && request.WidthPercent != item.Layout?.WidthPercent ? request.WidthPercent : null,
                     placement.Incoming ? request.Container : null,
                     placement.RequestedOrder);
                 if (deviation != new ComponentPreference())

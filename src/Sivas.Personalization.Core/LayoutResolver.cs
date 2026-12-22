@@ -20,7 +20,8 @@ public static class LayoutResolver
                 new ResolvedGroup(group.Key, group.Id, OrderItems([.. members[group.Key]], section.Key, diagnostics)))]));
         }
 
-        return new ResolutionResult(new ResolvedLayout(sections.ToImmutable()), diagnostics.ToImmutable());
+        return new ResolutionResult(new ResolvedLayout(sections.ToImmutable()), diagnostics.ToImmutable(),
+            declaration, preferences);
     }
 
     // Traverse all authorized siblings before assigning slots, including temporarily hidden fields.
@@ -39,7 +40,7 @@ public static class LayoutResolver
     }
 
     internal sealed record Placement(string GroupKey, LayoutNode Item, int OriginalOrder, bool Incoming,
-        decimal? Width, bool IsVisible, bool CanReorder, int? RequestedOrder, LayoutRules Source)
+        decimal? Width, bool WidthAccepted, bool IsVisible, bool CanReorder, int? RequestedOrder, LayoutRules Source)
     {
         // A move with automatic width is accepted only when the entire source range fits.
         public ResolvedItem At(int order) => new(Item.Key, Item.Id, order, Width, IsVisible)
@@ -73,8 +74,8 @@ public static class LayoutResolver
             }
         }
 
-        Placement Resident(int? order) => new(group.Key, item, position, false, width, source.IsVisible,
-            item.Id != null && source.CanReorder, order, source);
+        Placement Resident(int? order) => new(group.Key, item, position, false, width, overrideApplied,
+            source.IsVisible, item.Id != null && source.CanReorder, order, source);
 
         Placement Reject(string code, string reason)
         {
@@ -122,8 +123,8 @@ public static class LayoutResolver
         if (overrideApplied && !canResize)
             Warn("ResizeDenied", "widthPercent", "The destination requires the declared default width.");
 
-        return new Placement(target.Key, item, position, true, candidate, source.IsVisible && destination.IsVisible,
-            source.CanReorder && destination.CanReorder, request.Order, source);
+        return new Placement(target.Key, item, position, true, candidate, overrideApplied && canResize,
+            source.IsVisible && destination.IsVisible, source.CanReorder && destination.CanReorder, request.Order, source);
     }
 
     internal static ImmutableArray<ResolvedItem> OrderItems(List<Placement> members, string sectionKey,

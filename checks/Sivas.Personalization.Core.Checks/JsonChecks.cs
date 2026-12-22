@@ -3,7 +3,7 @@ namespace Sivas.Personalization.Core.Checks;
 internal static class JsonChecks
 {
     public static void Register(List<Action> checks) => checks.AddRange([
-        RoundTrip, ExportOnlyDeviations, UnreadableAndUnsupported, PartialRecovery,
+        RoundTrip, ExportOnlyDeviations, ExportOnlyPermittedWidths, UnreadableAndUnsupported, PartialRecovery,
         UnknownProperties, UnavailableIds, DuplicateProperties, ExportEffectiveOrders, ExactNumbers,
         WidthPrecisionLimit, DocumentDepthLimit, OrderIntegerLimit,
         EditedLayoutReplaysWithExactValues, EditedExportKeepsNecessarySlotAndAutomaticWidth,
@@ -48,6 +48,46 @@ internal static class JsonChecks
         var empty = PersonalizationJson.Read(reset);
         Check.Equal(Check.Snapshot(LayoutResolver.Resolve(Screen(), Personalization.Empty)),
             Check.Snapshot(LayoutResolver.Resolve(Screen(), empty)));
+    }
+
+    private static void ExportOnlyPermittedWidths()
+    {
+        const string source = """
+            {"version":1,"components":{"B":{"widthPercent":40,"container":"to","order":1},"C":{"widthPercent":35}}}
+            """;
+        var entry = PersonalizationJson.Read(source);
+        LayoutDeclaration Form(bool resize, bool receive = true, decimal maximum = 50) => new([
+            new("section", LayoutKind.Section),
+            new("from", LayoutKind.Group, "section", "from"),
+            new("B", LayoutKind.Item, "from", "B", new(45, CanMove: true)),
+            new("C", LayoutKind.Item, "from", "C", new(60), IsVisible: false),
+            new("to", LayoutKind.Group, "section", "to", new(MaxWidthPercent: maximum, CanResize: resize, CanReceive: receive))
+        ]);
+
+        var locked = Form(false);
+        var exported = PersonalizationJson.Write(locked, entry);
+        Check.Equal("""{"version":1,"components":{"B":{"container":"to","order":1},"C":{"widthPercent":35}}}""", exported);
+        var saved = PersonalizationJson.Read(exported);
+        var result = LayoutResolver.Resolve(locked, saved);
+        Check.Equal(0, result.Diagnostics.Length);
+        Check.Equal(45m, result.Layout.Sections[0].Groups[1].Items.Single().WidthPercent);
+        Check.Equal(exported, PersonalizationJson.Write(locked, saved));
+
+        // Regrant can reactivate the original request, but cannot revive it from a saved export.
+        var unlocked = Form(true);
+        decimal? Width(Personalization document) =>
+            LayoutResolver.Resolve(unlocked, document).Layout.Sections[0].Groups[1].Items.Single().WidthPercent;
+        Check.Equal(45m, Width(saved));
+        Check.Equal(40m, Width(entry));
+        Check.Equal(source, entry.SourceJson);
+
+        // A refused move leaves the valid width at home. A permitted cap preserves the request.
+        Check.Equal("""{"version":1,"components":{"B":{"widthPercent":40},"C":{"widthPercent":35}}}""",
+            PersonalizationJson.Write(Form(false, receive: false), entry));
+        var capped = Form(true, maximum: 30);
+        var cappedExport = PersonalizationJson.Read(PersonalizationJson.Write(capped, entry));
+        Check.Equal(40m, cappedExport.Components["B"].WidthPercent);
+        Check.Equal(30m, LayoutResolver.Resolve(capped, cappedExport).Layout.Sections[0].Groups[1].Items.Single().WidthPercent);
     }
 
     private static void UnreadableAndUnsupported()

@@ -8,7 +8,7 @@ const { run, publish, withWorkspace } = require('../shared/publish-probe.cjs');
 const project = 'experiments/EXP-017/EXP-017.csproj';
 const tests = ['pointer', 'date-custom', 'value-payload', 'untyped', 'cached-receiver',
     'overlap', 'replacement', 'failed', 'cancelled', 'disposed', 'passthrough'];
-const variants = ['baseline', 'trimmed', 'typed', 'generated', 'json-control'];
+const variants = ['direct', 'baseline', 'trimmed', 'typed', 'generated', 'json-control'];
 
 // Generate only the argument types declared by this consumer. LateEvent is
 // deliberately absent to model a callback delivered by a different assembly.
@@ -31,6 +31,13 @@ function generate(file) {
 }
 
 function verify(work, variant) {
+    if (variant === 'direct') {
+        const { exe, warnings } = publish(work, 'checks/EXP-017/Direct.csproj', variant, 'DirectUnusedMarker');
+        assert.deepEqual(warnings, [], 'Current forwarding must link without warnings');
+        assert.deepEqual(run(exe, []), ['Passed native-custom-event']);
+        console.log('Passed direct forwarding in the trimmed current adapter');
+        return;
+    }
     const trimmed = variant !== 'baseline';
     const options = [];
     if (variant === 'typed') options.push('-p:TypedDispatch=true');

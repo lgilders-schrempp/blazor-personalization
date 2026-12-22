@@ -73,19 +73,15 @@ public abstract class SivasDeclaration : ComponentBase, IDisposable
 }
 
 // Derive a composed editor from this base and pass its reservation to SivasLayoutItem.
-public abstract partial class SivasEditor : SivasDeclaration
+public abstract class SivasEditor : SivasDeclaration
 {
     [CascadingParameter] internal SivasGroup? Group { get; set; }
 
     [CascadingParameter] private SivasPersonalization? Owner { get; set; }
 
-    [CascadingParameter] protected EditorReadiness? Editors { get; set; }
     // The per-declaration fallback associates a fixed editor with its label
     // without assigning a persistent personalization ID.
     protected string InputId => Owner?.EditorId(Id ?? Key) ?? Id ?? Key;
-    // Preserve an absent callback and guard the full task returned by the screen.
-    protected EventCallback<T> Track<T>(EventCallback<T> callback) =>
-        EditorReadiness.Track(this, Editors, callback, () => !IsDisposed && Owner?.Locked != true);
 
     protected ItemReservation Reservation { get; private set; } = default!;
 

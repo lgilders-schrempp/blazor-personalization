@@ -1,3 +1,4 @@
+using MvpFixtures;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using Sivas.Personalization.Blazor;
@@ -31,7 +32,7 @@ public partial class DeliveryOrder
     private (string Text, DateTime? Date) _fixed = ("", null);
     private Draft _draft = default!;
     private EditContext _context = default!;
-    private SivasForm _form = default!;
+    private DocumentForm _form = default!;
     private bool _enabled = true, _disabled, _readOnly, _pause;
     private int _completed;
     private TaskCompletionSource? _completion, _textCompletion;

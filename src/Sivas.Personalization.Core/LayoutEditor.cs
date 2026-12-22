@@ -6,21 +6,28 @@ public static class LayoutEditor
 {
     private const string RefusedMoveReason = "Reset the unavailable destination before setting a position.";
 
-    // Pass the screen's current resolution to inspect a selection without resolving the screen again.
+    private static ResolutionResult ResolveCurrent(LayoutDeclaration declaration, Personalization preferences,
+        ResolutionResult? current) => current != null && current.Matches(declaration, preferences)
+            ? current : LayoutResolver.Resolve(declaration, preferences);
+
+    // Reuse is optional. Outdated or externally constructed results are ignored.
     public static FieldOptions? Inspect(LayoutDeclaration declaration, Personalization preferences, string id,
         ResolutionResult? current = null)
     {
         if (!declaration.ById.TryGetValue(id, out var item) || item.Kind != LayoutKind.Item)
             return null;
 
-        current ??= LayoutResolver.Resolve(declaration, preferences);
-        var groups = current.Layout.Sections.SelectMany(section => section.Groups);
+        current = ResolveCurrent(declaration, preferences, current);
+        var section = declaration.ByKey[item.ParentKey!].ParentKey!;
+        var scope = current.Layout.Sections.FirstOrDefault(s => s.Key == section);
+        if (scope == null)
+            return null;
+        var groups = scope.Groups;
         var group = groups.FirstOrDefault(g => g.Items.Any(i => i.Key == item.Key && i.IsVisible));
         if (group == null)
             return null;
 
         var field = group.Items.First(i => i.Key == item.Key);
-        var section = declaration.ByKey[item.ParentKey!].ParentKey!;
         var members = LayoutResolver.PlaceSection(declaration, preferences, section,
             ImmutableArray.CreateBuilder<LayoutDiagnostic>()).ToArray();
         return InspectField(declaration, preferences, groups, group, field,
@@ -32,8 +39,7 @@ public static class LayoutEditor
     public static ImmutableArray<FieldOptions> InspectAll(LayoutDeclaration declaration,
         Personalization preferences, ResolutionResult? current = null)
     {
-        current ??= LayoutResolver.Resolve(declaration, preferences);
-        var groups = current.Layout.Sections.SelectMany(s => s.Groups).ToArray();
+        current = ResolveCurrent(declaration, preferences, current);
         var result = ImmutableArray.CreateBuilder<FieldOptions>();
         var diagnostics = ImmutableArray.CreateBuilder<LayoutDiagnostic>();
         foreach (var section in current.Layout.Sections)
@@ -44,7 +50,7 @@ public static class LayoutEditor
             foreach (var group in section.Groups)
             foreach (var field in group.Items)
                 if (field.IsVisible && field.Id != null)
-                    result.Add(InspectField(declaration, preferences, groups, group, field,
+                    result.Add(InspectField(declaration, preferences, section.Groups, group, field,
                         byKey[field.Key], members, shared));
         }
         return result.ToImmutable();
@@ -106,7 +112,7 @@ public static class LayoutEditor
                 // Protected arrivals fill free slots in declaration order. Activating
                 // a dormant request can put one on the wrong side of this insertion.
                 if (arrival.Incoming && !arrival.CanReorder &&
-                    !PreservesAutomaticOrder(declaration, destination, after, placed))
+                    !PreservesAutomaticOrder(declaration, preferences, destination, after, placed))
                     projection = new(destination.Id, "This move would reorder protected fields.", null, [], null, false);
                 if (reuse) shared!.Arrivals.Add(cacheKey, projection);
             }
@@ -147,7 +153,7 @@ public static class LayoutEditor
     public static EditOutcome Apply(LayoutDeclaration declaration, Personalization preferences, string id,
         LayoutEdit edit, ResolutionResult? current = null)
     {
-        current ??= LayoutResolver.Resolve(declaration, preferences);
+        current = ResolveCurrent(declaration, preferences, current);
         EditOutcome Reject(string error) => new(preferences, current, error);
         var field = Inspect(declaration, preferences, id, current);
         if (field == null)
@@ -168,9 +174,10 @@ public static class LayoutEditor
         else if (edit is LayoutEdit.Reset)
         {
             request = new ComponentPreference();
-            // Return home through the same insertion and departure repair as a group reset.
+            // A full reset removes this field's entire request. Only its departure
+            // needs repair. Returning home can reactivate other fields' saved orders.
             if (field.Group != field.DefaultGroup)
-                return Place(declaration, preferences, current, field with { Requested = request }, new LayoutEdit.Move(null));
+                return Place(declaration, preferences, current, field with { Requested = request }, edit);
         }
         else if (edit is LayoutEdit.Position { Value: null })
             request = request with { Order = null };
@@ -238,16 +245,17 @@ public static class LayoutEditor
         EditOutcome Reject(string error) => new(preferences, current, error);
         string id = field.Id;
         var move = edit as LayoutEdit.Move;
-        string? group = move == null ? field.Group : move.Container ?? field.DefaultGroup;
+        bool reset = edit is LayoutEdit.Reset;
+        string? group = reset ? field.DefaultGroup : move == null ? field.Group : move.Container ?? field.DefaultGroup;
         int? slot = move?.Position ?? (edit as LayoutEdit.Position)?.Value;
         var destination = field.Destinations.FirstOrDefault(d => d.Group == group);
-        if (destination == null)
+        if (!reset && destination == null)
             return Reject("The destination is unavailable.");
-        if (destination.Error != null)
+        if (!reset && destination?.Error != null)
             return Reject(destination.Error);
         if (slot.HasValue && group == field.Group && field.ReorderError is { } reason)
             return Reject(reason);
-        if (slot.HasValue && !destination.Positions.Contains(slot.Value))
+        if (slot.HasValue && destination?.Positions.Contains(slot.Value) != true)
             return Reject("The field cannot be placed in this position.");
 
         var request = field.Requested;
@@ -272,10 +280,10 @@ public static class LayoutEditor
         var expected = new Dictionary<string, ResolvedItem[]>(StringComparer.Ordinal);
         foreach (var after in result.Layout.Sections.SelectMany(s => s.Groups))
         {
-            if (after.Key != origin.Key && after.Key != target.Key)
+            if (after.Key != origin.Key && (reset || after.Key != target.Key))
                 continue;
             var before = current.Layout.Sections.SelectMany(s => s.Groups).First(g => g.Key == after.Key);
-            int? insertAt = after.Key == target.Key ? slot ?? destination.Order : null;
+            int? insertAt = after.Key == target.Key ? slot ?? destination?.Order : null;
             expected.Add(after.Key, Insert(declaration, before, after, id, insertAt));
         }
 
@@ -295,7 +303,9 @@ public static class LayoutEditor
 
         var tolerated = current.Diagnostics.Where(KeepsWinner).ToHashSet();
         IEnumerable<string?> Conflicts(ResolutionResult trial) => trial.Diagnostics
-            .Where(d => d.Property == "order" && !tolerated.Contains(d)).Select(d => d.ComponentId);
+            .Where(d => d.Property == "order" && !tolerated.Contains(d) &&
+                (!reset || d.ComponentId is { } key && GroupOf(trial, key).Key == origin.Key))
+            .Select(d => d.ComponentId);
 
         bool Matches(ResolutionResult trial) =>
             trial.Layout.Sections.SelectMany(s => s.Groups).All(g =>
@@ -339,7 +349,7 @@ public static class LayoutEditor
         {
             // Increasing membership can activate a dormant order. Try reserving
             // the advertised automatic position before refusing the move.
-            if (move is { Position: null } && destination.Order is { } offered &&
+            if (move is { Position: null } && destination?.Order is { } offered &&
                 destination.Positions.Contains(offered))
                 return Place(declaration, preferences, current, field, move with { Position = offered });
             return Reject("The requested insertion cannot preserve the other fields’ order.");
@@ -391,11 +401,15 @@ public static class LayoutEditor
 
     // Check precisely the same sibling order that Place will require. Explicit
     // positions can move other fields, but never change the order of this subset.
-    private static bool PreservesAutomaticOrder(LayoutDeclaration declaration, ResolvedGroup before,
-        ResolvedGroup after, ResolvedItem placed)
+    private static bool PreservesAutomaticOrder(LayoutDeclaration declaration, Personalization preferences,
+        ResolvedGroup before, ResolvedGroup after, ResolvedItem placed)
     {
-        bool Protected(ResolvedItem item) => declaration.ByKey[item.Key].ParentKey != after.Key &&
-            (!declaration.Rules[item.Key].CanReorder || !declaration.Rules[after.Key].CanReorder);
+        // A refused move keeps its order tied to the unavailable destination. Like a
+        // protected arrival it must fill a free slot, since Place cannot reserve one for it.
+        bool Protected(ResolvedItem item) => declaration.ByKey[item.Key].ParentKey != after.Key
+            ? !declaration.Rules[item.Key].CanReorder || !declaration.Rules[after.Key].CanReorder
+            : item.Id is { } id && preferences.Components.GetValueOrDefault(id)?.Container is { } target &&
+                target != after.Id && !IsFixed(declaration, after, item);
 
         if (!before.Items.Any(Protected)) return true;
         var expected = Insert(declaration, before, after, placed.Id!, placed.Order);

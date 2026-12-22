@@ -1,3 +1,4 @@
+using MvpFixtures;
 using System.Runtime.CompilerServices;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
@@ -12,7 +13,7 @@ public partial class Home : IDisposable
     [Inject] private Datasets Library { get; set; } = default!;
     private Order _order = new();
     private EditContext _context = default!;
-    private SivasForm _form = default!;
+    private DocumentForm _form = default!;
     private const string DefaultName = "Default";
     private const string ResizedName = "Resized";
     private int _revision, _deliveries;

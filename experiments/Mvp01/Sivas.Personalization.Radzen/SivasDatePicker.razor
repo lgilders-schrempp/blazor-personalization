@@ -1,0 +1,21 @@
+@typeparam TValue
+@inherits RadzenEditor<RadzenDatePicker<TValue>>
+
+<SivasLayoutItem Reservation="Reservation">
+    @if (Visible && Label != null && !Inline && ShowInput)
+    {
+        <label for="@(Name ?? InputId)">@Label</label>
+    }
+    @if (Visible)
+    {
+        <DateInput @key="(Inline, ShowInput, ShowButton, PopupRenderMode)" TValue="TValue"
+                   Parameters="Forwarded" Name="@(Name ?? InputId)" Disabled="Disabled" ReadOnly="ReadOnly"
+                   Inline="Inline" Lazy="@(PopupRenderMode != global::Radzen.PopupRenderMode.Initial)"
+                   ValueChanged="ValueChanged" Change="Change" OkClick="OkClick"
+                   CurrentDateChanged="CurrentDateChanged" MonthSelect="MonthSelect" />
+    }
+    @if (Visible && ValueExpression != null)
+    {
+        <ValidationMessage For="ValueExpression" />
+    }
+</SivasLayoutItem>

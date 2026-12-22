@@ -127,10 +127,10 @@ async function revokePreview({ page, click, field }) {
 
 // Remove the editor between the browser's positive response and delivery to the owner.
 async function revokeDuringCheck({ page, click, field, wait }, confirming) {
-    await page.route(url => url.pathname.endsWith('/SivasPersonalization.razor.js') && !url.search,
+    await page.route(url => url.pathname.endsWith('/documentGuard.js') && !url.search,
         route => route.fulfill({ contentType: 'text/javascript', body: `
-            import * as guard from './SivasPersonalization.razor.js?original';
-            export * from './SivasPersonalization.razor.js?original';
+            import * as guard from './documentGuard.js?original';
+            export * from './documentGuard.js?original';
             async function hold(result, stage) {
                 if (result && window.pauseStage === stage) {
                     window.pauseStage = null;

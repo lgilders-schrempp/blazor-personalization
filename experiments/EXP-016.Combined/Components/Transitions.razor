@@ -1,3 +1,4 @@
+@using MvpFixtures
 @page "/transition-checks"
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
 @implements ILayoutReadiness
@@ -18,17 +19,17 @@
     @if (_prepend)
     {
         <div id="before">
-            <SivasForm RecordKey="3" EditContext="_second" Configurator="SivasConfigurator.Default">
+            <DocumentForm RecordKey="3" EditContext="_second" Configurator="SivasConfigurator.Default">
                 <SivasSection Id="main">
                     <SivasGroup Id="group">
                         <SivasTextBox Id="customer" Label="Earlier label" @bind-Value="_b.Value" WidthPercent="50" />
                     </SivasGroup>
                 </SivasSection>
-            </SivasForm>
+            </DocumentForm>
         </div>
     }
     <div id="one">
-        <SivasForm @ref="_owner" RecordKey="@_record" EditContext="_first" OnSave="Complete" OnDiscard="Complete"
+        <DocumentForm @ref="_owner" RecordKey="@_record" EditContext="_first" OnSave="Complete" OnDiscard="Complete"
                    IsDirty="() => _dirty" LayoutReadiness="this" Configurator="SivasConfigurator.Default">
             <SivasSection Id="main">
                 <SivasGroup Id="group">
@@ -39,18 +40,18 @@
                     <SivasInputText Id="customer" Label="First label" @bind-Value="_a.Value" WidthPercent="50" />
                 </SivasGroup>
             </SivasSection>
-        </SivasForm>
+        </DocumentForm>
     </div>
     @if (_showSecond)
     {
         <div id="two">
-            <SivasForm RecordKey="2" EditContext="_second" Configurator="SivasConfigurator.Default">
+            <DocumentForm RecordKey="2" EditContext="_second" Configurator="SivasConfigurator.Default">
                 <SivasSection Id="main">
                     <SivasGroup Id="group">
                         <SivasInputText Id="customer" Label="Second label" @bind-Value="_b.Value" WidthPercent="50" />
                     </SivasGroup>
                 </SivasSection>
-            </SivasForm>
+            </DocumentForm>
         </div>
     }
 }
@@ -68,7 +69,7 @@
 @code {
     private sealed class Model { public string Value { get; set; } = "sample"; }
     private readonly Model _a = new(), _b = new();
-    private SivasForm _owner = default!;
+    private DocumentForm _owner = default!;
     private EditContext _first = default!, _second = default!;
     private bool _left, _accepted, _showSecond, _blocked, _dirty = true;
     private int _record = 1;

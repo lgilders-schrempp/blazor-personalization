@@ -109,11 +109,20 @@ async function checklistIsolation(page) {
     await visit(page, 'Receiving checklist');
     await page.getByLabel('Quantity verified').check();
     await page.click('#personalize');
-    await page.click('#save-record');
+    await page.locator('#save-layout').waitFor();
+    assert.equal(await page.locator('#entry-prompt').count(), 0);
+    await finish(page, false);
+    await text(page, 'Unsaved changes');
+    assert.ok(await page.getByLabel('Quantity verified').isChecked());
+    await page.click('#personalize');
     await page.click('[data-select-item=note]');
     await page.selectOption('[data-edit=group]', 'checks');
     await page.locator('[data-group=checks] [data-item=note]').waitFor();
     await finish(page, true);
+    await text(page, 'Unsaved changes');
+    assert.ok(await page.getByLabel('Quantity verified').isChecked());
+    await page.click('#save');
+    await text(page, 'Record saved');
     await visit(page, 'Sales order');
     assert.deepEqual(JSON.parse(await page.inputValue('#generated')), { version: 1, components: {} });
     await visit(page, 'Receiving checklist');
@@ -124,6 +133,51 @@ async function checklistIsolation(page) {
     await visit(page, 'Receiving checklist');
     await page.locator('[data-group=inspection] [data-item=note]').waitFor();
     assert.equal(await page.getByLabel('Quantity verified').isChecked(), false);
+}
+
+// Hold the network round trip before the region becomes inert. The new
+// text has not reached EditContext when the application must veto the move.
+async function inputDuringAcquisition(page) {
+    await page.route(url => url.pathname.endsWith('/SivasPersonalization.razor.js') && !url.search,
+        route => route.fulfill({ contentType: 'text/javascript', body: `
+            export * from './SivasPersonalization.razor.js?real';
+            import { tryLock as original } from './SivasPersonalization.razor.js?real';
+            export async function tryLock(...args) {
+                await new Promise(resolve => window.resumeAcquire = resolve);
+                return original(...args);
+            }` }));
+    await page.reload();
+    await ready(page);
+    await page.click('#personalize');
+    await page.waitForFunction(() => !!window.resumeAcquire);
+    await page.fill('#customer', 'Arrived late');
+    await page.evaluate(() => window.resumeAcquire());
+    await page.locator('#entry-prompt').waitFor();
+    assert.equal(await page.locator('#save-layout').count(), 0);
+    assert.equal(await page.inputValue('#customer'), 'Arrived late');
+    await page.click('#stay');
+    await page.locator('#entry-prompt').waitFor({ state: 'detached' });
+    assert.equal(await page.inputValue('#customer'), 'Arrived late');
+    assert.equal(await page.locator('[data-sivas-business][inert]').count(), 0);
+}
+
+async function shipmentDraftPolicy(page) {
+    await visit(page, 'Shipment');
+    await edit(page, '#tracking', 'Unsaved');
+    await page.click('#dispatch');
+    await page.locator('#deferred').waitFor();
+    await page.check('#allow-draft');
+    await page.locator('[data-group=route] [data-item=pickup]').waitFor();
+    await ready(page);
+    await text(page, 'Unsaved changes');
+    assert.equal(await page.inputValue('#tracking'), 'Unsaved');
+    await page.click('#standard');
+    await page.locator('[data-group=dispatch] [data-item=pickup]').waitFor();
+    await ready(page);
+    assert.equal(await page.locator('#deferred, #entry-prompt').count(), 0);
+    await page.click('#restore');
+    await text(page, 'Changes discarded');
+    assert.equal(await page.inputValue('#tracking'), 'NC-39015');
 }
 
 async function shipmentDelivery(page) {
@@ -187,7 +241,7 @@ async function receivingMinimum(page) {
     await page.click('#personalize');
     await page.click('[data-select-item=inspector]');
     await edit(page, '[data-edit=width]', '1');
-    await page.locator('[role=alert]').waitFor();
+    await page.locator('.property-panel [role=alert]').waitFor();
     await width(page, 'inspector', 50);
     await edit(page, '[data-edit=width]', '40');
     await width(page, 'inspector', 40);
@@ -246,6 +300,9 @@ async function retainedBrowserInput(page) {
     assert.equal(await page.textContent('#status'), 'Unsaved changes');
     await page.click('#personalize');
     await page.click('#discard');
+    await text(page, 'Changes discarded');
+    assert.equal(await page.locator('#save-layout').count(), 0);
+    await page.click('#personalize');
     await finish(page, false);
     assert.equal(await page.inputValue('#customer'), 'Alpine Works');
     assert.notEqual(await page.textContent('#status'), 'Unsaved changes');
@@ -272,7 +329,7 @@ async function dateMinimum(page) {
     await page.click('#personalize');
     await page.click('[data-select-item=deliveryDate]');
     await edit(page, '[data-edit=width]', '25');
-    await page.locator('[role=alert]').waitFor();
+    await page.locator('.property-panel [role=alert]').waitFor();
     await width(page, 'deliveryDate', 50);
     await edit(page, '[data-edit=width]', '40');
     await width(page, 'deliveryDate', 40);
@@ -314,6 +371,63 @@ async function calendarOwnership(page) {
     await page.waitForFunction(id => !document.getElementById(id).inert, id);
 }
 
+// A pending application Save owns the business boundary. Only the newest
+// incoming revision should be submitted when the host reopens delivery.
+async function shipmentDuringSave(page) {
+    await visit(page, 'Shipment');
+    await edit(page, '#tracking', 'After save');
+    await page.click('#save');
+    await text(page, 'Saving record…');
+    await page.evaluate(() => {
+        for (const id of ['dispatch', 'standard', 'dispatch'])
+            document.getElementById(id).click();
+    });
+    await page.locator('#deferred').waitFor();
+    await page.locator('[data-group=dispatch] [data-item=pickup]').waitFor();
+    await text(page, 'Record saved');
+    await page.locator('[data-group=route] [data-item=pickup]').waitFor();
+    await ready(page);
+    assert.equal(await page.inputValue('#tracking'), 'After save');
+    assert.equal(await page.locator('#deferred').count(), 0);
+}
+
+// Test the actual reference wrappers with no DatePicker-specific module.
+async function calendarPreview(page) {
+    const trigger = page.locator('[data-item=deliveryDate] [aria-haspopup=dialog]');
+    await trigger.click();
+    const id = await trigger.getAttribute('aria-controls');
+    const panel = page.locator('[id="' + id + '"]');
+    await panel.waitFor();
+    const date = await page.inputValue('#deliveryDate');
+    await page.locator('#personalize').evaluate(el => el.click());
+    await page.locator('#cancel-layout').waitFor();
+    await page.waitForFunction(id => {
+        const panel = document.getElementById(id);
+        return !panel?.getClientRects().length || panel.inert;
+    }, id);
+    await panel.locator('[id$="-day-2026-12-23"]').evaluate(el => el.click());
+    await finish(page, false);
+    assert.equal(await page.inputValue('#deliveryDate'), date);
+    assert.equal(await page.evaluate(() => performance.getEntriesByType('resource')
+        .some(entry => entry.name.includes('/DateInput.razor.js'))), false);
+}
+
+async function calendarDelivery(page) {
+    await visit(page, 'Shipment');
+    const trigger = page.locator('[data-item=pickup] [aria-haspopup=dialog]');
+    await trigger.click();
+    const id = await trigger.getAttribute('aria-controls');
+    await page.locator('[id="' + id + '"]').waitFor();
+    await page.locator('#dispatch').evaluate(el => el.click());
+    await page.locator('[data-group=route] [data-item=pickup]').waitFor();
+    await ready(page);
+    await page.waitForFunction(id => !document.getElementById(id)?.getClientRects().length, id);
+    assert.equal(await page.inputValue('#pickup'), '2026-12-22');
+    await trigger.click();
+    await page.locator('body > [role=dialog]:visible [id$="-day-2026-12-23"]').click();
+    await page.waitForFunction(() => document.getElementById('pickup').value === '2026-12-23');
+}
+
 async function calendarLock(page) {
     await visit(page, 'Shipment');
     const trigger = page.locator('[aria-haspopup=dialog][aria-controls]').first();
@@ -338,9 +452,288 @@ async function calendarLock(page) {
     await page.waitForFunction(() => document.querySelector('#pickup').value === '2026-12-23');
 }
 
-const cases = [dirtyNavigation, adapterReplay, layoutTransfer, checklistIsolation, shipmentDelivery,
-    shipmentNavigation, receivingMinimum, browserDirtyStatus, retainedBrowserInput, decisionFocus,
-    dateMinimum, calendarOwnership, calendarLock];
+// A failed focus request must leave both layout actions and the form circuit usable.
+async function focusFailure(page) {
+    await page.evaluate(() => {
+        const original = HTMLElement.prototype.focus;
+        window.focusFaults = [];
+        HTMLElement.prototype.focus = function (...args) {
+            const target = this.matches('.notice[role=status]') ? 'preview' : this.id;
+            if (target === ['preview', 'personalize'][window.focusFaults.length]) {
+                window.focusFaults.push(target);
+                throw new Error('Focus unavailable');
+            }
+            return original.apply(this, args);
+        };
+    });
+    await page.click('#personalize');
+    await page.waitForFunction(() => window.focusFaults.length === 1);
+    await finish(page, false);
+    await page.waitForFunction(() => window.focusFaults.length === 2);
+    await resize(page, 'customer', 70);
+    await finish(page, true);
+    await visit(page, 'Shipment');
+    await visit(page, 'Sales order');
+    await width(page, 'customer', 70);
+}
+
+async function ownerStartup(page) {
+    for (const preview of [true, false]) {
+        let release;
+        const gate = new Promise(resolve => release = resolve);
+        const script = url => url.pathname.endsWith('/SivasBusinessRegion.razor.js');
+        await page.route(script, async route => { await gate; await route.continue(); }, { times: 1 });
+        const requested = page.waitForRequest(request => script(new URL(request.url())));
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        try {
+            await requested;
+            if (preview) {
+                await page.click('summary');
+                await page.fill('#import', '{"version":1,"components":{"customer":{"widthPercent":70}}}');
+                await page.click('#preview');
+            } else {
+                await nav(page, 'Shipment');
+            }
+            await page.locator('[data-editor-unavailable]').waitFor();
+            assert.equal(await page.locator('#entry-prompt, #save-layout').count(), 0);
+            assert.equal(await page.textContent('h1'), 'Sales order');
+        } finally { release(); }
+        await ready(page);
+        // Initialization alone cannot replay either refused request.
+        await page.locator('#personalize:enabled').waitFor();
+        await width(page, 'customer', 100);
+        assert.equal(await page.textContent('h1'), 'Sales order');
+        await page.click('#personalize');
+        await page.locator('#cancel-layout').waitFor();
+        assert.equal(await page.locator('[data-editor-unavailable]').count(), 0);
+        await finish(page, false);
+    }
+    await visit(page, 'Shipment');
+}
+
+// Interrupt a single call before dispatch or after the real managed result.
+async function gestureBridge(page) {
+    await page.route(url => url.pathname.endsWith('/SelectionLayer.razor.js') && !url.search, route =>
+        route.fulfill({ contentType: 'text/javascript', body: `
+            import { connect as original } from './SelectionLayer.razor.js?actual';
+            export function connect(element, receiver) {
+                window.bridgeFaults = [];
+                return original(element, {
+                    async invokeMethodAsync(name, ...args) {
+                        const fault = window.bridgeFaults[0];
+                        if (fault?.name !== name) return receiver.invokeMethodAsync(name, ...args);
+                        window.bridgeFaults.shift();
+                        if (fault.hold) {
+                            await new Promise(resolve => window.resumeGesture = resolve);
+                            return receiver.invokeMethodAsync(name, ...args);
+                        }
+                        if (fault.after) await receiver.invokeMethodAsync(name, ...args);
+                        throw new Error('Interrupted interaction');
+                    }
+                });
+            }` }));
+}
+
+async function gestureRecovery(page) {
+    await gestureBridge(page);
+    await resize(page, 'customer', 75);
+    const field = page.locator('[data-select-item=reference]');
+    const retry = page.locator('[data-gesture-retry]');
+    const fault = (name, after) => page.evaluate(f => window.bridgeFaults.push(f), { name, after });
+    for (const name of ['BeginGesture', 'EndGesture', 'CancelGesture']) {
+        for (const after of [false, true]) {
+            await fault(name, after);
+            if (name === 'CancelGesture') {
+                const rect = await field.boundingBox();
+                await page.mouse.move(rect.x + 15, rect.y + 10);
+                await page.mouse.down();
+                await page.mouse.move(rect.x + 30, rect.y + 10);
+                await page.locator('.property-panel fieldset:disabled').waitFor();
+                await page.keyboard.press('Escape');
+                await page.mouse.up();
+            } else {
+                await field.press('Alt+ArrowRight');
+            }
+            await retry.waitFor();
+            if (name === 'BeginGesture' && after) {
+                await fault('CancelGesture', false);
+                await retry.click();
+                await page.waitForFunction(() => !window.bridgeFaults.length);
+                assert.ok(await retry.isVisible());
+            }
+            await retry.click();
+            await retry.waitFor({ state: 'hidden' });
+            await page.click('[data-select-item=customer]');
+            await page.locator('[data-field=customer] fieldset:enabled').waitFor();
+            await width(page, 'customer', 75);
+            await width(page, 'reference', name === 'CancelGesture' || name === 'EndGesture' && after ? 51 : 50);
+        }
+    }
+    await field.press('Alt+ArrowRight');
+    await width(page, 'reference', 52);
+    await finish(page, true);
+    assert.deepEqual(JSON.parse(await page.inputValue('#generated')).components,
+        { customer: { widthPercent: 75 }, reference: { widthPercent: 52 } });
+}
+
+async function keyboardBurst(page) {
+    await gestureBridge(page);
+    await page.click('#personalize');
+    const field = page.locator('[data-select-item=reference]');
+    await field.click();
+    await page.locator('[data-field=reference] fieldset:enabled').waitFor();
+    const burst = async (direction, count, reverse = 0) => {
+        await field.focus();
+        await field.evaluate((el, [direction, count, reverse]) => {
+            for (let i = 0; i < count + reverse; i++)
+                el.dispatchEvent(new KeyboardEvent('keydown', {
+                    altKey: true, key: (i < count) === direction ? 'ArrowRight' : 'ArrowLeft', bubbles: true
+                }));
+        }, [direction, count, reverse]);
+    };
+    // Hold the first submission while nine more real keystrokes arrive.
+    await page.evaluate(() => window.bridgeFaults.push({ name: 'EndGesture', hold: true }));
+    await field.press('Alt+ArrowRight');
+    await page.waitForFunction(() => !!window.resumeGesture);
+    for (let i = 0; i < 9; i++) await page.keyboard.press('Alt+ArrowRight');
+    await page.evaluate(() => window.resumeGesture());
+    await width(page, 'reference', 60);
+    await page.locator('.property-panel fieldset:enabled').waitFor();
+    await burst(true, 55, 2);
+    await width(page, 'reference', 98);
+    await page.locator('.property-panel fieldset:enabled').waitFor();
+    await burst(false, 85);
+    await width(page, 'reference', 25);
+    await page.locator('.property-panel fieldset:enabled').waitFor();
+    await page.evaluate(() => {
+        window.resumeGesture = null;
+        window.bridgeFaults.push({ name: 'EndGesture', hold: true });
+    });
+    await field.press('Alt+ArrowRight');
+    await page.waitForFunction(() => !!window.resumeGesture);
+    await burst(true, 4);
+    await page.keyboard.press('Escape');
+    await page.locator('.property-panel fieldset:enabled').waitFor();
+    await page.evaluate(() => window.resumeGesture());
+    await page.click('[data-select-item=customer]');
+    await page.locator('[data-field=customer]').waitFor();
+    await width(page, 'reference', 25);
+    await width(page, 'customer', 100);
+    await finish(page, false);
+    await width(page, 'reference', 50);
+}
+
+async function keyboardReversal(page) {
+    await gestureBridge(page);
+    await page.click('#personalize');
+    const field = page.locator('[data-select-item=reference]');
+    await field.click();
+    await page.locator('[data-field=reference] fieldset:enabled').waitFor();
+    await page.evaluate(() => window.bridgeFaults.push(
+        { name: 'BeginGesture', hold: true }, { name: 'EndGesture', hold: true }));
+    await field.press('Alt+ArrowRight');
+    await page.waitForFunction(() => !!window.resumeGesture);
+    await page.keyboard.press('Alt+ArrowLeft');
+    // The first two keys cancel each other before submission. The third belongs to the next batch.
+    await page.evaluate(() => { window.resumeGesture(); window.resumeGesture = null; });
+    await page.waitForFunction(() => !!window.resumeGesture);
+    await page.keyboard.press('Alt+ArrowRight');
+    await page.evaluate(() => window.resumeGesture());
+    await width(page, 'reference', 51);
+    assert.ok(await field.evaluate(el => document.activeElement === el));
+    await finish(page, true);
+    assert.equal(JSON.parse(await page.inputValue('#generated')).components.reference.widthPercent, 51);
+}
+
+async function displayNames(page) {
+    for (const native of [false, true]) {
+        if (native) {
+            await page.click('#switch');
+            await page.locator('#deliveryDate[type=date]:enabled').waitFor();
+        }
+        await page.click('#personalize');
+        await page.getByRole('button', { name: 'Select Delivery date', exact: true }).waitFor();
+        await page.getByRole('button', { name: 'Select Purchase order', exact: true }).click();
+        await page.getByRole('heading', { name: 'Purchase order', exact: true }).waitFor();
+        await page.locator('[data-default=group]').filter({ hasText: /^Order details$/ }).waitFor();
+        const group = page.locator('[data-edit=group]');
+        await group.selectOption({ label: 'Delivery' });
+        await page.locator('[data-group=shipping] [data-item=reference]').waitFor();
+        await page.locator('[data-effective=group]').filter({ hasText: /^Delivery$/ }).waitFor();
+        assert.equal(await group.inputValue(), 'shipping');
+        assert.equal(JSON.parse(await page.inputValue('#generated')).components.reference.container, 'shipping');
+        await finish(page, false);
+    }
+    await visit(page, 'Receiving checklist');
+    await page.click('#personalize');
+    await page.getByRole('button', { name: 'Select Packaging intact', exact: true }).waitFor();
+    await finish(page, false);
+}
+
+// No style, class or hidden mutation accompanies the last frame of this CSS animation.
+async function animatedPopup(page, expansion = 'collapsed') {
+    await page.evaluate(async expansion => {
+        const { connect } = await import('./_content/Sivas.Personalization.PopupGuard/SivasPopupGuard.razor.js');
+        const host = document.createElement('div');
+        host.dataset.sivasPopupGuard = '';
+        host.innerHTML = '<fieldset data-sivas-business><button aria-haspopup="dialog" aria-controls="closing" aria-expanded="true"></button></fieldset>';
+        const panel = document.createElement('div');
+        panel.id = 'closing';
+        panel.role = 'dialog';
+        if (expansion === 'absent') host.querySelector('button').removeAttribute('aria-expanded');
+        panel.textContent = 'Closing';
+        panel.style.cssText = 'position:fixed;top:10px;left:10px;z-index:10000;padding:12px';
+        panel.addEventListener('click', () => window.animationFixture.clicks++);
+        const style = document.createElement('style');
+        style.textContent = '@keyframes dismiss { to { display: none; } }';
+        document.body.append(host, panel, style);
+        const guard = connect(host, 'animated');
+        const root = host.firstChild;
+        panel.addEventListener('keydown', event => {
+            if (event.key !== 'Escape') return;
+            if (expansion === 'collapsed' || expansion === 'reopen') root.firstChild.setAttribute('aria-expanded', 'false');
+            else if (expansion === 'removed') root.firstChild.removeAttribute('aria-expanded');
+            panel.style.animation = 'dismiss 120ms forwards paused';
+            root.disabled = false;
+        });
+        window.animationFixture = { guard, panel, trigger: root.firstChild, clicks: 0 };
+        root.disabled = true;
+    }, expansion);
+    await page.waitForFunction(() => {
+        const { panel } = window.animationFixture;
+        return panel.getAnimations()[0]?.playState === 'paused';
+    });
+    const box = await page.locator('#closing').boundingBox();
+    await page.mouse.click(box.x + 5, box.y + 5);
+    assert.deepEqual(await page.evaluate(() => {
+        const { panel, clicks } = window.animationFixture;
+        return [panel.inert, clicks];
+    }), [true, 0]);
+    assert.equal(await page.evaluate(() => window.animationFixture.guard.trySetEnabled(false)), false);
+    if (expansion === 'reopen') {
+        await page.evaluate(() => window.animationFixture.trigger.setAttribute('aria-expanded', 'true'));
+        await page.waitForFunction(() => !window.animationFixture.panel.inert);
+        await page.locator('#closing').click();
+        assert.equal(await page.evaluate(() => window.animationFixture.clicks), 1);
+        return;
+    }
+    await page.evaluate(() => window.animationFixture.panel.getAnimations()[0].play());
+    await page.waitForFunction(() => {
+        const { panel } = window.animationFixture;
+        return !panel.getClientRects().length && !panel.inert;
+    });
+    assert.equal(await page.evaluate(() => window.animationFixture.guard.trySetEnabled(false)), true);
+}
+
+async function popupNoExpansion(page) { await animatedPopup(page, 'absent'); }
+async function popupReopened(page) { await animatedPopup(page, 'reopen'); }
+async function popupRemovedExpansion(page) { await animatedPopup(page, 'removed'); }
+
+const cases = [focusFailure, ownerStartup, inputDuringAcquisition, gestureRecovery, keyboardBurst, keyboardReversal,
+    displayNames, animatedPopup, popupNoExpansion, popupRemovedExpansion, popupReopened,
+    dirtyNavigation, adapterReplay, layoutTransfer, checklistIsolation, shipmentDelivery,
+    shipmentNavigation, shipmentDraftPolicy, receivingMinimum, browserDirtyStatus, retainedBrowserInput, decisionFocus,
+    dateMinimum, calendarOwnership, calendarLock, calendarPreview, calendarDelivery, shipmentDuringSave];
 async function run() {
     const names = process.argv.slice(2);
     const selected = cases.filter(test => !names.length || names.includes(test.name));

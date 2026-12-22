@@ -17,6 +17,8 @@
     <Project Path="experiments/EXP-003/EXP-003.csproj" />
     <Project Path="experiments/EXP-004/EXP-004.csproj" />
     <Project Path="experiments/EXP-005/EXP-005.csproj" />
+    <Project Path="checks/WEB-067/BlazorOnly/BlazorOnly.csproj" />
+    <Project Path="checks/WEB-067/Combined/Combined.csproj" />
     <Project Path="checks/WEB-067/ConfiguratorOnly/ConfiguratorOnly.csproj" />
     <Project Path="checks/WEB-067/RadzenOnly/RadzenOnly.csproj" />
     <Project Path="checks/Sivas.Personalization.Radzen.Checks/Sivas.Personalization.Radzen.Checks.csproj" />
@@ -38,4 +40,11 @@
     <Project Path="experiments/EXP-017/EXP-017.csproj" />
     <Project Path="experiments/EXP-018/EXP-018.csproj" />
     <Project Path="samples/Sivas.Personalization.Reference/Sivas.Personalization.Reference.csproj" />
+    <Folder Name="/Historical/">
+        <Project Path="experiments/Mvp01/Sivas.Personalization.Blazor/Sivas.Personalization.Blazor.csproj" />
+        <Project Path="experiments/Mvp01/Sivas.Personalization.Native/Sivas.Personalization.Native.csproj" />
+        <Project Path="experiments/Mvp01/Sivas.Personalization.Radzen/Sivas.Personalization.Radzen.csproj" />
+        <Project Path="experiments/Mvp01/Sivas.Personalization.PopupGuard/Sivas.Personalization.PopupGuard.csproj" />
+        <Project Path="experiments/Mvp01/Sivas.Personalization.Configurator/Sivas.Personalization.Configurator.csproj" />
+    </Folder>
 </Solution>

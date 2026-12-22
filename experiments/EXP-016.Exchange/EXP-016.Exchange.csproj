@@ -6,7 +6,7 @@
         <Nullable>enable</Nullable>
     </PropertyGroup>
     <ItemGroup>
-        <ProjectReference Include="../../src/Sivas.Personalization.Radzen/Sivas.Personalization.Radzen.csproj" />
+        <ProjectReference Include="../Mvp01/Sivas.Personalization.Radzen/Sivas.Personalization.Radzen.csproj" />
     </ItemGroup>
     <Import Project="../EXP-016.Shared/Fixtures.props" />
 </Project>

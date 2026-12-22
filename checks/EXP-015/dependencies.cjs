@@ -12,12 +12,12 @@ const guard = 'Sivas.Personalization.PopupGuard';
 const library = path.join(repo, 'src', guard);
 const component = read(path.join(library, 'SivasPopupGuard.razor'));
 const moduleName = 'SivasPopupGuard.razor.js';
-const script = read(path.join(library, moduleName));
+const script = read(path.join(repo, 'experiments/Mvp01', guard, moduleName));
 const route = '_content/' + guard + '/' + moduleName;
 
 const { sources, graph } = require('../shared/release-graph.cjs');
 const adapter = 'Sivas.Personalization.Radzen';
-const input = read(path.join(repo, 'src', adapter, 'DateInput.razor.js'));
+const input = read(path.join(repo, 'experiments/Mvp01', adapter, 'DateInput.razor.js'));
 const dateRoute = '_content/' + adapter + '/DateInput.razor.js';
 
 async function asset(url, name, content) {

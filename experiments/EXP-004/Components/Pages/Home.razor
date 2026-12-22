@@ -1,3 +1,4 @@
+@using MvpFixtures
 @page "/"
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
 
@@ -16,7 +17,7 @@
         <small class="exp">EXP-004</small>
     </div>
 </header>
-<SivasPersonalization Configurator="@SivasConfigurator.Default" @ref="_owner" IdPrefix="@IdPrefix" SaveButtonId="save-order" Defaults="Library[DefaultName]" Initial="Library[Preset]" RecordKey="_record" Form="_context" IsDirty="() => _order != _saved"
+<DocumentHost Configurator="@SivasConfigurator.Default" @ref="_owner" IdPrefix="@IdPrefix" SaveButtonId="save-order" Defaults="Library[DefaultName]" Initial="Library[Preset]" RecordKey="_record" Form="_context" IsDirty="() => _order != _saved"
                       IsSaving="() => _saving" NavigationPending="NavigationPending" Save="SaveAsync" Discard="Discard">
 <main class="shell" @onkeydown="Shortcut">
     <div class="intro">
@@ -32,14 +33,14 @@
             <SivasPersonalizationActions />
         </div>
     </div>
-    <SivasPersonalizationNotice RecordLabel="@RecordName" SaveLabel="Save order" LayoutName="Name">
+    <DocumentNotice RecordLabel="@RecordName" SaveLabel="Save order" LayoutName="Name">
         @{ int index = 0; }
         @foreach (var name in Library.Names)
         {
             <button type="button" data-dataset="@name" aria-pressed="@(Name(_owner.Current) == name ? "true" : "false")"
                     @onclick="() => Select(name)">@name <kbd>@(++index)</kbd></button>
         }
-    </SivasPersonalizationNotice>
+    </DocumentNotice>
     @if (_navigation is { } navigation)
     {
         <div class="notice pending" role="alert" id="@_owner.DomId("entry-prompt")">
@@ -239,7 +240,7 @@
         </aside>
     </div>
 </main>
-</SivasPersonalization>
+</DocumentHost>
 
 @code {
     [Parameter] public string IdPrefix { get; set; } = "";

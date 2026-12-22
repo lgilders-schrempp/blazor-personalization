@@ -1,3 +1,4 @@
+using MvpFixtures;
 using System.ComponentModel.DataAnnotations;
 using System.Diagnostics;
 using System.Text.Json;
@@ -24,7 +25,7 @@ public partial class ContinuousForm
         public override string ToString() => $"{Date:yyyy-MM-dd} · {Carrier} · {Reference}";
     }
 
-    private SivasForm _form = default!;
+    private DocumentForm _form = default!;
     private EditContext _context = default!;
     private Shipment _draft = new(), _saved = new();
     private int _number = 1, _changes, _saves, _reselected;

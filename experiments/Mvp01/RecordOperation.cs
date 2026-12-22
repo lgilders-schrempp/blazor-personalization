@@ -1,4 +1,4 @@
-namespace Sivas.Personalization.Blazor;
+namespace MvpFixtures;
 
 // Applications acknowledge successful persistence or restoration explicitly.
 // Returning from a callback (for example after staging a batch) is insufficient.

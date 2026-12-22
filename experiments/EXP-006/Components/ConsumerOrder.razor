@@ -1,6 +1,7 @@
+@using MvpFixtures
 @* Both hosts use the same editable form, with or without a layout editor. *@
 <section id="@(IdPrefix)order">
-    <SivasForm @ref="_form" IdPrefix="@IdPrefix" RecordKey="@(1)" EditContext="_context"
+    <DocumentForm @ref="_form" IdPrefix="@IdPrefix" RecordKey="@(1)" EditContext="_context"
                Initial="_initial" Configurator="Configurator" OnLayoutChanged="Capture"
                OnSave="Save" OnDiscard="Restore" IsDirty="() => _order.Customer != _saved">
         <SivasSection Id="order">
@@ -15,7 +16,7 @@
             </SivasGroup>
         </SivasSection>
         <button id="@(IdPrefix)submit" type="submit">Save order</button>
-    </SivasForm>
+    </DocumentForm>
     <button id="@(IdPrefix)receive" type="button" @onmousedown:preventDefault
             @onclick="ReceiveAsync">Receive 40% layout</button>
     <p>Saved customer <output id="@(IdPrefix)saved">@_saved</output></p>
@@ -37,7 +38,7 @@
     private readonly Personalization _initial = PersonalizationJson.Read("""
         {"version":1,"components":{"customer":{"widthPercent":75},"retired":{"widthPercent":85}}}
         """);
-    private SivasForm _form = default!;
+    private DocumentForm _form = default!;
     private EditContext _context = default!;
     private string _saved = "", _json = "";
     private int _writes, _revision;

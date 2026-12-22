@@ -9,6 +9,10 @@
         <button type="button" data-selection-retry @onclick="Retry">Retry</button>
     </div>
 }
+<div hidden role="alert" data-gesture-recovery>
+    The layout interaction was interrupted. Retry to resume editing.
+    <button type="button" data-gesture-retry>Retry</button>
+</div>
 <div @ref="_overlay" hidden="@_failed" class="selection-layer" data-generation="@State.Version" data-movement="@State.Metadata.Table" role="group" aria-label="Select a field">
     @{ var version = State.Version; }
     @foreach (var field in State.Fields)
@@ -80,6 +84,9 @@
     [JSInvokable]
     public void CancelGesture(long serial)
     {
+        // A cancelled start may still be in transit. Retire that serial as well.
+        if (_active == null && serial > _lastSerial)
+            _lastSerial = serial;
         if (_active != null && serial == _lastSerial)
         {
             State.Cancel(_active);

@@ -4,12 +4,14 @@ internal static class EditChecks
 {
     public static void Register(List<Action> checks) => checks.AddRange([
         ProjectedEdgeReplay, ProjectedArrivalReplay, SharedInspectionParity, LargeFormInspection, AutomaticArrivalWithDormantOrder, ProtectedArrivalWithDormantOrder,
-        AdvertisedMoveReplay, DenseReorderBudget, DenseExportAndResetBudget, InspectConstrainedWidth, RestoreAutomaticWidth, ReorderAfterEarlierSlotRequest,
+        AdvertisedMoveReplay, StaleDestinationReplay, SectionInspectionBudget, DenseReorderBudget, DenseExportAndResetBudget, InspectConstrainedWidth, RestoreAutomaticWidth, ReorderAfterEarlierSlotRequest,
         DropSupersededOrder, DropSupersededDefaultWithFixedAndHiddenSlots, ResolveChangedSlotWinner,
         RetainNecessarySlotReservation, ReserveFixedAndHiddenSlots, ResetIndependentRequests,
         PositionResetDropsRedundantOrder, FieldResetDropsHiddenRedundantOrder, ResetRetainsIndependentReservations,
-        FieldResetRepairsDeparture, FieldResetPreservesNecessaryOrders, RefusedMoveBlocksLocalReordering,
-        MoveToEmptyGroup, MoveIntoOrderVeto, RejectProtectedAndUnavailableEdits
+        FieldResetRepairsDeparture, FieldResetPreservesNecessaryOrders, FieldResetRestoresDormantOrders,
+        RefusedMoveBlocksLocalReordering,
+        MoveToEmptyGroup, MoveIntoOrderVeto, RejectProtectedAndUnavailableEdits,
+        RecheckChangedDeclaration, RecheckChangedPreferences, RecheckUntrustedResult
     ]);
 
     private static LayoutDeclaration Screen(string locals = "ABCD", string destination = "",
@@ -61,6 +63,74 @@ internal static class EditChecks
     private static ResolvedItem Item(EditOutcome outcome, string id) =>
         outcome.Result.Layout.Sections.SelectMany(section => section.Groups)
             .SelectMany(group => group.Items).Single(item => item.Id == id);
+
+    private static void RecheckChangedDeclaration()
+    {
+        var original = Screen("AB");
+        var entry = Requests("""{"B":{"container":"to"}}""");
+        var prior = LayoutResolver.Resolve(original, entry);
+        foreach (bool remove in new[] { false, true })
+        {
+            // The input document and item keys survive a revocation or removal.
+            var changed = new LayoutDeclaration(original.Entries
+                .Where(n => !remove || n.Id != "to")
+                .Select(n => n.Id == "to" ? n with { IsAuthorized = false } : n));
+            var field = LayoutEditor.Inspect(changed, entry, "B", prior)!;
+            Check.Equal("from", field.Group);
+            Check.Equal(false, field.Destinations.Any(d => d.Group == "to"));
+            var all = LayoutEditor.InspectAll(changed, entry, prior);
+            Check.Equal(Check.Snapshot(field), Check.Snapshot(all.Single(f => f.Id == "B")));
+
+            // Slot 1 was a no-op in the previous group. It cannot be accepted there now.
+            var edit = LayoutEditor.Apply(changed, entry, "B", new LayoutEdit.Position(1), prior);
+            Check.Equal(true, edit.Error != null);
+            Check.Equal("UnknownDestination", edit.Result.Diagnostics.Single().Code);
+            Check.Equal("from", edit.Result.Layout.Sections[0].Groups.Single().Id);
+            Check.Equal(2, Item(edit, "B").Order);
+        }
+    }
+
+    private static void RecheckChangedPreferences()
+    {
+        var screen = Screen("AB");
+        var prior = LayoutResolver.Resolve(screen, Personalization.Empty);
+        var entry = Requests("""{"B":{"widthPercent":40,"container":"to"}}""");
+        Check.Equal(40m, LayoutEditor.Inspect(screen, entry, "B", prior)!.Width);
+        Check.Equal("to", LayoutEditor.InspectAll(screen, entry, prior).Single(f => f.Id == "B").Group);
+        var edit = LayoutEditor.Apply(screen, entry, "B", new LayoutEdit.Width(55), prior);
+        Check.Equal(null, edit.Error);
+        Check.Equal(55m, Item(edit, "B").WidthPercent);
+        Check.Equal("B", edit.Result.Layout.Sections[0].Groups[1].Items.Single().Id);
+    }
+
+    private static void RecheckUntrustedResult()
+    {
+        var screen = Screen("AB", revoked: "B");
+        var entry = Requests("""{"B":{"widthPercent":40}}""");
+        var current = LayoutResolver.Resolve(screen, entry);
+        var old = LayoutResolver.Resolve(Screen("AB"), entry);
+        foreach (var offered in new[]
+        {
+            new ResolutionResult(old.Layout, old.Diagnostics),
+            current with { Layout = old.Layout },
+            current with { Diagnostics = [] }
+        })
+        {
+            var fields = LayoutEditor.InspectAll(screen, entry, offered);
+            Check.Equal(false, fields.Any(f => f.Id == "B"));
+            var edit = LayoutEditor.Apply(screen, entry, "B", new LayoutEdit.Reset(), offered);
+            Check.Equal(true, edit.Error != null);
+            Check.Equal("UnknownComponent", edit.Result.Diagnostics.Single().Code);
+            Check.Equal(Check.Snapshot(current), Check.Snapshot(edit.Result));
+        }
+
+        // Matching results still use the fast path. Origin metadata stays out of value equality.
+        var rejected = LayoutEditor.Apply(screen, entry, "B", new LayoutEdit.Reset(), current);
+        Check.Equal(true, ReferenceEquals(current, rejected.Result));
+        var equivalent = new ResolutionResult(current.Layout, current.Diagnostics);
+        Check.Equal(current, equivalent);
+        Check.Equal(current.GetHashCode(), equivalent.GetHashCode());
+    }
 
     private static void InspectConstrainedWidth()
     {
@@ -274,9 +344,32 @@ internal static class EditChecks
 
     // Repeat the independent review's generated two-group cases. A shared
     // projection is a promise about what the individual edit can actually do.
-    private static void AdvertisedMoveReplay()
+    private static void AdvertisedMoveReplay() => VerifyOffers(false);
+
+    private static void StaleDestinationReplay()
+    {
+        var screen = Screen("AB", "D", locked: "D");
+        var entry = Requests("""{"A":{"order":3},"B":{"container":"archived"}}""");
+        var shared = LayoutEditor.InspectAll(screen, entry).Single(f => f.Id == "D");
+        foreach (var field in new[] { shared, Inspect(screen, entry, "D") })
+        {
+            var target = field.Destinations.Single(d => d.Group == "from");
+            Check.Equal(false, field.CanMove);
+            Check.Equal(true, !string.IsNullOrEmpty(target.Error));
+            Check.Equal(0, target.Positions.Length);
+            Check.Equal(target.Error, LayoutEditor.Apply(screen, entry, "D", new LayoutEdit.Move("from")).Error);
+        }
+        Reject(screen, entry, "D", new LayoutEdit.Move("from"));
+        var reset = Accept(screen, entry, "B", new LayoutEdit.Move(null));
+        var accepted = Accept(screen, reset.Preferences, "D", new LayoutEdit.Move("from"));
+        Check.Equal("ADB", string.Concat(accepted.Result.Layout.Sections[0].Groups[0].Items.Select(i => i.Id)));
+        VerifyOffers(true);
+    }
+
+    private static void VerifyOffers(bool stale)
     {
         var random = new Random(4242);
+        string Destination() => stale && random.Next(3) == 0 ? "archived" : random.Next(2) == 0 ? "g" : "h";
         int checkedMoves = 0;
         for (int sample = 0; sample < 1000; sample++)
         {
@@ -292,7 +385,7 @@ internal static class EditChecks
                 new("h", LayoutKind.Group, "s", "h"), .. fields
             ]);
             var entry = Requests("{" + string.Join(',', fields.Select(f =>
-                $"\"{f.Id}\":{{\"container\":\"{(random.Next(2) == 0 ? "g" : "h")}\",\"order\":{random.Next(1, count + 1)}}}")) + "}");
+                $"\"{f.Id}\":{{\"container\":\"{Destination()}\",\"order\":{random.Next(1, count + 1)}}}")) + "}");
             var current = LayoutResolver.Resolve(screen, entry);
             foreach (var field in LayoutEditor.InspectAll(screen, entry, current))
             foreach (var target in field.Destinations.Where(d => d.Error == null))
@@ -312,8 +405,38 @@ internal static class EditChecks
             }
         }
         // Keep the 14,419 previously successful offers in scope.
-        Check.Equal(true, checkedMoves >= 14419);
+        Check.Equal(true, checkedMoves >= (stale ? 10000 : 14419));
         Console.WriteLine($"Verified {checkedMoves} advertised moves and replays");
+    }
+
+    // Each field can only move inside its own section, regardless of the total number of groups.
+    private static void SectionInspectionBudget()
+    {
+        foreach (int count in new[] { 80, 100 })
+        {
+            var nodes = new List<LayoutNode>();
+            for (int i = 0; i < count; i++)
+            {
+                nodes.Add(new($"s{i}", LayoutKind.Section));
+                nodes.Add(new($"g{i}", LayoutKind.Group, $"s{i}", $"g{i}"));
+                for (int j = 0; j < 400 / count; j++)
+                {
+                    var id = $"field{i}-{j}";
+                    nodes.Add(new(id, LayoutKind.Item, $"g{i}", id, new(50, CanMove: true)));
+                }
+            }
+            var screen = new LayoutDeclaration(nodes);
+            var result = LayoutResolver.Resolve(screen, Personalization.Empty);
+            var start = GC.GetAllocatedBytesForCurrentThread();
+            var fields = LayoutEditor.InspectAll(screen, Personalization.Empty, result);
+            var bytes = GC.GetAllocatedBytesForCurrentThread() - start;
+            Console.WriteLine($"400 fields across {count} sections allocated {bytes / 1024} KiB");
+            Check.Equal(400, fields.Length);
+            Check.Equal(true, fields.All(f => !f.CanMove && f.Destinations.Single().Group == f.Group));
+            Check.Equal("g0", Inspect(screen, Personalization.Empty, "field0-0").Destinations.Single().Group);
+            Check.Equal(true, bytes < 12 * 1024 * 1024);
+            Reject(screen, Personalization.Empty, "field0-0", new LayoutEdit.Move("g1"));
+        }
     }
 
     private static void DenseExportAndResetBudget()
@@ -556,6 +679,24 @@ internal static class EditChecks
              "T":{"widthPercent":60},"X":{"order":3}}
             """);
         Check.Equal("UnknownDestination", reset.Result.Diagnostics.Single().Code);
+    }
+
+    private static void FieldResetRestoresDormantOrders()
+    {
+        var screen = Screen("ABC");
+        var entry = Requests("""{"A":{"order":3},"B":{"container":"archive"},"C":{"container":"to","widthPercent":45}}""");
+        var reset = Accept(screen, entry, "C", new LayoutEdit.Reset());
+
+        // A's order becomes valid again. B retains its unavailable destination.
+        const string remaining = """{"A":{"order":3},"B":{"container":"archive"}}""";
+        ExpectPlacement(reset, "BCA|", remaining);
+        Check.Equal(75m, Item(reset, "C").WidthPercent);
+        Check.Equal(false, reset.Preferences.Components.ContainsKey("C"));
+        var json = PersonalizationJson.Write(screen, reset.Preferences);
+        Check.Equal("""{"version":1,"components":{"A":{"order":3}}}""", json);
+        var replay = LayoutResolver.Resolve(screen, PersonalizationJson.Read(json));
+        Check.Equal(Check.Snapshot(reset.Result.Layout), Check.Snapshot(replay.Layout));
+        ExpectPlacement(Accept(screen, reset.Preferences, "C", new LayoutEdit.Reset()), "BCA|", remaining);
     }
 
     private static void RefusedMoveBlocksLocalReordering()

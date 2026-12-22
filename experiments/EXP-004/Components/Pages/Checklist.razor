@@ -1,3 +1,4 @@
+@using MvpFixtures
 @page "/checklist"
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
 
@@ -11,7 +12,7 @@
     </div>
 </header>
 
-<SivasPersonalization Configurator="@SivasConfigurator.Default" @ref="_owner" RecordKey="@RecordId" Form="_context" IsDirty="() => ChangedItems.Any()"
+<DocumentHost Configurator="@SivasConfigurator.Default" @ref="_owner" RecordKey="@RecordId" Form="_context" IsDirty="() => ChangedItems.Any()"
                       IsSaving="() => _saving" Save="SaveAsync" Discard="Discard">
 <main class="shell">
     <div class="intro">
@@ -24,7 +25,7 @@
             <SivasPersonalizationActions />
         </div>
     </div>
-    <SivasPersonalizationNotice RecordLabel="@RecordId" SaveLabel="Save checklist" />
+    <DocumentNotice RecordLabel="@RecordId" SaveLabel="Save checklist" />
     <div class="workspace">
         <div class="editor">
             <SivasBusinessRegion Label="Checklist items">
@@ -102,4 +103,4 @@
         </aside>
     </div>
 </main>
-</SivasPersonalization>
+</DocumentHost>

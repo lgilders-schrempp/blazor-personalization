@@ -8,6 +8,7 @@ public sealed record ComponentPreference(decimal? WidthPercent = null, string? C
 public sealed class Personalization
 {
     public static Personalization Empty { get; } = new(null, [], []);
+    internal object Identity { get; } = new();
 
     public string? SourceJson { get; }
     public ImmutableSortedDictionary<string, ComponentPreference> Components { get; }

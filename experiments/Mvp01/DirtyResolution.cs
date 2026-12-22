@@ -1,4 +1,4 @@
-namespace Sivas.Personalization.Blazor;
+namespace MvpFixtures;
 
 // A resolver can decline by returning, or run one guarded business operation.
 // Retaining this object does not keep the originating entry request alive.

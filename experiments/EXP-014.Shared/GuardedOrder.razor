@@ -1,6 +1,7 @@
+@using MvpFixtures
 <section class="lab" id="@(Prefix + "order")">
     <div data-bridge inert="@(_bridge ? "" : null)">
-        <SivasForm @ref="_form" RecordKey="_number" EditContext="_context" IdPrefix="@Prefix" NoValidate
+        <DocumentForm @ref="_form" RecordKey="_number" EditContext="_context" IdPrefix="@Prefix" NoValidate
                    LayoutReadiness="@(Boundary ? this : null)"
                    Configurator="@(_enabled ? Editor : null)" OnLayoutChanged="WriteLayout"
                    OnSubmit="Save" OnSave="Save" OnDiscard="Discard">
@@ -37,7 +38,7 @@
                     <button class="secondary" type="button" data-next @onclick="Next">Next shipment</button>
                 </div>
             </ChildContent>
-        </SivasForm>
+        </DocumentForm>
     </div>
     <div class="results" aria-live="polite">
         <span>Draft <output data-draft>@_draft</output></span>

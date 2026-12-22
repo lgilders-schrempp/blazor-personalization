@@ -109,11 +109,11 @@ async function entry(page, kind, via) {
 
 // Dispatch in the same JavaScript turn as lease acquisition, before observers.
 async function race(page, kind, action, expectProtection) {
-    await page.route(url => url.pathname.endsWith('/SivasPersonalization.razor.js') && !url.search, route => route.fulfill({
+    await page.route(url => url.pathname.endsWith('/documentGuard.js') && !url.search, route => route.fulfill({
         contentType: 'text/javascript',
         body: `
-            export * from './SivasPersonalization.razor.js?original';
-            import { tryLock as acquire } from './SivasPersonalization.razor.js?original';
+            export * from './documentGuard.js?original';
+            import { tryLock as acquire } from './documentGuard.js?original';
             export function tryLock(...args) {
                 const result = acquire(...args);
                 if (result && window.probe) {

@@ -1,0 +1,112 @@
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.JSInterop
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+@* Attach before mounting the form, including its programmatic entry points. *@
+<div @ref="_surface" data-sivas-popup-guard style="display: contents">
+    @if (_owner != null)
+    {
+        @ChildContent
+    }
+    else if (_failed)
+    {
+        <div role="alert">
+            Popup protection unavailable.
+            <button type="button" @onclick="Retry">Retry</button>
+        </div>
+    }
+    else
+    {
+        <span role="status">Preparing popup protection…</span>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public RenderFragment ChildContent { get; set; } = default!;
+
+    private const string ModulePath = "./_content/Sivas.Personalization.PopupGuard/SivasPopupGuard.razor.js";
+    private readonly string _attachment = Guid.NewGuid().ToString("N");
+    private string _modulePath = ModulePath;
+    private ElementReference _surface;
+    private IJSObjectReference? _owner;
+    private bool _failed, _retry, _disposed, _switching;
+
+    /// <summary>False until the browser has acknowledged the current ownership.</summary>
+    public bool StateKnown { get; private set; }
+
+    /// <summary>True when the browser has confirmed protection for the mounted forms.</summary>
+    public bool Enabled { get; private set; }
+
+    /// <summary>Change ownership only while the browser confirms a safe transition.</summary>
+    public async Task<bool> TrySetEnabledAsync(bool enabled)
+    {
+        if (_disposed || _switching || _owner is not { } owner) return false;
+        // The last reply may have been lost after the browser switched owners.
+        // Reassert even a matching state through the idempotent browser operation.
+        _switching = true;
+        try
+        {
+            if (!await owner.InvokeAsync<bool>("trySetEnabled", enabled) || _disposed) return false;
+            StateKnown = true;
+            Enabled = enabled;
+            return true;
+        }
+        catch (Exception error) when (error is JSDisconnectedException or TaskCanceledException or JSException)
+        {
+            StateKnown = Enabled = false;
+            return false;
+        }
+        finally { _switching = false; }
+    }
+
+    private void Retry()
+    {
+        _failed = false;
+        _retry = true;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_disposed || (!firstRender && !_retry) || _owner != null) return;
+        _retry = false;
+        var imported = false;
+        try
+        {
+            await using var module = await JS.InvokeAsync<IJSObjectReference>("import", _modulePath);
+            imported = true;
+            if (_disposed) return;
+            _owner = await module.InvokeAsync<IJSObjectReference>("connect", _surface, _attachment);
+            if (_disposed)
+            {
+                await DisconnectAsync();
+                return;
+            }
+            StateKnown = Enabled = true;
+        }
+        catch (Exception error) when (error is JSException or JSDisconnectedException or TaskCanceledException)
+        {
+            // Browsers cache a failed module evaluation. Only a failed import
+            // needs a new URL. A failed connection can reuse its module.
+            if (!imported) _modulePath = $"{ModulePath}?retry={Guid.NewGuid():N}";
+            _failed = true;
+        }
+        if (!_disposed) StateHasChanged();
+    }
+
+    private async ValueTask DisconnectAsync()
+    {
+        if (_owner is not { } owner) return;
+        _owner = null;
+        StateKnown = Enabled = false;
+        await using (owner)
+            await owner.InvokeVoidAsync("dispose");
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _disposed = true;
+        try { await DisconnectAsync(); }
+        catch (JSDisconnectedException) { }
+    }
+}

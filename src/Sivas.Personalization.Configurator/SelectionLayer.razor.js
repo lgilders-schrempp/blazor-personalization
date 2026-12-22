@@ -34,6 +34,38 @@ export function connect(overlay, bridge) {
         if (!disposed && frame === undefined) frame = requestAnimationFrame(positionTargets);
     }
 
+    // Use only visible label text, never an editor value. Layout keys remain the fallback
+    // for unlabeled content and the only identifiers used in commands and JSON.
+    function displayNames(positions) {
+        const panel = region.querySelector(':scope > [data-field]');
+        for (const { target, bounds } of positions) {
+            if (!bounds) continue;
+            const id = target.dataset.target;
+            const label = items.get(id).querySelector(':scope > label');
+            const name = label && !label.hidden
+                ? [...label.childNodes].filter(n => n.nodeType === Node.TEXT_NODE)
+                    .map(n => n.data).join(' ').trim() || id : id;
+            const select = target.querySelector('[data-select-item]');
+            const resize = target.querySelector('[data-resize-item]');
+            if (select.ariaLabel !== 'Select ' + name) select.ariaLabel = 'Select ' + name;
+            if (resize && resize.ariaLabel !== 'Resize ' + name) resize.ariaLabel = 'Resize ' + name;
+            if (panel?.dataset.field === id) caption(panel.querySelector('[data-field-name]'), name);
+        }
+        if (!panel) return;
+        const names = new Map(groups.map(group => [group.dataset.group,
+            group.querySelector(':scope > h2')?.textContent.trim() || group.dataset.group]));
+        for (const el of panel.querySelectorAll('[data-group-name], [data-edit=group] option')) {
+            const id = el.dataset.groupName ?? el.value;
+            if (id) caption(el, names.get(id) || id);
+        }
+    }
+
+    // Retain the renderer's text node and the option's explicit value.
+    function caption(element, name) {
+        const text = element?.firstChild;
+        if (text?.nodeType === Node.TEXT_NODE && text.data !== name) text.data = name;
+    }
+
     function positionTargets() {
         frame = undefined;
         if (!overlay.isConnected || overlay.parentElement !== region) {
@@ -79,6 +111,7 @@ export function connect(overlay, bridge) {
             target.style.visibility = bounds ? 'visible' : 'hidden';
         }
 
+        displayNames(positions);
         gestures?.show(preview, origin, positions);
 
         if (highlightedGroup !== selectedGroup) {
@@ -153,14 +186,32 @@ function connectGestures(overlay, bridge, getItem, getGroups, refresh) {
     let suppressClick = false;
     let highlightedDestinations = new Map();
 
+    const recovery = overlay.parentElement.querySelector(':scope > [data-gesture-recovery]');
+    const retry = recovery.querySelector('[data-gesture-retry]');
+    let interrupted;
     async function invoke(method, ...args) {
         try {
             return await bridge.invokeMethodAsync(method, ...args);
         } catch {
-            // A disconnected circuit has no gesture to complete.
+            // Failure to receive a reply says nothing about whether the server ran it.
+            // Never replay an edit. Reconcile only the token belonging to this gesture.
+            interrupted = args[0];
+            recovery.hidden = false;
             return false;
         }
     }
+
+    retry.addEventListener('click', async () => {
+        if (interrupted === undefined || retry.disabled) return;
+        retry.disabled = true;
+        const token = interrupted;
+        if (await invoke(cancelMethod, token) !== false && interrupted === token) {
+            interrupted = undefined;
+            recovery.hidden = true;
+            refresh();
+        }
+        retry.disabled = false;
+    }, options);
 
     function attached(gesture) {
         return overlay.isConnected && overlay.contains(gesture.handle) && !gesture.handle.disabled &&
@@ -177,7 +228,7 @@ function connectGestures(overlay, bridge, getItem, getGroups, refresh) {
     }
 
     function start(kind, handle, focus, pointer) {
-        if (active || pending || handle.disabled) return;
+        if (active || pending || interrupted !== undefined || handle.disabled) return;
         const id = handleItem(handle, kind);
         const item = getItem(id);
         const container = item?.closest('[data-sivas-fields]');
@@ -424,6 +475,15 @@ function connectGestures(overlay, bridge, getItem, getGroups, refresh) {
         const accepted = await gesture.commit;
         if (!gesture.cancelled) clear(gesture);
 
+        // A zero-net key batch publishes nothing. A real resize publishes once.
+        // Never continue after another edit, focus loss or cancellation.
+        const publications = gesture.kind === 'resize' && intent.delta === 0 ? 0 : 1;
+        if (accepted && !gesture.cancelled && gesture.queued && document.activeElement === gesture.focus &&
+            Number(overlay.dataset.generation) === gesture.generation + publications && attached(gesture)) {
+            const next = start('resize', gesture.handle, gesture.focus);
+            if (next) void finish(next, { delta: gesture.queued });
+        }
+
         // A keyed DOM move can blur the control even though it remains in the overlay.
         if (accepted && restoreFocus && overlay.isConnected && document.hasFocus() &&
             document.activeElement === document.body) {
@@ -585,6 +645,17 @@ function connectGestures(overlay, bridge, getItem, getGroups, refresh) {
                 focus.parentElement.querySelector('[data-resize-item]') : null;
         if (!handle) return;
         event.preventDefault();
+        if (active?.kind === 'resize' && active.pointerId === undefined && active.handle === handle &&
+            active.focus === focus && !active.cancelled && active.intent) {
+            // Accumulate before submission, then buffer further steps behind the in-flight edit.
+            // Clamp each step so reversing at a boundary takes effect immediately.
+            const current = active.intent.delta + (active.queued ?? 0);
+            const value = active.baseline + current;
+            if (delta > 0 && value >= active.maximum || delta < 0 && value <= active.minimum) return;
+            if (active.commit) active.queued = (active.queued ?? 0) + delta;
+            else active.intent.delta += delta;
+            return;
+        }
         // A key at a boundary must leave the opposite key immediately available.
         const width = Number(handle.dataset.width);
         if (delta < 0 && width <= (Number(handle.dataset.min) || 1) ||

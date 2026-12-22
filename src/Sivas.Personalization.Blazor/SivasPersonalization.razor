@@ -1,10 +1,16 @@
-@if (Connection.Interrupted)
-{
-    <div role="alert">
-        Connection interrupted. Reconnect and retry to finish the pending operation.
-        <button type="button" data-sivas-retry @onclick="Connection.Retry">Retry connection</button>
-    </div>
-}
+@RetryNotice
 <CascadingValue Value="this">
     @ChildContent
 </CascadingValue>
+
+@code {
+    protected RenderFragment RetryNotice => @<text>
+        @if (Connection.Interrupted)
+        {
+            <div role="alert">
+                Connection interrupted. Reconnect and retry to finish the pending operation.
+                <button type="button" data-sivas-retry @onclick="Connection.Retry">Retry connection</button>
+            </div>
+        }
+    </text>;
+}

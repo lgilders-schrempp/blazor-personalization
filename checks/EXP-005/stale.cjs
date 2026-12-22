@@ -24,10 +24,10 @@ async function lateChoice({ page, click, field, wait }, trigger, choice, buffere
 
 // Pause either the first browser round trip or the final lock itself.
 async function delayedRestore({ page, click, field, wait }, firstCall) {
-    await page.route(url => url.pathname.endsWith('/SivasPersonalization.razor.js') && !url.search,
+    await page.route(url => url.pathname.endsWith('/documentGuard.js') && !url.search,
         route => route.fulfill({ contentType: 'text/javascript', body: `
-            import * as guard from './SivasPersonalization.razor.js?original';
-            export * from './SivasPersonalization.razor.js?original';
+            import * as guard from './documentGuard.js?original';
+            export * from './documentGuard.js?original';
             async function pause() {
                 if (window.holdRestore) {
                     window.holdRestore = false;

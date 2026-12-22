@@ -1,3 +1,4 @@
+@using MvpFixtures
 @page "/decision-checks"
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
 
@@ -42,12 +43,12 @@
 
     @if (_mounted)
     {
-        <SivasPersonalization Configurator="@SivasConfigurator.Default" @ref="_owner" RecordKey="@_record" Form="_context" IsDirty="() => _order != _saved[_record]"
+        <DocumentHost Configurator="@SivasConfigurator.Default" @ref="_owner" RecordKey="@_record" Form="_context" IsDirty="() => _order != _saved[_record]"
                               Save="SaveAsync" Discard="DiscardAsync" ResolveDirty="@(_standard ? default : EventCallback.Factory.Create<DirtyResolution>(this, ResolveAsync))">
             <div class="actions">
                 <SivasPersonalizationActions />
             </div>
-            <SivasPersonalizationNotice RecordLabel="@_record" />
+            <DocumentNotice RecordLabel="@_record" />
             <SivasBusinessRegion Label="Order details">
                 <EditForm EditContext="_context" @key="_context" OnSubmit="_owner.SaveAsync">
                     <SivasScreen EditSession="_context">
@@ -70,6 +71,6 @@
                     </div>
                 </EditForm>
             </SivasBusinessRegion>
-        </SivasPersonalization>
+        </DocumentHost>
     }
 </main>

@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+    <PropertyGroup>
+        <RootNamespace>Experiment</RootNamespace>
+        <TargetFramework>net10.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+    </PropertyGroup>
+    <ItemGroup>
+        <ProjectReference Include="../Mvp01/Sivas.Personalization.Blazor/Sivas.Personalization.Blazor.csproj" />
+        <ProjectReference Include="../Mvp01/Sivas.Personalization.Configurator/Sivas.Personalization.Configurator.csproj" />
+        <ProjectReference Include="../Mvp01/Sivas.Personalization.PopupGuard/Sivas.Personalization.PopupGuard.csproj" />
+        <ProjectReference Include="../Mvp01/Sivas.Personalization.Native/Sivas.Personalization.Native.csproj" />
+        <ProjectReference Include="../Mvp01/Sivas.Personalization.Radzen/Sivas.Personalization.Radzen.csproj" />
+    </ItemGroup>
+</Project>

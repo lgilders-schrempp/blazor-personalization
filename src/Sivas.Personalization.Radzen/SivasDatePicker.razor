@@ -8,11 +8,9 @@
     }
     @if (Visible)
     {
-        <DateInput @key="(Inline, ShowInput, ShowButton, PopupRenderMode)" TValue="TValue"
-                   Parameters="Forwarded" Name="@(Name ?? InputId)" Disabled="Disabled" ReadOnly="ReadOnly"
-                   Inline="Inline" Lazy="@(PopupRenderMode != global::Radzen.PopupRenderMode.Initial)"
-                   ValueChanged="ValueChanged" Change="Change" OkClick="OkClick"
-                   CurrentDateChanged="CurrentDateChanged" MonthSelect="MonthSelect" />
+        <div data-date-editor>
+            <RadzenDatePicker TValue="TValue" @attributes="Forwarded" Name="@(Name ?? InputId)" />
+        </div>
     }
     @if (Visible && ValueExpression != null)
     {

@@ -35,7 +35,6 @@ public abstract class RadzenEditor<[DynamicallyAccessedMembers(DynamicallyAccess
     [Parameter] public bool Visible { get; set; } = true;
 
     protected override bool LayoutVisible => base.LayoutVisible && Visible;
-    protected Dictionary<string, object>? TrackedAttributes { get; private set; }
     protected Dictionary<string, object> Forwarded { get; } = new(StringComparer.OrdinalIgnoreCase);
 
     public override Task SetParametersAsync(ParameterView parameters)
@@ -49,12 +48,7 @@ public abstract class RadzenEditor<[DynamicallyAccessedMembers(DynamicallyAccess
     protected override void OnParametersSet()
     {
         base.OnParametersSet();
-        // The cascading readiness service and captured attributes are available only
-        // after Blazor has applied parameters. Keep typed events on the static path.
-        if (MouseEnter.HasDelegate) Forwarded[nameof(MouseEnter)] = Track(MouseEnter);
-        if (MouseLeave.HasDelegate) Forwarded[nameof(MouseLeave)] = Track(MouseLeave);
-        if (ContextMenu.HasDelegate) Forwarded[nameof(ContextMenu)] = Track(ContextMenu);
-        TrackedAttributes = Attributes == null ? null : TrackAttributes(Attributes);
-        if (TrackedAttributes != null) Forwarded[nameof(Attributes)] = TrackedAttributes;
+        // Blazor captures unmatched attributes after SetParametersAsync starts.
+        if (Attributes != null) Forwarded[nameof(Attributes)] = Attributes;
     }
 }

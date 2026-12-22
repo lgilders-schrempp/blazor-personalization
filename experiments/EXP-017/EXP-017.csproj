@@ -8,7 +8,7 @@
         <TrimmerSingleWarn>false</TrimmerSingleWarn>
     </PropertyGroup>
     <ItemGroup>
-        <ProjectReference Include="../../src/Sivas.Personalization.Native/Sivas.Personalization.Native.csproj" />
+        <ProjectReference Include="../Mvp01/Sivas.Personalization.Native/Sivas.Personalization.Native.csproj" />
         <Compile Remove="Controls.cs" Condition="'$(TypedDispatch)' != 'true' and '$(GeneratedFile)' == ''" />
         <Compile Remove="Runtime.cs" Condition="'$(TypedDispatch)' == 'true' or '$(GeneratedFile)' != ''" />
         <Compile Include="$(GeneratedFile)" Condition="'$(GeneratedFile)' != ''" />

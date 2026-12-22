@@ -1,0 +1,20 @@
+@page "/{Mode}/{Adapter}"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+
+@if (Mode is "nested" or "flat" or "slots" && Adapter is "native" or "radzen")
+{
+    <CascadingValue Name="Exp019" Value="Mode">
+        <SivasPopupGuard>
+            <Workspace @key="(Mode, Adapter)" Mode="@Mode" Native="@(Adapter == "native")" />
+        </SivasPopupGuard>
+    </CascadingValue>
+}
+else
+{
+    <p>Select nested, flat or slots and native or radzen.</p>
+}
+
+@code {
+    [Parameter] public string Mode { get; set; } = "";
+    [Parameter] public string Adapter { get; set; } = "";
+}

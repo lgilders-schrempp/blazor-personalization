@@ -50,10 +50,10 @@ function form(page, prefix = 'first') {
 // Pause after the application readiness decision but before the browser
 // takes the lock, or after presentation and before the browser releases it.
 async function instrument(page) {
-    await page.route(url => url.pathname.endsWith('/SivasPersonalization.razor.js') && !url.search, route =>
+    await page.route(url => url.pathname.endsWith('/documentGuard.js') && !url.search, route =>
         route.fulfill({ contentType: 'text/javascript', body: `
-            export * from './SivasPersonalization.razor.js?original';
-            import { tryLock as original, release as unlock } from './SivasPersonalization.razor.js?original';
+            export * from './documentGuard.js?original';
+            import { tryLock as original, release as unlock } from './documentGuard.js?original';
             async function pause(step) {
                 if (window.hold !== step) return;
                 window.hold = null;

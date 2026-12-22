@@ -1,3 +1,4 @@
+@using MvpFixtures
 @page "/editor-checks"
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
 
@@ -19,7 +20,7 @@
     </div>
     @if (_mounted)
     {
-        <SivasForm @ref="_form" RecordKey="@(1)" EditContext="_context" Configurator="_editor"
+        <DocumentForm @ref="_form" RecordKey="@(1)" EditContext="_context" Configurator="_editor"
                    IsDirty="@(() => _veto == "dirty")" IsSaving="@(() => _veto == "saving")"
                    Initial="_initial" OnLayoutChanged="Write">
             <SivasSection Id="order">
@@ -29,7 +30,7 @@
                     </SivasLayoutItem>
                 </SivasGroup>
             </SivasSection>
-        </SivasForm>
+        </DocumentForm>
     }
     <p>Layout writes <output id="writes">@_writes</output></p>
     <p>Withdrawals <output id="withdrawals">@_withdrawals</output></p>

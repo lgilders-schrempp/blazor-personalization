@@ -1,6 +1,6 @@
 @{
     // A delayed acknowledgement can run after the session changed again.
-    _renderedPreview = Owner.IsPreviewing && !Owner.Pending;
+    _renderedPreview = Owner.IsPreviewing;
 }
 @if (Owner.Commands != null && ChildContent != null)
 {
@@ -8,58 +8,15 @@
         @ChildContent
     </nav>
 }
-@if (Owner.Prompt is { } prompt)
-{
-    <div class="notice pending" role="alert" id="@Owner.DomId("entry-prompt")">
-        <div><strong>Finish editing @RecordLabel</strong>
-            <p>@(prompt.Message ?? "Finish your changes before changing the layout.")</p>
-        </div>
-        <div class="actions">
-            <button type="button" id="@Owner.DomId("stay")" disabled="@Owner.IsBusy" @onmousedown:preventDefault @onclick="prompt.KeepEditing">Keep editing</button>
-            @if (prompt.Discard != null)
-            {
-                <button type="button" id="@Owner.DomId("discard")" disabled="@Owner.IsBusy" @onclick="prompt.Discard">Discard changes</button>
-            }
-            @if (prompt.Save != null)
-            {
-                <button type="button" id="@Owner.DomId(SaveButtonId ?? Owner.SaveButtonId)" class="primary" disabled="@Owner.IsBusy" @onclick="prompt.Save">@SaveLabel</button>
-            }
-        </div>
-    </div>
-}
-else if (_renderedPreview && Owner.Configurator?.Instructions != null)
+@if (_renderedPreview && Owner.Configurator?.Instructions != null)
 {
     <div class="notice" role="status" @ref="_notice" tabindex="-1"><strong>Layout preview</strong>
         @Owner.Configurator?.Instructions
     </div>
 }
-@if (Owner.EditorUnavailable)
-{
-    <p role="status" data-editor-unavailable>An editor was unavailable. Try again when it is ready.</p>
-}
-@if (Owner.EntryBlocked)
-{
-    <p role="status" data-entry-blocked>Finish editing the record, then try again.</p>
-}
-@if (Owner.InputBlocked)
-{
-    <p role="alert" data-input-blocked>Finish or correct the current input before saving.</p>
-}
-@if (Owner.Deferred is { } waiting)
-{
-    @if (Owner.NavigationDeferred)
-    {
-        <p data-navigation-deferred role="status">Layout update pending. Try switching again when the update finishes.</p>
-    }
-    <p id="@Owner.DomId("deferred")" role="status">The latest external layout @(LayoutName == null ? "" : $"({LayoutName(waiting)})") will take effect when editing and preview finish.</p>
-}
 
 @code {
     [CascadingParameter] private SivasPersonalization Owner { get; set; } = default!;
-    [Parameter] public string RecordLabel { get; set; } = "this record";
-    [Parameter] public string SaveLabel { get; set; } = "Save changes";
-    [Parameter] public string? SaveButtonId { get; set; }
-    [Parameter] public Func<PreferencesDocument, string>? LayoutName { get; set; }
     [Parameter] public RenderFragment? ChildContent { get; set; }
 
     private ElementReference _presets, _notice;
@@ -72,9 +29,16 @@ else if (_renderedPreview && Owner.Configurator?.Instructions != null)
         _preview = _renderedPreview;
         if (!_preview || !Owner.IsPreviewing)
             return;
-        if (ChildContent != null)
-            await _presets.FocusAsync(preventScroll: true);
-        else if (Owner.Configurator?.Instructions != null)
-            await _notice.FocusAsync(preventScroll: true);
+        try
+        {
+            if (ChildContent != null)
+                await _presets.FocusAsync(preventScroll: true);
+            else if (Owner.Configurator?.Instructions != null)
+                await _notice.FocusAsync(preventScroll: true);
+        }
+        catch (Exception error) when (error is Microsoft.JSInterop.JSDisconnectedException or Microsoft.JSInterop.JSException or OperationCanceledException)
+        {
+            // Focus is optional. A failed browser call must not interrupt the form transition.
+        }
     }
 }

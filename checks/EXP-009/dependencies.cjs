@@ -49,7 +49,7 @@ console.log('Passed isolated configurator graph, asset and source boundaries');
 
 // Count nonblank lines including comments. Transfer sizes are indicative only.
 for (const [label, dir, file] of [
-    ['Baseline', path.join(repo, 'src/Sivas.Personalization.Radzen'), 'DateInput.razor'],
+    ['Baseline', path.join(repo, 'experiments/Mvp01/Sivas.Personalization.Radzen'), 'DateInput.razor'],
     ['Generic', folder, 'PopupActions.razor']
 ]) {
     const lines = text => text.split(/\r?\n/).filter(line => line.trim()).length;

@@ -4,9 +4,9 @@
 @using Sivas.Personalization.Core
 @using Sivas.Personalization.Radzen
 
-@* A raw session has no SivasForm. The popup must follow the actual lock inside the layout boundary. *@
+@* This host withholds permission while its own binding is pending. *@
 <div data-sivas-content>
-    <fieldset data-sivas-business data-standalone>
+    <fieldset data-sivas-business data-standalone disabled="@_session.IsPreviewing">
         <EditForm Model="this">
             <SivasScreen LayoutSession="_session">
                 <SivasSection Id="test">
@@ -24,6 +24,9 @@
 <button data-finish disabled="@(_completion == null)" @onclick="Finish">Release callback</button>
 <output data-attempts>@_attempts</output>
 <output data-locks>@_locks</output>
+<button data-apply-standalone @onclick="ApplyAsync">Apply width</button>
+<button data-cancel-standalone @onclick="() => _session.FinishPreview(false)">Cancel</button>
+<output data-delivery>@_result</output>
 
 @code {
     private PersonalizationSession _session = default!;
@@ -32,13 +35,22 @@
     private string _text = "";
     private int _attempts, _locks;
 
+    private string? _result;
+    private async Task ApplyAsync()
+    {
+        var next = PersonalizationJson.Read("""
+            {"version":1,"components":{"standalone-text":{"widthPercent":50}}}
+            """);
+        _result = await _session.TryApplyLayoutAsync(next) ? "Applied" : "Refused";
+    }
+
     protected override void OnInitialized()
     {
-        // Count requests reaching the host. This probe never grants a business lock.
         _session = new(Personalization.Empty, () =>
         {
+            if (_completion != null) return false;
             _locks++;
-            return Task.FromResult(false);
+            return true;
         });
     }
 

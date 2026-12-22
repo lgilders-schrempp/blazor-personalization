@@ -1,3 +1,4 @@
+using MvpFixtures;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using Sivas.Personalization.Blazor;
@@ -10,7 +11,7 @@ public partial class Checklist : IAsyncDisposable
     [Parameter] public string? Workflow { get; set; }
     private bool Independent => Workflow is "block" or "custom";
     private const string RecordId = "RC-1042";
-    private SivasForm _form = default!;
+    private DocumentForm _form = default!;
 
     // Distinct snapshots let the checks detect a replay of an older delivery.
     private int _delivery;

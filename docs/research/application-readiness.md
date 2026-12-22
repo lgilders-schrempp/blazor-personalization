@@ -1,0 +1,161 @@
+# Application-owned readiness
+
+**Layer 4 decides when a layout change is safe.** Layer 2 handles the requested layout operation. Layer 3 registers fields and forwards the editor API. This is a breaking change for consumers of the [previous lifecycle](lifecycle-migration.md). Layout JSON and field declarations stay the same.
+
+[Responsibilities](scope-and-architecture.md#form-transition-policy) · [Form markup with and without the configurator](scope-and-architecture.md#form-markup) · [Acceptance](acceptance-criteria.md#form-lifecycle-responsibility) · [Run the sample](../../README.md#run-the-reference-application)
+
+## Migrating an existing form
+
+| Previous contract | Current contract |
+|---|---|
+| `LayoutReadiness` and an asynchronous reservation | Finish conflicting work before requesting preview. Pass an optional, synchronous `CanPersonalize` predicate. Omitting it allows entry whenever the layout engine is available. |
+| `Locked` | Read `IsPersonalizing` from entry through release. Use `IsPreviewing` for the editable layout and `IsBusy` for layout availability. |
+| `RunEditorChangeAsync`, `Editors`, `EditorReadiness` and draft registration | Use ordinary events and bindings. The host tracks only business work that can conflict with the change. |
+| `ReceiveAsync(layout, revision)`, `Deferred` and `LayoutName` | Select the current document in the application and await `TryApplyLayoutAsync(layout)`. Keep any pending layout and notice in the host. |
+| Standalone session with acquisition and settlement callbacks | Construct `PersonalizationSession(initial, canPersonalize)` with an optional predicate and supply it to one mounted screen. The standalone host provides preview isolation. |
+| Tracked native and Radzen events, automatic calendar fallback | Use direct forwarding. Close detached panels, refuse entry or opt into [PopupGuard](../../src/Sivas.Personalization.PopupGuard/README.md) for supported panels. |
+
+The [integrated form](../../src/Sivas.Personalization.Blazor/SivasForm.razor.cs) checks permission for toolbar entry, Reset from outside preview and programmatic preview. A refusal can trigger `OnPreviewRefused`. After a prompt, issue a fresh request. The framework neither checks for a clean record nor saves, validates or discards one. A consuming form can omit the configurator completely. [ID allocation and preview isolation](scope-and-architecture.md#form-transition-policy) have independent lifetimes. A failed preview import leaves the business fields available for editing.
+
+```razor
+<SivasForm @ref="_form" @key="_order.Number" EditContext="_context"
+           Initial="_layout" Configurator="SivasConfigurator.Default"
+           CanPersonalize="CanPersonalize" OnLayoutChanged="StoreLayout"
+           OnValidSubmit="SaveOrderAsync">
+    <DataAnnotationsValidator />
+    <OrderFields Order="_order" Native="_native" />
+    <button type="submit">Save order</button>
+</SivasForm>
+```
+
+For example, a screen with a separate review mode can use `private bool CanPersonalize() => _reviewing && !_saving;`. The host must keep editing finished through the change. On continuously editable screens a cancellable `sivas-before-layout` event offers a final browser veto before preview isolation. The [reference host](../../samples/Sivas.Personalization.Reference/wwwroot/documents.js) uses this to detect edits made during the server round trip.
+
+Check `IsPersonalizing` before starting an incompatible action. For work already in flight, finish it first, defer the result or invalidate its request when entering review or changing records. Recheck the record and request version after an await. A result can arrive after personalization has ended. A check in `@bind-Value:after` runs after assignment. Guard the setter or prevent the edit earlier when assignment itself would be unsafe.
+
+## Applying an incoming layout
+
+The caller establishes readiness before [explicit delivery](../../src/Sivas.Personalization.Blazor/SivasForm.Delivery.cs) and maintains it until the call completes. No preview, permission callback, automatic business lock or layout Save occurs. Call from the renderer context, using `InvokeAsync` for external notifications. A typical host can keep the latest complete snapshot per screen.
+
+```csharp
+if (_pending is { } next && await _form.TryApplyLayoutAsync(next))
+{
+    if (ReferenceEquals(_pending, next)) _pending = null;
+}
+```
+
+- A successful call means the current screen presented the layout under its current restrictions. Layer 1 can reject individual overrides. Inspect diagnostics separately.
+- A busy, previewing, unmounted or replaced target returns `false`. A candidate belongs to its original screen until accepted. Save and Cancel never retry it. Choose a new delivery point or discard it.
+- Use `TryUpdateStructureAsync` for a controlled declaration change. A refused entry skips the action. The application owns changes it has already made if the target is replaced mid-operation.
+- `Initial` seeds a mounted scope. Change the form key to start a new preference scope. When replacing only the edit context, mount the new record before sending a layout intended for it.
+
+The [workspace](../../samples/Sivas.Personalization.Reference/Components/Workspace.razor.cs) requires a clean sales order, permits an unsaved checklist and receives shipment changes without a configurator. The shipment retains its latest preference across navigation, including changes arriving during record Save. The application protects its own business operations and selects the optional guard. The [native](../../src/Sivas.Personalization.Native/README.md) and [Radzen](../../src/Sivas.Personalization.Radzen/README.md) adapters require no callback registration or custom scripts.
+
+## Before and after
+
+These measurements describe the initial migration, before the [Layer 1 and Layer 2 audit](#layer-1-and-layer-2-audit).
+
+| Measure | Previous working tree | At migration |
+|---|---:|---:|
+| Public form parameters including inherited | 23 | 22 |
+| Required parameters including child content | 2 | 2 |
+| Public methods for callers | 5 | 4 |
+| Form and lifecycle code within Blazor | 815 | 644 |
+| Complete Blazor library | 1,674 | 1,396 |
+| Optional PopupGuard | 323 | 301 |
+| Native and Radzen adapters | 385 | 246 |
+| Reference screen composition and workflow | 385 | 406 |
+| **Four libraries and reference workflow** | **2,767** | **2,349** |
+| JavaScript within the four libraries | 464 | 338 |
+| Layer 3 JavaScript files | 1 | 0 |
+
+The four measured libraries shed 439 lines. The reference workflow grew by 21 lines. The combined reduction is **418 lines (15.1%)**. The three sets of field declarations are unchanged. Applications that need the sample's draft, navigation and popup policies still need to supply that behavior.
+
+Counts compare the files immediately before this change with the migrated files. They include comments and exclude blank lines. Library counts cover C#, Razor and JavaScript. The form row uses the [prior measurement scope](lifecycle-migration.md#before-and-after) and is part of Blazor. The reference count covers `Workspace.razor`, its code-behind, `App.razor` and `documents.js`. Core, the configurator, CSS, tests and historical hosts are outside the total.
+
+Keeping previous behavior reproducible adds five non-packable [historical projects](../../experiments/Mvp01/README.md) and 30 pinned files with 1,942 nonblank lines including CSS. They share unchanged sources. This increases repository maintenance without adding those projects to the shipping application. Historical workflow passes establish compatibility of the fixtures only.
+
+## Verification
+
+### Layer 1 and Layer 2 audit
+
+The fixes preserve the public API, layout JSON and application ownership of readiness. A field reset clears that field's requests in one operation. An incoming field can reactivate an existing sibling order. The old group may still need order repairs after the field leaves.
+
+The form only loads preview isolation after entry permission. Teams using automatic IDs still need the ID helper and all forms use the declaration reader. A host that needs detached panel protection can opt into [PopupGuard](../../src/Sivas.Personalization.PopupGuard/README.md). A panel must finish hiding, detach or explicitly reopen after Escape.
+
+| Requirement | Evidence |
+|---|---|
+| WEB-039, WEB-043 · One full reset | [FieldResetRestoresDormantOrders](../../checks/Sivas.Personalization.Core.Checks/EditChecks.cs) returns C to its group, reactivates A's third slot, retains B's unavailable destination and verifies export, replay and a second reset. |
+| WEB-048, WEB-054, WEB-066 · Exclusive layout Save | [structurePresentation-save and structurePresentation-cancelSave](../../checks/Reference/lifecycle.cjs) hold a declaration refresh. An edit attempted by a replacement editor at publication is rejected. Save reports the original width once. Cancel discards it. |
+| WEB-057 · Obsolete entry | [obsoleteEntry-replace and obsoleteEntry-tools](../../checks/Reference/lifecycle.cjs) delay the browser call before acquisition. The new record receives no veto event or isolation, keeps focus and accepts input. |
+| WEB-060 · Separate ID allocation and isolation | [isolationOnDemand and previewImportRecovery](../../checks/Reference/lifecycle.cjs) cover a veto, explicit delivery, first use, reuse, a failed import and a fresh attempt. |
+| WEB-017 · Buffered keyboard input | [keyboardReversal](../../checks/Reference/browser.cjs) cancels two keys before submission, queues a third while completion is pending and verifies a single 51% change in the form and export. |
+| WEB-067, WEB-072 · Optional panel protection | [animatedPopup, popupNoExpansion, popupRemovedExpansion and popupReopened](../../checks/Reference/browser.cjs) test a synthetic portal with delayed dismissal, an attempted click and release on hide or explicit reopening. The calendar cases cover the actual adapter separately. |
+| WEB-067, WEB-069 · Independent shipping projects | [layoutOnlyColdStart and currentCombinedReplay](../../checks/WEB-067/browser.cjs) run the Blazor-only and combined consumers. [Graph checks](../../checks/WEB-067/dependencies.cjs) verify all four consumers' direct and transitive dependencies, resolved source paths, DLL content and static assets. |
+
+The initial checks reproduced all six defects. Two fixture details were corrected during verification. The popup test keeps the click target inside the viewport and confirms a click after reopening. The ID check counts business editors separately from hidden framework inputs.
+
+| Distinct checks | Passed |
+|---|---:|
+| Core | 88 |
+| Native and Radzen contracts | 13 |
+| Current form | 31 |
+| Reference application | 28 |
+| WEB-067 consumers and comparisons | 9 |
+| EXP-003 through EXP-006 | 477 |
+| EXP-007, including projected variants | 1,246 |
+| EXP-008 through EXP-016 | 641 |
+| Historical integration contracts | 42 |
+| **Total** | **2,575** |
+
+Passed: 2575, Failed: 0, Skipped: 0
+
+The suite adds 13 cases to the [initial migration](#initial-migration) across Core, the form, the application and WEB-067. Each configured case counts once. Development and published builds both passed all 28 application cases. Historical workflow results remain separate from direct verification of the current lifecycle.
+
+The original matrix run timed out switching to Radzen on the EXP-007 b host. The same check passed on a fresh host. The switch is outside the disabled fieldset, so [the business check](../../checks/EXP-004/business.cjs) now waits for an enabled carrier before switching. During parallel verification Chrome reported `ERR_NO_BUFFER_SPACE` for the native order on the virtual host. The affected cases passed after the parallel run ended. Both orders passed across all eight hosts with the original assertions and timeouts.
+
+All 46 Release projects built with zero warnings and errors. The Core DLL matched across all outputs. All six packaged DLLs matched the published application. All five browser modules matched across source, packages and published files. The dependency, compiler rejection and package checks passed. Both numeric publish modes and all six trimming variants met expectations. Current direct forwarding produced no trimming warnings. The five historical variants retain their [documented outcomes](experiments/EXP-017-trimming.md#diagnostics). AOT was excluded.
+
+Outside the count, the run reproduced 17 known control behaviors and collected 72 [EXP-019 observations](experiments/EXP-019-editor-identity.md). The EXP-007 comparisons, dense layout checks and EXP-011 timings completed separately. The measurements do not establish a performance improvement. See [reproduction](#reproduction) for the commands.
+
+### Initial migration
+
+| Requirement | Evidence |
+|---|---|
+| Preview permission, state, isolation and recovery | [Form cases](../../checks/Reference/lifecycle.cjs) include `refuseEveryPath`, `validationIsNotPermission`, `acquireRace-last`, `lostEntryReply` and `releaseRecovery`. |
+| Explicit delivery and replacement | `consumerAppliesExplicitly`, `explicitRetry-save-layout`, `explicitRetry-cancel-layout` and `structurePresentation-replaceDelivery` check no replay, presentation and a replaced target. |
+| Application-owned callbacks | `harmlessCallbackDoesNotBlock`, `hostLookup-during`, `hostLookup-after` and `hostLookup-replacement` cover unrelated work and obsolete results. |
+| Thin adapters and independent consumers | [ForwardingChecks.RunAsync](../../checks/Sivas.Personalization.Native.Checks/ForwardingChecks.cs) checks identity, payload, pending and overlapping tasks and errors. [WEB-067](../../checks/WEB-067/browser.cjs) covers `parameterParity`, `popupModes` and `standaloneSession`. |
+| Reference workflow | [Screen cases](../../checks/Reference/browser.cjs) include `inputDuringAcquisition`, `checklistIsolation`, `shipmentDelivery`, `shipmentDuringSave`, `calendarPreview` and `calendarDelivery`. |
+
+`structurePresentation-replaceDelivery` first reproduced a refused layout reaching the replacement record. Acceptance now follows presentation to the original screen. This exposed `shipmentDelivery` targeting the outgoing record after Discard. Rendering the replacement edit context first fixed the application.
+
+| Distinct checks | Passed |
+|---|---:|
+| Core | 87 |
+| Native and Radzen contracts | 13 |
+| Current form | 25 |
+| Current reference application | 24 |
+| WEB-067 consumers | 7 |
+| EXP-003 through EXP-006 | 477 |
+| EXP-007, including projected variants | 1,246 |
+| EXP-008 through EXP-016 | 641 |
+| Historical integration contracts | 42 |
+| **Total** | **2,562** |
+
+Passed: 2562, Failed: 0, Skipped: 0
+
+Each configured case counts once. The reference cases passed in development and again after publishing. The historical EXP-015 `standalone-assets` check observed an empty adapter list during the full run and passed unchanged on a fresh host. It now waits for the independent module before checking the exact asset list. All three affected asset cases passed again.
+
+The Release build completed with zero warnings and errors. All 44 outputs used the same Core DLL. All six packages matched the published libraries. Compiler rejection, package and dependency checks passed. Both numeric publish modes passed. Direct forwarding passed trimming without warnings. The five earlier trimming variants retained their [historical diagnostics](experiments/EXP-017-trimming.md#diagnostics). AOT was excluded.
+
+Outside the count, the run reproduced 17 known control behaviors and collected 72 [EXP-019 observations](experiments/EXP-019-editor-identity.md). The EXP-007 comparisons, dense layouts and EXP-011 timings completed. These measurements do not establish a performance improvement.
+
+### Reproduction
+
+Use the [Release build, package, publish and experiment procedure](mvp-01-closeout.md#reproduction) and the [browser prerequisites](../../README.md#run-exp-003). Run the [four shipping consumers and two historical comparisons](../../README.md#web-067-architecture-checks). Include [EXP-017](../../README.md#run-exp-017), [EXP-018](../../README.md#run-exp-018) and [EXP-019](../../README.md#run-exp-019). Start the [form and historical hosts](../../README.md#form-contract-checks) and [reference host](../../README.md#run-the-reference-application) at their documented loopback addresses. Run the application checks again against the published host.
+
+```powershell
+node checks/Reference/lifecycle.cjs
+node checks/Reference/contracts.cjs
+node checks/Reference/browser.cjs
+```

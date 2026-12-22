@@ -1,0 +1,167 @@
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.AspNetCore.Components.Web
+@using Sivas.Personalization.Blazor
+@using Sivas.Personalization.Core
+@using Sivas.Personalization.Configurator
+
+@* A stock EditForm consumer with only the optional configurator. *@
+@if (_mounted)
+{
+    <SivasForm @ref="_form" EditContext="_context" CanPersonalize="@(_policy ? Allowed : null)"
+               Configurator="@(_tools ? _configurator : null)"
+               OnLayoutChanged="json => _saved.Add(json)" OnPreviewRefused="_ => _refused++"
+               OnValidSubmit="() => _valid++" OnInvalidSubmit="() => _invalid++" NoValidate>
+        <DataAnnotationsValidator />
+        <SivasSection Id="order">
+            <SivasGroup Id="first" Title="First">
+                <SivasLayoutItem Id="field" WidthPercent="100" MinWidthPercent="25" CanMove>
+                    <label for="field">Name</label>
+                    <InputText id="field" @bind-Value="Name" @bind-Value:after="Changed" />
+                    <ValidationMessage For="() => Name" />
+                </SivasLayoutItem>
+                @if (_extra)
+                {
+                    <SivasLayoutItem Id="extra"><span id="extra">Extra</span></SivasLayoutItem>
+                }
+            </SivasGroup>
+            <SivasGroup Id="second" Title="Second"><ChildContent></ChildContent></SivasGroup>
+        </SivasSection>
+        <button id="submit" type="submit">Submit</button>
+    </SivasForm>
+}
+
+<button id="allow" @onclick="() => _allow = !_allow">Permission</button>
+<button id="policy" @onclick="() => _policy = !_policy">Policy</button>
+<button id="tools" @onclick="() => _tools = !_tools">Tools</button>
+<button id="mount" @onclick="() => _mounted = !_mounted">Mount</button>
+<button id="busy" @onclick="Busy">Callback</button>
+<button id="preview" @onclick="PreviewAsync">Preview</button>
+<button id="race" @onclick="ArmEdit">Edit on next publication</button>
+<button id="refresh" @onclick="() => _extra = !_extra">Change declarations</button>
+<button id="structure" @onclick="StructureAsync">Structure</button>
+<button id="first" @onclick="() => DeliverAsync(Half)">First</button>
+<button id="last" @onclick="() => DeliverAsync(Other)">Last</button>
+<button id="lookup" @onclick="LookupAsync">Start or finish lookup</button>
+<button id="replace" @onclick="Replace">Replace record</button>
+<button id="observe" @onclick="() => _tick++">Observe</button>
+<output id="metrics" data-permitted="@_allow.ToString()" data-held="@((_busy != null).ToString())"
+        data-edit="@_edit" data-active="@(_mounted && _form?.IsPersonalizing == true ? "yes" : "no")"
+        data-delivery="@_delivery" data-structure="@_structure" data-result="@_lookupResult"
+        data-lookup="@((_lookup != null).ToString())" data-refused="@_refused"
+        data-attempts="@_attempts" data-valid="@_valid" data-invalid="@_invalid"
+        data-name="@Name" data-writes="@_writes" data-saved="@_saved.Count" data-tick="@_tick"
+        data-policy="@_policy.ToString()" data-tools="@_tools.ToString()">@_saved.LastOrDefault()</output>
+
+@code {
+    private static readonly Personalization Half = PersonalizationJson.Read("""
+        {"version":1,"components":{"field":{"widthPercent":50}}}
+        """);
+    private static readonly Personalization Other = PersonalizationJson.Read("""
+        {"version":1,"components":{"field":{"container":"second","widthPercent":75}}}
+        """);
+
+    [Required] public string? Name { get; set; } = "Original";
+    private SivasForm _form = default!;
+    private EditContext _context = default!;
+    private bool _policy = true, _allow = true, _tools = true, _mounted = true, _extra;
+    private int _attempts, _refused, _valid, _invalid, _writes, _tick;
+    private readonly List<string> _saved = [];
+    private TaskCompletionSource? _busy;
+
+    private LayoutConfigurator _configurator = default!;
+    private LayoutCommands? _commands;
+    private string? _edit;
+
+    protected override void OnInitialized()
+    {
+        _context = new(this);
+        // Keep the stock toolbar and also exercise a replacement editor's public contract.
+        _configurator = SivasConfigurator.Default with
+        {
+            Actions = commands =>
+            {
+                _commands = commands;
+                return SivasConfigurator.Default.Actions(commands);
+            }
+        };
+    }
+
+    private void ArmEdit()
+    {
+        var commands = _commands!;
+        _edit = "armed";
+        commands.View.Changed += OnPublication;
+        void OnPublication()
+        {
+            if (commands.View.Current is not { } snapshot) return;
+            commands.View.Changed -= OnPublication;
+            // Deliberately submit before the suspended Save can resume.
+            _ = AttemptAsync(snapshot, commands.SavingLayout);
+        }
+    }
+
+    private async Task AttemptAsync(LayoutSnapshot snapshot, bool saving)
+    {
+        bool editable = snapshot.CanEdit;
+        var error = await snapshot.ApplyAsync("field", new LayoutEdit.Width(85));
+        _edit = !saving ? "idle" : editable || error == null ? "accepted" : "rejected";
+        StateHasChanged();
+    }
+
+    private string? _delivery, _structure, _lookupResult;
+    private int _version, _lookupVersion;
+    private TaskCompletionSource? _lookup;
+
+    private bool Allowed()
+    {
+        _attempts++;
+        return _allow && (_lookup == null || _lookupVersion != _version);
+    }
+
+    private void Changed() => _writes++;
+    private async Task StructureAsync() =>
+        _structure = (await _form.TryUpdateStructureAsync(() => { _extra = !_extra; StateHasChanged(); })).ToString();
+    private async Task DeliverAsync(Personalization layout) =>
+        _delivery = (await _form.TryApplyLayoutAsync(layout)).ToString();
+
+    // Application policy for late work, even if a preview has already ended.
+    private void Replace()
+    {
+        _version++;
+        _context = new(this);
+    }
+
+    private async Task LookupAsync()
+    {
+        if (_lookup != null)
+        {
+            _lookup.TrySetResult();
+            return;
+        }
+        var version = _lookupVersion = _version;
+        _lookup = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        await _lookup.Task;
+        _lookupResult = _form.IsPersonalizing || version != _version ? "obsolete" : "applied";
+        _lookup = null;
+    }
+
+    private Task PreviewAsync()
+    {
+        if (_allow) _version++;
+        return _form.PreviewAsync(Half);
+    }
+
+    private async Task Busy()
+    {
+        if (_busy != null)
+        {
+            _busy.TrySetResult();
+            return;
+        }
+        // A harmless callback needs no registration with the layout engine.
+        var wait = _busy = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        await wait.Task;
+        _busy = null;
+    }
+}

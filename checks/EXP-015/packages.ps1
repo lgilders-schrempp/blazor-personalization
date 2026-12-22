@@ -20,12 +20,11 @@ try {
     }
     $files = $archive.Entries.FullName
     if (($files -match 'PopupGuard|Configurator|EXP-\d+') -or
-        @($files -match '\.dll$').Count -ne 1 -or @($files -match '\.js$').Count -ne 1) {
+        @($files -match '\.dll$').Count -ne 1 -or @($files -match '\.(m?js|ts)$').Count -ne 0) {
         throw 'Unexpected adapter assemblies or static web assets'
     }
     $entries = @{
         "lib/net10.0/$name.dll" = "bin/Release/net10.0/$name.dll"
-        'staticwebassets/DateInput.razor.js' = 'DateInput.razor.js'
         'README.md' = 'README.md'
     }
     foreach ($entry in $entries.Keys) {
@@ -36,5 +35,5 @@ try {
             if ($actual -ne $expected) { throw "Package mismatch for $entry" }
         } finally { $stream.Dispose() }
     }
-    Write-Output 'Passed independent Radzen package, dependencies, DLL, fallback module and usage guide'
+    Write-Output 'Passed independent Radzen package, dependencies, DLL, absence of adapter scripts and usage guide'
 } finally { $archive.Dispose() }

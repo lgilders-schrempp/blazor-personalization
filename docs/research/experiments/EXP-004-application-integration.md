@@ -14,7 +14,7 @@ The Release build was clean. All four [guard checks](../../../checks/EXP-004/gua
 
 ## Stage 2 · Decisions and layout delivery
 
-The application supplies record identity, its edit context and current business readiness. Save and Discard acknowledge success through [RecordOperation](../../../src/Sivas.Personalization.Blazor/RecordOperation.cs). The framework keeps the browser lock through the decision and layout presentation. Application navigation remains a business decision. The existing configurator stays in the Blazor library. Separate packaging and a replacement UI API remain deferred.
+The application supplies record identity, its edit context and current business readiness. Save and Discard acknowledge success through [RecordOperation](../../../experiments/Mvp01/RecordOperation.cs). The framework keeps the browser lock through the decision and layout presentation. Application navigation remains a business decision. The existing configurator stays in the Blazor library. Separate packaging and a replacement UI API remain deferred.
 
 The first continuation check failed on both editor paths. A captured dirty flag was still true after the application acknowledged the save. The owner now reads live application readiness and checks the current form after rendering. A generation separates real record replacement from recreating editors on the same record. External layouts carry increasing revisions per mounted preference scope. Older and repeated revisions are ignored. A new complete delivery can supersede an earlier pending layout even when it restores the accepted preferences, as in EXP-003.
 

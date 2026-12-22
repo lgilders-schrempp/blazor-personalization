@@ -1,10 +1,10 @@
 # Live configurator acceptance criteria
 
-**FEAT-002 through FEAT-007 · Agreed behavior · [EXP-003 results](experiments/EXP-003-live-configurator.md)**
+**FEAT-002 through FEAT-007 · [Current lifecycle verification](application-readiness.md) · [Earlier migration](lifecycle-migration.md)**
 
-A user can personalize the running order form, inspect the result, and reproduce it from JSON. These checks extend the [FEAT-001 baseline](acceptance-criteria.md). The [implementation plan](live-configurator-plan.md) gives the build order. The experiment records evidence for both editor paths by stage, including the [field body and resize edge checks](experiments/EXP-003-live-configurator.md#field-body-and-resize-edge).
+A user can personalize an open form, inspect the result and reproduce it from JSON. These checks extend the [FEAT-001 criteria](acceptance-criteria.md). The [EXP-003 plan](live-configurator-plan.md) and [browser results](experiments/EXP-003-live-configurator.md#field-body-and-resize-edge) describe the earlier baseline. Recheck lifecycle behavior against the [application authority rule](sivas-web-requirements.md#personalization-mode).
 
-Run the shared workflow with native Blazor editors and again with the composed Radzen Carrier. Exercise the actual Carrier as well as Quantity. Start each independent case with a clean record and known preferences unless stated otherwise. Compare business values, callbacks and submit counts before and after each interaction. Use the same declarations for export and replay.
+Repeat the interaction checks with native Blazor and composed Radzen editors. Use known preferences and a stable starting record. For lifecycle checks vary application policy independently of actual input. Compare bound values, callbacks and submit counts before and after each interaction. Use the same declarations for export and replay.
 
 ## FEAT-002 · Interactive resizing
 
@@ -14,11 +14,22 @@ Run the shared workflow with native Blazor editors and again with the composed R
 |---|---|
 | Inspect the form before and after entering personalization mode. Hover inside and just outside the rightmost 8 CSS px at the top, middle and bottom of an eligible field. Try Tracking with resizing prohibited and a field under a group veto. | The eligible strip blends into the field at rest. In personalization mode it shows a visible edge highlight and an `ew-resize` cursor on hover. Outside that strip the edge highlight and resize cursor are absent. A veto blocks both edge resizing and the panel action. |
 | From Quantity’s right edge, move 4 CSS px, then reach 5 CSS px and drag from 75% to 40%. Use the resize arrow-key shortcut to reach 41% and return. Change the group’s rendered width. | The width preview starts at 5 CSS px, follows the pointer and shows a live percentage. Each key step changes one percentage point. At 40% the field occupies 40% of its current group at both sizes. |
+| Begin at 50%. Hold the start reply, press Alt+Right then Alt+Left, and press Alt+Right during the end request. | The opposing keys publish no change. The last step reaches 51% with focus retained and Save exports 51%. Cancellation or a newer publication still invalidates queued steps. |
 | Drag past a 25% minimum and a 50% destination maximum. Repeat using the keyboard. | The preview and accepted width stop at the respective boundary. No out-of-range request is produced. |
 | Start with an automatically sized field. Start and cancel a drag, then resize and reset its width. | The resize starts at the rendered width without a jump. Cancel preserves automatic sizing. A completed resize sets an explicit percentage. Reset removes the override and restores automatic sizing within current limits. |
 | Enlarge a field until its neighbor wraps, then shrink it. | The other fields retain their configured widths and logical order throughout. |
 | Complete one resize, start another and press Escape. Then test layout Cancel and Save in separate sessions. | Escape restores the width at gesture start and stays in the configurator. Cancel restores the entry preferences. Save keeps the completed change, which survives export and reapplication. |
 | Repeat 100 complete resize cycles between two known widths. Revoke resize permission during a separate drag. | No drift, duplicate editors, orphan gesture indicators or business callbacks. Revocation aborts the gesture. A late release cannot reapply it. |
+
+### Optional grid snapping
+
+**Planned · [WEB-075](sivas-web-requirements.md#planned-sizing) · FEAT-002.** Test the configurator on the same form with snapping disabled and enabled.
+
+| Exercise | Pass condition |
+|---|---|
+| Start with a saved 40%, a 40% minimum and a 50% maximum. Turn on a 12-column guide. Compare pointer and keyboard resizing. | Enabling snapping changes no width. Four columns are unavailable. Six give 50%. A fine adjustment or numeric entry can still select 40%. With snapping off, ordinary one-point steps remain. |
+| Select a third of a group with no tighter minimum. Resize the container, replay the export, then disable snapping. | The displayed percentage matches the v1 value submitted to Core. Repeated replay is stable. No column count, pixel width or breakpoint is saved. |
+| Move to a narrower group, revoke resizing, then try a snap. Cancel an active resize and cancel a preview separately. | Current permissions and effective limits always apply. No illegal point is offered. Cancellation restores the corresponding starting state. Unrelated requests retain their original precision. |
 
 ## FEAT-003 · Interactive reordering
 
@@ -54,6 +65,7 @@ Run the shared workflow with native Blazor editors and again with the composed R
 | Set width, position and destination from the panel. Repeat the same operations through direct manipulation. | Each valid change updates the form and panel together. Equivalent operations produce the same resolved layout. A constrained destination shows the effective width. |
 | Inspect a field with independent resize, reorder or movement restrictions. Attempt a prohibited or invalid value. | The panel explains disabled actions. No invalid change replaces the last valid preview. Other permitted actions still work. |
 | Start with Combined. Reset the width of Quantity, then reset Quantity as a whole. | The first reset keeps Shipping and its position, showing the default limited to 50%. The second removes Quantity’s requests. Carrier and other independent requests survive. |
+| Reset a moved field when returning home reactivates a sibling's saved order and another sibling has an unavailable destination. | A single Reset clears the entire selected request. The unrelated order and dormant destination survive in the working document. Export replays the effective order and repeating Reset leaves it unchanged. |
 
 ## FEAT-006 · Configuration generation
 
@@ -63,6 +75,7 @@ Run the shared workflow with native Blazor editors and again with the composed R
 |---|---|
 | From defaults, set Quantity to 40%. Inspect the live JSON, then return to 75%. | Only Quantity’s `widthPercent` deviation appears. Returning to the default removes the redundant entry. The original dataset remains unchanged. |
 | Combine a resize, reorder and move. Edit a single property, export and apply the result to a fresh screen. | Each completed edit produces readable v1 JSON. Independent requests survive. Membership, one-based order and effective widths match the preview, including on a second export and replay. |
+| [WEB-041](proposals/personalization-v1.md#exporting-widths) · Request 40% on a 45% default and move to a group that accepts the default but vetoes resizing. Replay the export after relaxing the veto. Repeat with an allowed 60% capped at 50% and with a rejected move. | The saved move omits the vetoed width. Regrant restores 40% only from the original request. The capped case keeps 60%. A rejected move keeps a valid independent width at home. See [ExportOnlyPermittedWidths](../../checks/Sivas.Personalization.Core.Checks/JsonChecks.cs). |
 | In A B C reserve B at 2 and request C first. Separately round-trip an automatically sized field without a width override. | The first layout replays as C B A. The necessary reservation survives. The automatic field stays automatic. |
 | Repeat and reverse edits, then use whole-layout Reset. | No redundant overrides or drift accumulate. Reset previews `{"version":1,"components":{}}`. Save accepts it. Cancel restores the session’s entry layout. |
 
@@ -72,7 +85,7 @@ Run the shared workflow with native Blazor editors and again with the composed R
 
 | Exercise | Pass condition |
 |---|---|
-| Run the existing [clean-entry and exit cases](acceptance-criteria.md#personalization-mode-checks) through the reusable controls. Include unblurred input, rejected numbers, failed saves and incoming layouts. | All current safeguards still hold. Configuration starts only on a clean record. Business fields remain locked while the configurator is operable. |
+| Run the [entry and exit cases](acceptance-criteria.md#personalization-mode-checks) through the reusable controls. Include pending input, rejected numbers and incoming layouts. | The host finishes editing first and may allow unsaved data. Refusal leaves the form available. Preview blocks direct business interaction and submission while the configurator remains operable. |
 | Make several edits. Save in one run and Cancel in another. | Save accepts all edits together. Cancel restores the entry preferences under current permissions. Neither path submits or changes the business record. Normal editing resumes after the layout is ready. |
 | Start a gesture and attempt a competing gesture or panel edit. Remove the selection, revoke access or change the allowed range before release. | Only one action can change the preview. Stale input cannot override the latest rules, recreate unavailable content or affect a replacement record. |
 | Use two independent screens. Inspect the host and repeat with the Radzen carrier. | Selection and preview stay local. The existing declarations suffice. The host supplies business policy without per-field gesture handlers, a second layout definition or a custom configuration panel. |
@@ -90,17 +103,17 @@ For the [comparison](experiments/EXP-007-interaction-libraries.md#projected-inse
 
 ### Application integration
 
-**WEB-051 through WEB-059 · [EXP-004 baseline](experiments/EXP-004-application-integration.md#verification-and-limits).** Repeat these checks through `SivasForm` in EXP-005. The earlier results cover the original contract and standard workflow. Run the full Core checks and exercise the [browser scenarios](verification-plan.md#implementation-sequence) against the migrated order form with native editors and the composed Radzen Carrier. The [EXP-003 results](experiments/EXP-003-live-configurator.md) establish the behavior to preserve.
+**WEB-051 through WEB-059 · [EXP-004 baseline](experiments/EXP-004-application-integration.md#verification-and-limits).** Compare the [form variants](scope-and-architecture.md#form-markup) with native and Radzen editors. Test permissive and strict applications separately.
 
 | Exercise | Pass condition |
 |---|---|
-| WEB-051, WEB-055 · Run the migrated page without `Home.razor.js` or page interop. Try entry before blur, after retyping the original value and with an incomplete number. Try input or submit while the lock is being acquired. | The framework detects edits even when the model is unchanged. Input that arrives before locking cannot be lost. Once locked, no business change or submission gets through. No application script replaces the guard. |
-| WEB-052, WEB-056, WEB-058, WEB-059 · Integrate a second form with its own record and validation. Inspect both pages and any application helpers. | Each field has one active declaration. Both forms use the same public configuration and business contracts. Neither supplies vendor event handling, personalization lifecycle methods, session flags, render retries or interop. |
-| WEB-053, WEB-057 · Open two screens. Replace a record or dispose the first screen while work is pending, then deliver a late completion and reopen it. | The second session is unaffected. No old callback changes the replacement record, reopens preview or leaves a lock behind. Reopening creates one working session without duplicate handlers. |
-| WEB-054, WEB-056, WEB-057 · Request personalization on a dirty form with the standard workflow. Try Keep editing, explicit Discard, failed validation, paused Save, failure and successful retry. | Keep editing preserves input. Discard restores application values. A pending or rejected save cannot start preview. After a successful save or discard, the framework resumes the original request once on the same record. Layout Save never saves business data. |
-| WEB-054, WEB-055 · Queue external layouts during editing and preview. Try Reset, then Save or Cancel with rendering delayed. | The [safe-point policy](sivas-web-requirements.md#personalization-mode) holds. The framework applies the eligible update once and restores focus and editing only after presentation, without a page-driven refresh. |
+| WEB-051, WEB-055 · Integrate layout consumption, then add a live editor. Delay entry, presentation and release. | No application interop for layout. Read-only state is active before the first await and remains active through release. The host covers the gap before browser isolation. Direct edits and form submission cannot bypass active preview. |
+| WEB-052, WEB-056, WEB-058, WEB-059 · Integrate another screen with a different policy. Inspect both pages and helpers. | One declaration per field. No editor tracking, readiness registration, business reservation, manual render synchronization or adapter-specific policy. |
+| WEB-053, WEB-057 · Open two screens. Replace or dispose one during acquisition and deliver a late reply. | The second session is unaffected. No old command or reply reaches the new owner. |
+| WEB-054, WEB-056, WEB-057 · Refuse while an application decision or Save is pending. Complete, reject or cancel it. | Only a fresh request can enter. No business operation or preview resumes automatically. |
+| WEB-054, WEB-055 · Delay presentation during Reset, Save and Cancel. Fail isolation, release and focus separately. | Reject concurrent layout work. Recover the accepted state with no repeated notification or replay. A missed focus target leaves ordinary controls usable. |
 
-**Overhead review.** Repeat the [paired comparison](verification-plan.md#implementation-overhead) and report the second form separately. Fewer than 20 additional lines of recurring integration per screen is a provisional research target. Missing it calls for a review of the remaining code and does not fail functional acceptance.
+**Overhead review.** Repeat the [paired comparison](verification-plan.md#implementation-overhead) and report the second form separately. Measure layout integration separately from application code for readiness, pending callbacks and external panels. Include both in the total. Fewer than 20 additional lines of recurring integration per screen is a provisional research target. Missing it calls for a review of the remaining code and does not fail functional acceptance.
 
 ### Popup editors
 
@@ -109,23 +122,22 @@ For the [comparison](experiments/EXP-007-interaction-libraries.md#projected-inse
 | Action | Expected result |
 |---|---|
 | Type, select, clear and correct the value. Try read-only and disabled states. | Each accepted change reaches the intended field once. Application validation still governs Save. |
-| WEB-074 · Let Layer 4 accept the picker's normal interpretation of `2026-1`. Type it and leave the field. | If the picker normalizes the date, the wrapper forwards the same value and events as the original control. Personalization adds no format error or correction. Ordinary dirty-state checks still apply. |
-| WEB-074 · Use a Layer 4 component that requires a complete date. Have it reject the same text before normalization. Try Personalize, Keep editing and Save. | The application owns the error. The guard preserves the rejected edit and prevents preview. Keep editing restores usable focus. The invalid record cannot be committed. No framework parser or wrapper change is needed. |
-| Correct the rejected value or explicitly discard the draft. Separately, request entry with an outstanding change callback. | Correction follows the application’s rules. Discard requires application confirmation. Pending work still blocks Save and clean entry regardless of the parsing policy. |
-| Enter with a popup open, including without a pointer. Move, resize, reset and save or cancel. | The popup cannot change the record during lock acquisition or preview. Layout actions cause no business callbacks or submits. The label, input and validation stay together through replay. Keyboard editing resumes. |
-| Change records, withdraw the configurator or remove a form while work is pending. | Stale results cannot act on the replacement. Queued updates wait for readiness. Each form keeps independent interaction and popup ownership, even with identical local field IDs. |
+| WEB-074 · Let Layer 4 accept the picker's normal interpretation of `2026-1`. Type it and leave the field. | If the picker normalizes the date, the wrapper forwards the same value and events as the original control. Personalization adds no format error or correction. The host chooses entry policy. |
+| WEB-074 · Use a Layer 4 component that rejects the same text before normalization. Refuse entry, then allow it with the error still present. | The host owns the error and any preservation of raw text. Refusal leaves the editor intact. Granting permits a technically safe layout change without validating or committing the record. |
+| Open a detached calendar or filtered list by pointer and keyboard. Request entry, including while it closes. | Layer 4 either refuses, closes the panel before entry or explicitly protects it until safe. An unsupported association cannot silently count as protected. |
+| Repeat without the configurator. Change records and complete a delayed selection for the previous record. | The host handles panel lifetime and discards obsolete business results. The wrapper only forwards editor events. |
 
-[EXP-009](experiments/EXP-009-external-popups.md#verification) also compares the same open popup with the configurator attached and absent. Trigger an ordinary Save and a layout delivery while it is open. At lock acquisition a selection must reach neither the draft nor the displayed value. Recheck with the add-on attached after opening. A failure on the independent path rules out replacing the existing safeguard.
+[EXP-009](experiments/EXP-009-external-popups.md#verification) measured protection inside the configurator. It is historical evidence. The revised contract places detached UI under Layer 4 control.
 
 ### Editor readiness
 
-**WEB-001, WEB-047, WEB-055 through WEB-059, WEB-066 · [EXP-008 audit regressions](experiments/EXP-008-radzen-integration.md#audit-regressions).**
+**WEB-047, WEB-055 through WEB-059, WEB-066 · [Application responsibility](scope-and-architecture.md#editor-readiness).** Compare identical editors under different application policies. Record where a request was refused.
 
 | Action | Expected result |
 |---|---|
-| Select a calendar day immediately before an in-flight Save obtains the browser lock. Delay the callback. | Save cannot reach the application while the change is pending. The draft keeps the selection and an explicit retry saves once. |
-| Delay attachment during Save, entry, departure, incoming layout or Discard. Complete or fail the connection. | Save, entry and departure are blocked. On a clean form, neither the prompt nor the resolver runs. Failure stays visible and protected. An eligible queued layout can apply when the editor settles. Preview and departure require fresh requests. Explicit Discard waits for the replacement before continuing. |
-| Hold the text binding and vendor change event separately. Replace the record while a binding is delayed. | Both callbacks protect the record. Late work cannot release a newer change or forward a stale event. |
+| Delay a binding or lookup. Withhold permission, finish the operation and request entry again. Repeat with a harmless pending callback and permission. | The application can prevent a conflict. The harmless task adds no framework veto. No task completion triggers entry. |
+| Start work before review. Complete it during preview, after exit and after changing records. Include overlapping requests finishing in reverse order. | Layer 4 enforces its wait, cancellation, deferral or stale-result policy. No old result overwrites a newer edit. A mode check only at dispatch cannot pass this case. |
+| Compare `@bind-Value:after` with an application-controlled setter. Deliver a delayed event that the application must reject. | The host protects the assignment itself where necessary. An after-binding callback cannot undo the initial assignment by returning early. |
 | Omit the layout IDs of text and date fields in two forms and click their labels. | Labels focus the correct inputs. DOM IDs are distinct and stable across preview. The fields remain fixed. |
 
 ### Editor integration
@@ -134,30 +146,29 @@ For the [comparison](experiments/EXP-007-interaction-libraries.md#projected-inse
 
 | Action | Expected result |
 |---|---|
-| Place a custom control, label and validation message in `SivasLayoutItem` without a dedicated wrapper. | They resize and move together, respect the business lock and retain their binding after preview. |
-| WEB-070 · Compare a standard wrapper with the underlying control. Inspect the wrapper, its helpers, scripts and interop with the configurator off and on. | The wrapper registers one item and uses shared parameter, binding and event handling. Personalization adds no component-specific script, lifecycle coordination, readiness flags or workflow. The control's own scripts may still load. |
+| Place a custom control, label and validation message in `SivasLayoutItem` without a dedicated wrapper. | They resize and move together, respect preview isolation and retain their binding after preview. |
+| WEB-070 · Compare a standard wrapper with the underlying control. Inspect the wrapper, its helpers, scripts and interop with the configurator off and on. | The wrapper registers one item and forwards parameters, bindings and event tasks directly. Personalization adds no component-specific script, lifecycle coordination, readiness flags or workflow. The control's own scripts may still load. |
 | WEB-071 · Compare the public parameters of the wrapper and underlying component at the tested version. Compile a declaration combining component options, callbacks and layout settings such as `WidthPercent` and `CanMove`. | Names, types, defaults, binding pairs, events and templates are preserved, with any differences accounted for under WEB-073. All settings are directly accessible as typed parameters without a required nested options object or dictionary. |
 | WEB-071 · Compare omitted and explicit parameters on the original control and wrapper. Exercise binding, validation, callbacks and supported templates. Compile a separate example with an incompatible value for a typed layout parameter. | Defaults and explicit settings have the same effect. Each accepted change reaches the model and callback once. The compiler rejects the incompatible value. |
 | WEB-059, WEB-068 · Declare equivalent native Blazor and Radzen wrappers with ordinary `@bind-Value` and an asynchronous `@bind-Value:after`. | Each registers one layout item. Binding and validation work without an outer `SivasLayoutItem`, `RunEditorChangeAsync` or screen-managed readiness flags. |
-| WEB-072 · Pause the callback on each wrapper. Try ordinary Save and Save from the Personalize prompt. Complete the callback and retry. | Neither Save reaches the application during the pause. Preview stays closed. Completion alone performs no Save. An explicit retry saves once. |
+| WEB-072 · Hold an ordinary forwarded task open, then fail it. Inspect native, vendor and arbitrary content paths. | The task and failure reach the normal recipient. No reflection, callback registry, readiness counters or subscriptions are introduced to protect layout operations. |
 | Swap wrappers with the same stable ID and layout constraints. Replay a saved layout with the configurator disabled, then enable it. | The same preferences apply and remain editable under [WEB-067](acceptance-criteria.md#architectural-separation). The native wrapper works without Radzen. |
-| WEB-073 · For each exception, reproduce the limitation with the standard integration. Review the affected version, rationale, adaptation and API differences. Run a focused regression with the adaptation and repeat it on upgrade. | The regression demonstrates the specific failure and its resolution. Vendor handling stays in Layer 3, Layer 2 retains the guard, and the screen needs no workaround. Unexplained deviations or missing regression coverage fail acceptance. A vendor exception cannot introduce [Layer 4 input rules](scope-and-architecture.md#application-input-rules). |
+| WEB-073 · For each exception, reproduce the limitation with the standard integration. Review the affected version, rationale, adaptation and API differences. Run a focused regression with the adaptation and repeat it on upgrade. | The regression demonstrates the specific failure and its resolution. Vendor handling stays in Layer 3. No exception assigns business work or popup protection to the wrapper. Unexplained deviations or missing regression coverage fail acceptance. A vendor exception cannot introduce [Layer 4 input rules](scope-and-architecture.md#application-input-rules). |
 
 ### SivasForm and dirty state
 
-**[WEB-062 through WEB-066](sivas-web-requirements.md#sivasform-and-dirty-state) · [EXP-005 verification](experiments/EXP-005-sivas-form.md#stage-5--verification).** Record the request, business operation counts, current record, input, active layout and number of preview entries. Run the common cases with each workflow. Check actual keyboard focus and browser values alongside the model.
+**[WEB-062 through WEB-066](sivas-web-requirements.md#sivasform-and-dirty-state).** The [EXP-005 cases](experiments/EXP-005-sivas-form.md#stage-5--verification) used built-in decisions. Exercise these scenarios with application-owned choices. Capture business callback counts, validation requests, modifications, browser input, focus, layout notifications and active scope separately. Run the [live policy checks](../../checks/Reference/lifecycle.cjs) separately from the preserved [historical contracts](../../checks/Reference/contracts.cjs).
 
 | Exercise | Pass condition |
 |---|---|
-| WEB-062 · Integrate the order and checklist with `SivasForm`. Inspect the pages and their helpers. | One form declaration with the default add-on supplies the controls and one session per screen. The screen needs no separate configurator setup, nested form, page script or manual session or render coordination. Normal submit, validation and navigation still work. Start with `Initial`. Verify one `OnLayoutChanged` with the accepted JSON on layout Save and none during preview, Cancel or external replay. |
-| WEB-063 · Request entry with changes. Try Keep editing, Discard, a paused Save, validation failure, rejection and confirmed Save. Repeat a decision rapidly. | One prompt appears. Keep editing preserves the draft without a business call. Discard explicitly restores values without submitting. Save runs once and waits for confirmation. Success on a clean record opens the requested layout once. Failure or cancellation allows correction without entering preview. |
-| WEB-064 · Use the checklist’s own dialog. Pause the parent decision, stage a batch, reject it, cancel, then confirm in separate runs. Have the handler return without confirming in another run. | Only the application resolver runs, once per request. No built-in decision prompt or automatic business operation appears. Only a confirmed clean batch can resume the request. Rejection, cancellation and unconfirmed return keep editing available. |
-| WEB-065 · Request preview and departure on a dirty form with no resolution callbacks. Resolve through independent guarded submit, Save or Discard. | The user sees why the request is blocked. Input remains editable and independent business actions work. No prompt, resolver, implicit business operation or continuation runs. A fresh eligible request succeeds. |
-| WEB-066 · Try clean entry and repeat with unblurred text, a partial number, a validation error, a retyped original value or a save in progress. Exercise Personalize, Reset, a preset and a shortcut. | Clean requests enter once without prompting or calling a resolver. No entry path changes the layout while unsafe, even with `IsDirty` reporting false. A partial number blocks business Save until corrected. An explicit business Discard may restore the record. A pending business operation cannot start a second one. |
-| WEB-057, WEB-066 · Repeat dirty preview and departure in all modes with browser-only edits, rejected input and pending change callbacks on a dirty form. | The standard and custom modes offer one decision. Block-only preserves editing with an explanation. A pending change blocks Save and cannot authorize continuation. |
-| WEB-055, WEB-066 · In all modes try preview and both departure entry points on a clean form while attachment is pending or startup has failed. Then settle or recover the editor. | The form explains unavailability on preview and requested departure. The try-departure API refuses. No prompt, resolver, operation or departure callback runs. Readiness alone does not reopen preview or navigate. A fresh safe request succeeds once. |
-| WEB-057, WEB-066 · Confirm while newer edits exist. Deliver duplicate or delayed decisions after Keep editing, reopening the same request, replacing A → B → A or disposing the form. | No stale decision affects a newer request, clears later input, opens preview or invokes navigation. A withdrawn custom resolver receives cancellation while waiting. The current record remains usable. A valid retry succeeds exactly once. |
-| WEB-054, WEB-066 · Deliver two external layouts while edits or a custom decision are pending. Repeat during preview. Save or cancel the layout. | Delivery never starts a resolver or business call. Only the latest eligible update applies once at the safe point. Layout Save and Cancel never submit or discard the record. |
+| WEB-062 · Use the same fields for initial consumption, runtime delivery and live editing. Submit a valid order and then save a layout. | Ordinary submission reaches the application once. Layout Save sends one authorized layout notification and zero business submits. Cancel and delivery send no layout Save notification. No business acknowledgement or navigation API is needed. |
+| WEB-063 · Have the application require clean entry. Try Keep editing, a rejected or slow Save, a successful Save and Discard. | Only the application offers choices and invokes its selected action. Failure leaves editing available. A successful decision can lead to a fresh host request. Layer 2 never resumes a previous request. |
+| WEB-064 · Use a host-owned batch dialog. Replace the record or remove the editor while awaiting a decision. | The host dismisses or retires the obsolete choice. No second dialog or layout continuation appears. Later commands must target the current scope. |
+| WEB-065 · Omit the restriction on a safe screen, then allow entry explicitly with a modified record and validation messages. | No implicit validation, prompt, Save, Discard or modification reset. No guarantee of transferring transient text across remounts. |
+| WEB-065 · Refuse without prompting on a dirty and a clean record. Change permission without issuing a new request. | No preview, delayed business operation or navigation. Repeat via shortcuts, Reset, presets, imports and a custom editor. |
+| WEB-066 · Allow entry with failed preview isolation, obsolete commands or competing layout work. | No mutation from the failed request. Report technical unavailability separately from application refusal. A fresh request can succeed once safe. |
+| WEB-055, WEB-057 · Remove or replace an owner during acquisition, rendering and release. Interrupt a reply and recover. | Retire the obsolete state and commands. Never unlock another form, duplicate a layout Save or start a refused preview. |
+| WEB-054, WEB-066 · Offer newer layouts during preview. Repeat for Save and Cancel. | Competing delivery is refused. Exit presents only the chosen local outcome. A later update requires an explicit host request. |
 
 ### Native and Radzen interchangeability
 
@@ -166,12 +177,12 @@ For the [comparison](experiments/EXP-007-interaction-libraries.md#projected-inse
 | Check | Expected outcome |
 |---|---|
 | Run manual, native, Radzen and mixed declarations with and without the configurator. Inspect the native consumer graph and requests. | Each field registers once. Native hosts require no vendor package, PopupGuard or adapter script. Layout tools are optional. |
-| Change text and date values, hold callbacks and try Save and personalization. Exercise overlapping changes and replace the record. | Pending changes block both Save paths. Completing one change or finishing an old draft cannot release another. Completion never replays Save. |
-| Use layout IDs matching Reset, Discard, Save and a generated escape candidate. Click each available label before and during a dirty prompt. Inspect the preview. | Each label targets its own input. No command fires from a label. Every generated input ID remains unique. |
-| Pause native input, blur, keydown, mouse, paste, pointer, touch, drop and untyped attribute callbacks. Exercise a custom typed payload and a failing callback. | Arguments survive forwarding. Both Save routes stay blocked until completion. A failed task releases readiness and propagates the failure. |
-| Hold input and key events together. Repeat a paused date change on a replacement record. | Releasing the oldest operation leaves the next one pending. An explicit retry succeeds only after the current operation finishes. |
-| Submit empty required Name on the options page, correct it and save. Repeat Save from the entry prompt. | Invalid input does not count as a save. Valid saves clear modification state and allow preview with the saved value. |
-| Attempt a changed value and submit during preview. | Preview prevents business activation. |
+| Change text and date values. Pause callbacks and replace the record. | Binding and event behavior match the underlying control. The application rejects obsolete results without help from the adapter. |
+| Use layout IDs matching Reset, Discard, Save and a generated escape candidate. Click each available label before and during a host prompt. Inspect the preview. | Each label targets its own input. No command fires from a label. Every generated input ID remains unique. |
+| Pause native input, blur, keydown, mouse, paste, pointer, touch, drop and untyped attribute callbacks. Exercise a custom typed payload and failing callback. | Preserve arguments, completion and failures exactly as the underlying component does. No personalization callback tracking. |
+| Overlap input and key events. Repeat a delayed date change on a replacement record. | The host determines which results remain relevant. No completion can replay Save or enter preview. |
+| Submit an empty required Name, then correct it and save. Separately permit preview with the validation error. | Application validation governs submission. A layout change performs no validation or write and never treats the error itself as refusal. |
+| Try pointer, keyboard and submit actions on protected controls during preview. | The direct actions cannot edit the record or submit the form. Test programmatic work separately under Layer 4. |
 | Test explicit and fixed IDs, prefixed forms, disabled and read-only input, validation after relocation, native date options and custom parsing messages. | Labels, field expressions, attributes and errors stay associated. Correcting input updates the model once. Native parsing and application validation remain distinct. |
 | Save a changed layout, pass the exact export to a different implementation and edit a second field. Replay that export on the original. | Both edits round-trip. No vendor data enters the document. Incoming delivery, cancellation and switching cause no local layout writes. |
 
@@ -179,12 +190,12 @@ For the [comparison](experiments/EXP-007-interaction-libraries.md#projected-inse
 
 [EXP-015](experiments/EXP-015-datepicker-delegation.md) · [Application and library boundaries](scope-and-architecture.md#delegating-an-external-panel)
 
+The [EXP-015](experiments/EXP-015-datepicker-delegation.md) fallback was part of the earlier implementation. Run the new checks with and without the optional guard and configurator.
+
 | Check | Expected outcome |
 |---|---|
-| Use the shipped DatePicker with each combination of PopupGuard and Configurator. Trace activation and writes to the actual calendar. | A supported, locked panel has one owner. The active guard intercepts the event. Without the guard the adapter intercepts it. No application callback selects the owner. |
-| Remove the trigger link, open without a button, change the panel role or fail the attachment. | An identifiable but unsupported panel stays local. A failed attachment keeps the input disabled and blocks Save. |
-| Toggle while open, locked or closing and again when idle. Lock one form beside an independently protected form. | Unsafe changes are refused. A successful handoff keeps the editor instance and draft. Later activations are protected by the expected owner. |
-| Repeat business, incoming and live workflow tests. Exercise disabled, read-only, pending, inline, calendar-only, keyboard and lazy rendering. | Values, callbacks, validation, focus, reopening and teardown remain consistent. No vendor code moves into the generic guard. |
+| Compare the wrapped DatePicker with the original. Try inline, lazy, disabled, read-only and keyboard modes. Inspect loaded scripts. | Normal component behavior is preserved. No additional adapter JavaScript, fallback negotiation or editor tracking for personalization. |
+| Remove the trigger link or make the panel unidentifiable. Request entry, delivery and a business operation. | Layer 4 must close the panel, refuse or arrange other protection. A missing guard creates no adapter dependency. |
 
 ### Optional popup guard
 
@@ -192,25 +203,30 @@ For the [comparison](experiments/EXP-007-interaction-libraries.md#projected-inse
 
 | Check | Expected outcome |
 |---|---|
-| Build four hosts with neither library, PopupGuard alone, Configurator alone and both. Inspect dependencies, static assets and requests. | Each add-on loads only in opted-in hosts. The guard package depends only on the Blazor library. Existing consumers require no changes. |
-| Repeat the unified cases with thin date and list editors. Omit the shipment date and search scripts and try both popup types. | The guard protects linked panels in all three workflows without examining input. Only the opted-in application policy decides whether a search or date is unfinished. |
-| Delay startup, fail the import or connection and retry. Try a second or nested owner. | Forms remain unavailable until connected. Retry restores the form, and only one owner can protect it. |
-| Request removal during an open popup, held operation or preview. Toggle each add-on independently at rest. | Unsafe changes are rejected. A safe switch preserves the editor instance and draft. Later locks remain protected after reactivation. |
+| Build hosts with neither library, PopupGuard alone, Configurator alone and both. Inspect dependencies, static assets and requests. | Each add-on loads only in opted-in hosts. The guard depends only on the Blazor library. No adapter is required. |
+| Explicitly protect linked date and list panels through the application. Omit the guard in a host that closes panels first. | Both policies work without editor-specific personalization scripts. Only Layer 4 decides whether search or date input is unfinished. |
+| Delay or fail guard startup. Retry and try a second owner. | A host relying on protection withholds affected actions until confirmed. Retry restores one owner. Unrelated forms remain usable. |
+| Request removal during an open popup, held operation or preview. Toggle either add-on at rest. | The application maintains its protection policy through dismissal or refuses the switch. Later activations have no stale owners. |
 
 ### Unified popup protection
 
 [EXP-013 comparison](experiments/EXP-013-unified-popups.md) · [Editor readiness](scope-and-architecture.md#editor-readiness)
 
+These are opt-in application scenarios. Layer 4 chooses whether to reuse one guard for business work, incoming delivery and live configuration. The default preview guarantee ends at the protected region.
+
 | Check | Expected outcome |
 |---|---|
-| Run standalone and with the standard configurator. Add and remove the configurator while a panel is open, during a business operation and in live preview. | One application guard per form survives the changes. A second owner is refused. No configurator assets appear in the standalone host. |
-| Select a calendar date or list item during acquisition, operation, release and dismissal. Attach a late panel or remove the form. | No stale event reaches a live locked or closing panel. Editors recover, other forms remain independent and teardown releases the guard. |
-| Compare direct delivery with an explicit business boundary. Queue updates while typing, searching, saving, or editing the layout. | Active input, validation and visible selections remain consistent. Direct delivery follows the existing form checks. An opted-in business policy may defer further. Repeated updates cannot leave a permanent lock. |
-| Save or cancel a preview with an incoming layout queued. Resolve a dirty record to enter the configurator. | Tools remain usable. Only explicit layout Save writes the local preview. Business operations and delivery do not write a layout. |
+| Run with and without the configurator. Switch tools while a panel is open and during an application operation. | Protection is independent of the tools. The host controls each change. |
+| Select a calendar date or list item during acquisition, operation, release and dismissal. Attach a late panel or remove a form. | A protected panel cannot mutate the record. Dismissal and teardown leave no stale ownership. Other forms remain usable. |
+| Unlock before an external panel finishes closing. Try a click with `aria-expanded` set to false, omitted and removed on Escape. Then hide the panel or explicitly reopen it. | The visible closing panel remains inert in all three cases. Protection ends on hide or a new explicit expansion. The reopened panel accepts a click. |
+| Compare permissive delivery and a host that defers while typing, searching or saving. | The host chooses the safe point. Generic panel protection makes no input or delivery decision. |
+| Save or cancel a preview with a newer revision held by the host. | Layout tools stay usable. The new revision requires a separate application decision and explicit request. |
 
 ### Business operations with external popups
 
 [EXP-012 comparison](experiments/EXP-012-business-popups.md) · [Editor readiness](scope-and-architecture.md#editor-readiness)
+
+These are Layer 4 integration checks. The host chooses how to protect business actions and may reuse generic protection independently of personalization.
 
 | Check | Expected outcome |
 |---|---|
@@ -221,20 +237,17 @@ For the [comparison](experiments/EXP-007-interaction-libraries.md#projected-inse
 
 ### Incoming layout readiness
 
-[WEB-008 and WEB-060](sivas-web-requirements.md) · [EXP-010 comparison](experiments/EXP-010-layout-readiness.md) · [EXP-011 continuous editing](experiments/EXP-011-continuous-editing.md) · [Optional contract](scope-and-architecture.md#incoming-layout-readiness)
+[WEB-008 and WEB-060](sivas-web-requirements.md) · [EXP-010 comparison](experiments/EXP-010-layout-readiness.md) · [EXP-011 continuous editing](experiments/EXP-011-continuous-editing.md) · [Explicit delivery](scope-and-architecture.md#incoming-layout-readiness)
 
 | Check | Expected outcome |
 |---|---|
-| Try leaving a record through either [departure method](scope-and-architecture.md#form-transition-policy) while a queued layout is vetoed or preview remains active. | Keep the original form mounted. Never invoke the callback on refusal. A fresh eligible request captures the latest accepted layout once. |
-| Replace a clean record without changing the owner or preference scope through `TryRebindRecordAsync`. | Keep a refused revision queued until the next eligible delivery. Refuse replacement during preview or with unsaved edits. |
-| Receive multiple revisions with an external calendar or filterable list open. Change the value, fail validation, correct and save. | Editing and errors are preserved. Save is available independently. Only the latest eligible revision applies once the application reports a safe point. |
-| Save while keeping the application in editing mode. | Save can succeed without releasing the queued layout. Explicit Discard or a later successful transition to Review can make it eligible. |
-| Configure only delivery readiness, with no dirty resolution callbacks. Queue two revisions while editing, request departure, then report readiness. | The dirty draft still blocks departure and delivery. A readiness signal starts no prompt or business operation. Once the draft is safe and the reservation granted, only the newest eligible revision applies. Departure takes a fresh request. |
-| Start editing during browser acquisition and again during presentation or unlock. | The application preserves the reservation through both intervals. A later Edit request succeeds. |
-| Veto the browser lock, retry, replace a record and remove a form during acquisition. | No stale update reaches the replacement while unsafe. Every grant is released exactly once. Other forms remain independent. Retry after an eligible signal or explicit action when a veto exists only in the browser. |
-| Keep the form editable and queue a layout during typing, filtering, validation and a paused Save. | Preserve drafts, errors and callback counts. A successful Save, Discard or navigation can allow delivery without a Review screen. Refused operations leave the layout pending. |
-| Compare automatic and explicit delivery while idle, during an open popup and when interaction resumes during acquisition. | Automatic delivery waits for a clean, inactive form. Explicit delivery requires a fresh action after refusal. Both keep the form protected through release and editable afterward. |
-| Compare elapsed time before and after the last required action. | Report pending observations separately. Elapsed time alone cannot authorize delivery. |
+| Apply a layout with and without the configurator. Compare an integrated form and standalone session. | An accepted request completes after presentation. No preview permission callback, automatic business check, editor registration, prompt or layout Save. |
+| Send revisions 1, 2 and a late 1 to an application that defers while editing. Finish a paused Save. | The host retains the relevant revision for this scope. Completion alone applies nothing. Explicitly delivering 2 applies it once. |
+| Attempt delivery and a structural change during preview. Save or cancel, wait, then issue a fresh request. | Competing requests report refusal. No deferred mutation on exit. Only the fresh request changes the layout. |
+| Leave unsaved data and a validation error. Compare a host that permits delivery with one that waits until editing finishes. | The host decides whether to call. The renderer never infers eligibility. Only the application can promise to preserve transient text. |
+| In a strict application, try editing or starting a business operation during delivery and presentation. Repeat with an open detached popup. | The host covers the entire interval, including any external panel. No preview guard is needed for delivery. |
+| Replace the record or preference scope, navigate away or dispose during presentation. Deliver a late reply. | No obsolete operation changes the replacement, resumes navigation or carries a queued revision into another scope. |
+| Fail presentation and retry recovery. | Report the failure separately from a busy refusal. No duplicate layout publication, business callback or spontaneous delivery. |
 
 ### Personalizer UI
 
@@ -242,10 +255,10 @@ For the [comparison](experiments/EXP-007-interaction-libraries.md#projected-inse
 
 | Case | Expected result |
 |---|---|
-| WEB-060 · Build and run the standalone consumer without the add-on | No add-on assembly or static assets. Initial preferences apply. Normal editing and submission work. Dirty or buffered input defers external delivery without a prompt or layout write. |
-| WEB-060, WEB-062 · Mount two copies of a form with different opt-ins | Only the enabled instance offers editing. Enabling or removing controls preserves the draft and element identity. Remove the editor during a prompt, lock acquisition, business confirmation and preview. No obsolete request enters preview or writes a layout. A confirmed business save stands. The latest waiting layout applies and the record unlocks. |
-| WEB-061 · Drive a minimal replacement through the public contract | Observe the resolved layout and capabilities, request entry, edit, reset, cancel and save. Respect the same business guard, stale action checks and authorized JSON callback. Neither UI uses privileged access. |
-| WEB-062 · Run the opted-in EXP-005 cases | Preserve toolbar, keyboard and pointer selection, panel, resize, reorder, moves, export, replay, dirty workflows and isolation across remounts on both editor paths. |
+| WEB-060 · Cold-start two forms without add-ons. Make the preview script unavailable. | No add-on assembly or assets. No request for preview isolation. Browser IDs and labels are independent. Initial preferences, editing, explicit runtime delivery and submission work on both forms. |
+| WEB-060, WEB-062 · Mount two copies with different opt-ins | Only the enabled instance offers editing. Toggle controls at rest without remounting business fields. Remove the editor during acquisition or preview. Retire obsolete requests and release locks. No delivery starts automatically. |
+| WEB-061 · Drive a minimal replacement through the public contract | Observe the resolved layout and capabilities, request entry, edit, reset, cancel and save. Respect the same layout lock, stale action checks and authorized JSON callback. Neither UI uses privileged access. |
+| WEB-062 · Run the opted-in EXP-005 cases | Preserve toolbar, keyboard and pointer selection, panel, resize, reorder, moves, export, replay, host policies and isolation across remounts on both editor paths. |
 
 ### EXP-006 audit regressions
 
@@ -253,10 +266,10 @@ For the [comparison](experiments/EXP-007-interaction-libraries.md#projected-inse
 |---|---|
 | A late command acts on a later preview | Capture Save, Cancel and Reset during preview A. End A, start B on the same form and issue each old command. B stays active with its own width and no writes. Fresh commands work. |
 | A withdrawal callback saves local changes | Try a synchronous Save from a view subscriber during removal, replacement and disposal. No layout is accepted or published. A different editor can start cleanly. |
-| An incoming layout interrupts application work | Remove the editor with a layout waiting and a managed edit, save or validation veto. The entry layout returns. The newest delivery waits for readiness, then applies without a layout write. |
-| A custom decision outlives the editor | Remove the editor while the application dialog is open. The dialog closes, the draft survives and one fresh decision can complete. |
+| An incoming layout interrupts application work | Remove the editor while Layer 4 holds a newer revision. The entry layout returns. The new revision applies only on a fresh delivery, without a layout write. |
+| A host decision outlives the editor | Remove the editor while the application dialog is open. The host handles its dialog. No expired command or application completion can revive the old preview. |
 | The UI relies on incidental markup | Discover targets by the [DOM contract](scope-and-architecture.md#layout-dom-contract) within one form. Select a field and resize it by keyboard without relying on presentation classes. |
-| Controls mislead or lose focus | Disable Reset while a decision is pending. With two compact editors, keep IDs unique, reach preview actions by Tab, restore focus on both exits and retain rejection feedback when a target disappears. |
+| Controls mislead or lose focus | Disable Reset during conflicting layout work. With two compact editors, keep IDs unique, reach preview actions by Tab, restore focus on both exits and retain rejection feedback when a target disappears. |
 
 ## Deferred scope
 

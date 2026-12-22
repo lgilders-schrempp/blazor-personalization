@@ -2,7 +2,7 @@
 
 **MVP design · 16 December 2026 · [Core verified](experiments/EXP-003-core.md) · [Personalization mode results](experiments/EXP-003-personalization-mode.md)**
 
-A screen declares an editor once. A JSON dataset can resize it, reorder it or move it to another group in the same section. The user finishes business edits before previewing layout changes. A standalone resolver calculates the layout. Blazor renders it. A SIVAS editor built on Radzen uses the same rules as a wrapped native editor.
+A screen declares an editor once. A JSON dataset can resize it, reorder it or move it to another group in the same section. The application finishes active editing before permitting a runtime layout change. It can leave the record unsaved. A standalone resolver calculates the layout. Blazor renders it. A SIVAS editor built on Radzen uses the same rules as a wrapped native editor.
 
 [Requirements](sivas-web-requirements.md) · [Acceptance criteria](acceptance-criteria.md) · [JSON v1](proposals/personalization-v1.md) · [EXP-003 plan](verification-plan.md)
 
@@ -21,7 +21,7 @@ Composition keeps registration and layout behavior in one place. A separate `IPe
 
 ### Example
 
-Illustrative field declarations inside a form. The parent and sibling order in the markup supply the defaults. The example omits the host’s mode controls. An editable form supplies one stable [PersonalizationSession](../../src/Sivas.Personalization.Blazor/PersonalizationSession.cs) initialized with the accepted dataset and the host’s clean-record check.
+Illustrative field declarations inside a form. The parent and sibling order in the markup supply the defaults. This example omits the host’s mode controls. Use one stable [PersonalizationSession](../../src/Sivas.Personalization.Blazor/PersonalizationSession.cs) per screen. See the [form examples](scope-and-architecture.md#form-markup) for the revised integration.
 
 ```razor
 <SivasSection Id="order" LayoutSession="@session" OnResolved="@HandleResolution">
@@ -73,7 +73,7 @@ A permission can be unset, true or false. Any explicit false in its inheritance 
 
 ## Screen ownership
 
-The existing Blazor host owns a single coordinator for each screen instance. The layout hierarchy stays section → group → item. A standalone section passes its `LayoutSession` to an implicit screen. Multiple sections share one session on the outer `SivasScreen`. Keep that session stable for the lifetime of the editable form. Raw `Preferences` can supply a static initial layout or drive a screen outside an `EditForm`. An editable form must use the guarded session for subsequent layout changes.
+The existing Blazor host owns a single coordinator for each screen instance. The layout hierarchy stays section → group → item. A standalone section passes its `LayoutSession` to an implicit screen. Multiple sections share one session on the outer `SivasScreen`. Keep that session stable for the lifetime of the editable form. Raw `Preferences` can supply a static initial layout or drive a screen outside an `EditForm`. For subsequent changes on an editable form, the application chooses a safe time and [explicitly applies the layout](scope-and-architecture.md#incoming-layout-readiness).
 
 - **Collect.** Each section contributes its current declarations and keeps its rendering content local. The coordinator combines changed declarations with the current snapshots of unchanged sections and validates one screen-wide index of explicit IDs. Duplicate IDs in different sections are the same developer error as duplicates in one section. Reject the ambiguous batch before publishing a layout.
 - **Resolve.** Pass the combined declaration and dataset to the pure resolver once. Match each preference against the full index. An unknown or unauthorized ID produces one generic screen diagnostic without revealing whether the field exists. A move to a known group in a different section produces one rejected-move diagnostic for the source item.
@@ -95,6 +95,12 @@ The resolver has no persistent state or dependencies on Blazor or Radzen. The sa
 | `ResolutionResult` | The complete resolved layout and structured diagnostics. Each diagnostic has a code, severity, component ID and property where applicable, and a message. |
 
 Treat duplicate IDs and contradictory declaration bounds as developer errors. Fail explicitly during development. For invalid preferences, preserve usable changes and report rejected requests. Unreadable JSON or an unsupported version yields the default layout with diagnostics. The [compatibility rules](scope-and-architecture.md#preference-compatibility) apply when the application changes.
+
+### Result reuse
+
+`LayoutEditor.Inspect`, `InspectAll` and `Apply` may reuse the original `ResolutionResult` from `LayoutResolver.Resolve` for the same immutable declaration and preference instances. With either input changed, a manually constructed result, a section-only result or a record copy, Core resolves again. This applies to successful edits, no-ops and refusals. An old result cannot restore a revoked target or supply obsolete diagnostics.
+
+The resolver records two private identity tokens on the result. They do not retain the source JSON or declaration. Public data, value equality and JSON v1 stay unchanged. Blazor still retires obsolete editor commands when the view changes.
 
 ## Resolution rules
 
@@ -133,20 +139,20 @@ An independently permitted move releases the resident’s old slot. An incoming 
 |---|---|---|
 | Initial registration or a change to membership, constraints or eligibility | Yes, once per batch | Yes |
 | Different preview, reset, Cancel or safe external update | No | Only if the effective preference input changes |
-| Enter mode, accept an already displayed preview or defer an external update | No | No |
+| Enter mode, accept an already displayed preview or refuse a competing update | No | No |
 | Ordinary input edit with unchanged layout rules | No | No |
 
 Ordinary value and validation updates still render normally. Preserve the [declaration order cache](experiments/EXP-003-blazor.md#declaration-order-cache) when only preferences or values change. Rebuild the declaration when application rules change, including during preview.
 
 ### Editing guarantees
 
-[WEB-009 and WEB-012](sivas-web-requirements.md#personalization-mode) separate business edits from layout preview. The application owns the record, its dirty state, validation, Save and Discard. Under the [integration contract](sivas-web-requirements.md#integration-requirements), Layer 2 combines that business state with browser input checks before acquiring the lock. An unanswered entry request leaves the form in business editing. The last bound value alone cannot establish that the record is clean.
+[WEB-009 and WEB-012](sivas-web-requirements.md#personalization-mode) separate business edits from preview. Under the [current contract](scope-and-architecture.md#form-transition-policy), Layer 4 keeps the application ready throughout layout changes. It owns any pending input, callback policy, business locking and detached panels. Layer 3 preserves the control's ordinary event and binding semantics.
 
-**Layer 2 behavior.** One coordinator per screen holds the accepted preferences and the current preview. At entry, retain the accepted preferences. In preview, disable business interaction and display each selected dataset through the existing resolver. Reset selects empty deviations. Save accepts the preview. Cancel resolves the entry preferences under current restrictions. Exit restores normal interaction according to current application rules. Keep this state out of the v1 document.
+**Layer 2 behavior.** One coordinator per screen holds the accepted preferences and the current preview. At permitted entry, expose active personalization state through release and retain the accepted preferences. In preview, block direct interaction with protected controls and form submission and display each selected dataset through the existing resolver. Reset selects empty deviations. Save accepts the preview. Cancel resolves the entry preferences under current restrictions. Exit restores normal interaction according to current application rules. Keep this state out of the v1 document.
 
-The coordinator defers incoming layouts until both business and browser state allow the update. The [simplification plan](implementation-plan.md#layer-2-simplification-plan) describes the earlier host integration. [Q-014](open-questions.md#personalization-mode) records the provisional external-update policy.
+Layer 4 schedules [incoming updates](scope-and-architecture.md#incoming-layout-readiness) for the current preference scope. Layer 2 refuses competing operations without queuing them. After preview the host decides whether to apply a newer revision explicitly. [Q-014](open-questions.md#personalization-mode) records the historical conflict policy.
 
-A layout move may recreate a disabled editor. No active business input, parsing error, selection or caret needs to be transferred across that move. After exit, bindings, validation, focus traversal and business callbacks must work on the current record. The [prior experiment](experiments/EXP-003-blazor.md#research-baseline) tested stronger guarantees during editing.
+A layout move may recreate a disabled editor. Layer 4 owns any preservation of transient text, parsing errors, selection or caret it requires. The framework cannot commit or discard the record. After exit, bindings, validation, focus traversal and business callbacks must work on the current record. The [prior experiment](experiments/EXP-003-blazor.md#research-baseline) tested stronger guarantees during editing. [EXP-019](experiments/EXP-019-editor-identity.md#closure) retained group-local keys. Named slots preserved instances and geometry but added a second layout mechanism without removing the need for lifecycle safeguards.
 
 ### Temporary hiding
 

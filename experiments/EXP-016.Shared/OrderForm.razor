@@ -1,5 +1,6 @@
+@using MvpFixtures
 <section class="lab" id="@(Prefix + "order")" data-implementation="@_implementation">
-    <SivasForm @ref="_form" @key="_implementation" EditContext="_context" RecordKey="_record" IdPrefix="@Prefix"
+    <DocumentForm @ref="_form" @key="_implementation" EditContext="_context" RecordKey="_record" IdPrefix="@Prefix"
                Configurator="Editor" Initial="_initial" OnLayoutChanged="Capture" NoValidate
                OnSubmit="Save" OnSave="Save" OnDiscard="Discard" IsDirty="Dirty" SaveLabel="Save order">
         <Header>
@@ -67,7 +68,7 @@
                 <button class="primary" type="submit" data-submit>Save order</button>
             </div>
         </ChildContent>
-    </SivasForm>
+    </DocumentForm>
     @if (VendorDate != null)
     {
         <div class="switches" role="group" aria-label="Reopen with different editors">

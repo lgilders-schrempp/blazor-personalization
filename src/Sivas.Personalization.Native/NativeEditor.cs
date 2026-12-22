@@ -25,7 +25,10 @@ public abstract class NativeEditor<TValue> : SivasEditor
     {
         get
         {
-            var attributes = TrackAttributes(AdditionalAttributes);
+            var attributes = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+            if (AdditionalAttributes != null)
+                foreach (var attribute in AdditionalAttributes)
+                    attributes[attribute.Key] = attribute.Value;
             attributes["id"] = ElementId;
             return attributes;
         }

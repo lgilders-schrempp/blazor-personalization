@@ -1,0 +1,46 @@
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.AspNetCore.Components.Web
+@using Sivas.Personalization.Blazor
+@using Sivas.Personalization.Core
+
+@* Identical layout keys on two live forms must produce independent browser IDs. *@
+@for (var index = 0; index < _contexts.Length; index++)
+{
+    int i = index;
+    <section data-form="@i">
+        <SivasForm @ref="_forms[i]" EditContext="_contexts[i]" Initial="_initial"
+                   OnValidSubmit="() => _saved[i] = _records[i].Name">
+            <SivasSection Id="order">
+                <SivasGroup Id="first" Title="First">
+                    <SivasLayoutItem Id="field" CanMove>
+                        <label for="@(_forms[i]?.DomId("name"))">Name</label>
+                        <InputText id="@(_forms[i]?.DomId("name"))" @bind-Value="_records[i].Name" />
+                    </SivasLayoutItem>
+                </SivasGroup>
+                <SivasGroup Id="second" Title="Second"><ChildContent></ChildContent></SivasGroup>
+            </SivasSection>
+            <button type="submit">Save</button>
+        </SivasForm>
+        <button data-apply @onclick="async () => _applied[i] = await _forms[i].TryApplyLayoutAsync(_next)">Apply</button>
+        <output data-applied>@_applied[i]</output>
+        <output data-saved>@_saved[i]</output>
+    </section>
+}
+
+@code {
+    private sealed class Record { public string Name { get; set; } = "Original"; }
+
+    private readonly Record[] _records = [new(), new()];
+    private readonly SivasForm[] _forms = new SivasForm[2];
+    private readonly bool[] _applied = new bool[2];
+    private readonly string?[] _saved = new string?[2];
+    private EditContext[] _contexts = [];
+    private readonly Personalization _initial = PersonalizationJson.Read("""
+        {"version":1,"components":{"field":{"widthPercent":50}}}
+        """);
+    private readonly Personalization _next = PersonalizationJson.Read("""
+        {"version":1,"components":{"field":{"container":"second","widthPercent":75}}}
+        """);
+
+    protected override void OnInitialized() => _contexts = _records.Select(record => new EditContext(record)).ToArray();
+}

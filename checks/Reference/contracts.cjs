@@ -290,7 +290,7 @@ for (const operation of ['watch', 'tryLock', 'confirmed', 'release', 'read', 'co
                         ? invoke(reader.read, args) : reader.read(...args) };
                 }`);
         } else {
-            const file = operation === 'connect' ? 'DateInput.razor.js' : 'SivasPersonalization.razor.js';
+            const file = operation === 'connect' ? 'DateInput.razor.js' : 'documentGuard.js';
             await replaceModule(page, file, firstReply +
                 `export const ${operation} = (...args) => invoke(actual.${operation}, args);`);
         }
@@ -470,7 +470,8 @@ test('prependAndRemount', async page => {
 test('protectedArrival', async page => {
     await page.goto(new URL('/protected-moves', host).href);
     await page.click('#personalize');
-    await page.click('[data-select-item=B]');
+    // A fragment without a label keeps its layout ID as the accessible fallback.
+    await page.getByRole('button', { name: 'Select B', exact: true }).click();
     const group = page.locator('[data-edit=group]');
     assert.equal(await group.inputValue(), 'g');
     assert.equal(await group.locator('option[value=h]').evaluate(option => option.disabled), true);
@@ -487,7 +488,8 @@ test('protectedArrival', async page => {
     });
     await page.locator('.property-panel [role=alert]').waitFor();
     assert.equal(await group.inputValue(), 'g');
-    assert.equal(await page.textContent('[data-effective=group]'), 'g');
+    assert.equal(await page.getAttribute('[data-effective=group]', 'data-group-name'), 'g');
+    await page.locator('[data-effective=group]').filter({ hasText: /^Origin$/ }).waitFor();
     await page.locator('[data-group=g] [data-item=B]').waitFor();
     await group.selectOption('other');
     await page.locator('[data-group=other] [data-item=B]').waitFor();
@@ -524,7 +526,7 @@ test('twoDefaultForms', async page => {
 
 for (const file of ['SivasScreen', 'SivasPersonalization']) {
     test('import-' + file, async page => {
-        await replaceModule(page, file + '.razor.js', 'throw new Error("Cannot evaluate module");');
+        await replaceModule(page, (file === 'SivasPersonalization' ? 'documentGuard.js' : file + '.razor.js'), 'throw new Error("Cannot evaluate module");');
         await page.goto(new URL('/transition-checks', host).href);
         await page.locator('[data-sivas-retry]').waitFor();
         await page.locator('#one [data-sivas-business]:disabled').waitFor({ state: 'attached' });

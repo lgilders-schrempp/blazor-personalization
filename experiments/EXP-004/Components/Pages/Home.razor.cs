@@ -1,3 +1,4 @@
+using MvpFixtures;
 using System.Runtime.CompilerServices;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
@@ -13,7 +14,7 @@ public partial class Home : IDisposable
     private Order _order = new();
     private EditContext _context = default!;
     private SivasScreen? _screen;
-    private SivasPersonalization _owner = default!;
+    private DocumentHost _owner = default!;
     private const string DefaultName = "Default";
     private const string ResizedName = "Resized";
     private int _revision, _deliveries;

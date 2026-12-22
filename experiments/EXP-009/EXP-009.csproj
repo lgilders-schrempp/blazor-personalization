@@ -7,7 +7,7 @@
     </PropertyGroup>
     <ItemGroup>
         <ProjectReference Include="../EXP-009.Configurator/EXP-009.Configurator.csproj" />
-        <ProjectReference Include="../../src/Sivas.Personalization.Radzen/Sivas.Personalization.Radzen.csproj" />
+        <ProjectReference Include="../Mvp01/Sivas.Personalization.Radzen/Sivas.Personalization.Radzen.csproj" />
         <!-- Reuse the same form styling as the baseline. -->
         <Content Include="../EXP-005/wwwroot/app.css" Link="Fixtures/app.css" CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>

@@ -97,13 +97,13 @@ public partial class SivasScreen : IAsyncDisposable
     {
         if (Session != null && Preferences != null)
             throw new InvalidOperationException("Supply either LayoutSession or Preferences on a screen.");
-        // A replacement session would let an editable host bypass the clean-entry guard.
+        // A replacement session would let an editable host bypass the layout guard.
         if (Form != null && Form == _boundForm)
         {
             if (Session != _boundSession)
                 throw new InvalidOperationException("Keep the same LayoutSession for the lifetime of an EditContext.");
             if (Session == null && _applied != null && !Displays(Preferences ?? PreferencesDocument.Empty))
-                throw new InvalidOperationException("Use a guarded LayoutSession to change preferences in an EditForm.");
+                throw new InvalidOperationException("Use a LayoutSession to change preferences in an EditForm.");
         }
         if (Owner != null)
             Owner.Screen = this;
@@ -114,7 +114,10 @@ public partial class SivasScreen : IAsyncDisposable
             _view = view;
         }
         _boundForm = Form;
+        if (_boundSession != Session && _boundSession?.Screen == this)
+            _boundSession.Screen = null;
         _boundSession = Session;
+        if (_boundSession != null) _boundSession.Screen = this;
         _registry.Begin();
     }
 
@@ -124,6 +127,13 @@ public partial class SivasScreen : IAsyncDisposable
     {
         while (!_disposed && _presentedRevision != _registry.Revision)
             await (_presentation ??= new(TaskCreationOptions.RunContinuationsAsynchronously)).Task;
+    }
+
+    // Invalidate before waiting so a completed previous pass cannot satisfy a new request.
+    internal Task PresentLayoutAsync()
+    {
+        _registry.Invalidate();
+        return WaitForPresentationAsync();
     }
 
     private void Refresh()
@@ -148,6 +158,8 @@ public partial class SivasScreen : IAsyncDisposable
         _standalone?.Dispose();
         if (Owner?.Screen == this)
             Owner.Screen = null;
+        if (_boundSession?.Screen == this)
+            _boundSession.Screen = null;
         _view?.Detach(this);
         _presentation?.TrySetResult();
         _notifications.Clear();

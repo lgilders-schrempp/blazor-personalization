@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+    <Import Project="../Historical.props" />
+    <ItemGroup>
+        <ProjectReference Include="../Sivas.Personalization.Blazor/Sivas.Personalization.Blazor.csproj" />
+        <PackageReference Include="Radzen.Blazor" Version="13.6.1" />
+    </ItemGroup>
+</Project>

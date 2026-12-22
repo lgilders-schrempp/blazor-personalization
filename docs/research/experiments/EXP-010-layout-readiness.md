@@ -20,7 +20,7 @@ The [host](../../../experiments/EXP-010/EXP-010.csproj) references the Blazor fr
 ### Ownership
 
 - **Layer 4** defines a safe point. In [ShipmentForm](../../../experiments/EXP-010/Components/ShipmentForm.razor.cs), Review replaces the editable controls. The application waits for that view to be presented before signalling readiness. A dirty flag alone cannot distinguish a clean but open editor from this state. Application code decides when to save, validate or discard.
-- **Layer 2** keeps one latest-revision queue in [PersonalizationSession](../../../src/Sivas.Personalization.Blazor/PersonalizationSession.cs). The [form owner](../../../src/Sivas.Personalization.Blazor/SivasPersonalization.Delivery.cs) checks ordinary readiness, obtains the application reservation, then asks the existing browser guard to lock. Save confirmation and preview exit cannot bypass a required reservation. A revision arriving during acquisition replaces the queued one. A revision arriving during release gets another opportunity after unlock.
+- **Layer 2** keeps one latest-revision queue in [PersonalizationSession](../../../src/Sivas.Personalization.Blazor/PersonalizationSession.cs). The [form owner](../../../experiments/Mvp01/DocumentHost.Delivery.cs) checks ordinary readiness, obtains the application reservation, then asks the existing browser guard to lock. Save confirmation and preview exit cannot bypass a required reservation. A revision arriving during acquisition replaces the queued one. A revision arriving during release gets another opportunity after unlock.
 - **Layer 3** continues to forward bindings and track their actual callbacks. Neither trial component knows the delivery policy. Core, preference JSON, the optional configurator and both reusable Radzen wrappers are unchanged.
 
 ### Integration effort
@@ -36,7 +36,7 @@ A screen opts in through one parameter on the existing form. A policy can be sha
 </SivasForm>
 ```
 
-[ILayoutReadiness](../../../src/Sivas.Personalization.Blazor/ILayoutReadiness.cs) has two members. `TryReserve()` returns null to defer or an `IDisposable` to hold the safe point. The `Ready` event asks the owner to retry. It never forces acceptance. See the [contract and lifecycle](../scope-and-architecture.md#incoming-layout-readiness).
+[ILayoutReadiness](../../../experiments/Mvp01/Sivas.Personalization.Blazor/ILayoutReadiness.cs) has two members. `TryReserve()` returns null to defer or an `IDisposable` to hold the safe point. The `Ready` event asks the owner to retry. It never forces acceptance. See the [contract and lifecycle](../scope-and-architecture.md#incoming-layout-readiness).
 
 The [source check](../../../checks/EXP-010/dependencies.cjs) counts nonblank lines including comments. A used 8 lines for the existing readiness hold. B used 48 lines in the application policy, including comparison counters and the one-time-check variant. The framework contract and delivery helper used 11 and 62 lines respectively, plus wiring in the form, owner and session. These counts exclude screen workflow, fixtures and tests. The main integration cost is identifying a safe state and enforcing it at **every** route back into editing.
 

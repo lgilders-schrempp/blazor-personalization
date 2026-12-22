@@ -108,7 +108,10 @@ internal sealed class ConfiguratorState
                 decimal start = field.Width ?? automaticStart;
                 decimal minimum = field.Minimum == 0 ? Math.Min(1, field.Maximum) : field.Minimum;
                 decimal value = Math.Clamp(start + delta, minimum, field.Maximum);
-                if (delta == 0 || value == field.Width)
+                // Opposite keys can cancel before submission. A current, unchanged
+                // batch completes successfully without publishing a layout.
+                if (delta == 0) return true;
+                if (value == field.Width)
                     return false;
                 edit = new LayoutEdit.Width(value);
             }

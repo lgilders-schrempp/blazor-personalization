@@ -1,3 +1,4 @@
+@using MvpFixtures
 @page "/contract-checks"
 @rendermode @(new InteractiveServerRenderMode(prerender: false))
 
@@ -17,7 +18,7 @@
 <button id="toggle" @onclick="() => _show = !_show">Toggle visibility</button>
 <button id="sync" @onclick="() => _sync++">Synchronize</button>
 <output id="roundtrip">@_sync</output>
-<SivasForm @ref="_form" RecordKey="1" EditContext="_context" OnSave="StandardSave" OnDiscard="StandardDiscard"
+<DocumentForm @ref="_form" RecordKey="1" EditContext="_context" OnSave="StandardSave" OnDiscard="StandardDiscard"
            OnResolveDirty="Resolver" OnSubmit="Save"
            OnLayoutChanged="json => _writes++" Configurator="SivasConfigurator.Default">
     <SivasSection Id="main">
@@ -38,7 +39,7 @@
         </SivasGroup>
     </SivasSection>
     <button id="submit" type="submit">Save record</button>
-</SivasForm>
+</DocumentForm>
 
 <SivasSection Id="flat" CanResize="false" CanReorder="false" CanMove="false" Preferences="Layout">
     <SivasGroup Id="outer">
@@ -55,7 +56,7 @@
 
 @code {
     [SupplyParameterFromQuery] public string? Workflow { get; set; }
-    private SivasForm _form = default!;
+    private DocumentForm _form = default!;
     private int _decisions, _discards, _departures;
     private string? _outcome;
     private EventCallback<RecordOperation> StandardSave => Workflow == null

@@ -1,3 +1,4 @@
+using MvpFixtures;
 using Microsoft.AspNetCore.Components.Forms;
 using Sivas.Personalization.Blazor;
 using Sivas.Personalization.Core;
@@ -7,7 +8,7 @@ namespace Experiment.Components.Pages;
 public partial class Checklist : IAsyncDisposable
 {
     private const string RecordId = "RC-1042";
-    private SivasPersonalization _owner = default!;
+    private DocumentHost _owner = default!;
 
     // A complete incoming layout for the deferred-update check.
     private int _delivery;

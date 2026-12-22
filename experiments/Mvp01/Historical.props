@@ -1,0 +1,35 @@
+<Project>
+    <!-- Experiments retain the old lifecycle. Share unaffected production sources. -->
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <IsPackable>false</IsPackable>
+        <SharedSource>../../../src/$(MSBuildProjectName)</SharedSource>
+    </PropertyGroup>
+    <ItemGroup>
+        <FrameworkReference Include="Microsoft.AspNetCore.App" />
+        <Compile Include="$(SharedSource)/*.cs" Exclude="$(SharedSource)/SivasInputDate.razor.cs;@(Compile->'$(SharedSource)/%(Filename)%(Extension)')" Link="%(Filename)%(Extension)" />
+        <Content Include="$(SharedSource)/*.razor" Exclude="@(Content->'$(SharedSource)/%(Filename)%(Extension)')" Link="%(Filename)%(Extension)" />
+        <Content Include="$(SharedSource)/*.razor.js" Condition="'$(MSBuildProjectName)' == 'Sivas.Personalization.Configurator'" Link="SelectionLayer.razor.js" />
+        <None Include="$(SharedSource)/*.razor.css" Exclude="$(SharedSource)/SivasDatePicker.razor.css;@(None->'$(SharedSource)/%(Filename)%(Extension)')" Link="%(Filename)%(Extension)" />
+        <Content Include="$(SharedSource)/wwwroot/**/*" Link="wwwroot/%(RecursiveDir)%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+    <!-- Match the linked module to its component during static asset resolution only. -->
+    <Target Name="MatchLinkedComponents" BeforeTargets="ResolveJSModuleStaticWebAssets" Condition="'$(MSBuildProjectName)' == 'Sivas.Personalization.Configurator'">
+        <ItemGroup>
+            <RazorComponent Include="SelectionLayer.razor" />
+        </ItemGroup>
+    </Target>
+    <Target Name="RemoveModuleAlias" AfterTargets="ResolveJSModuleStaticWebAssets" Condition="'$(MSBuildProjectName)' == 'Sivas.Personalization.Configurator'">
+        <ItemGroup>
+            <RazorComponent Remove="SelectionLayer.razor" />
+            <StaticWebAsset Update="@(StaticWebAsset)" Condition="'%(Filename)%(Extension)' == 'SelectionLayer.razor.js'">
+                <ContentRoot>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/$(SharedSource)/'))</ContentRoot>
+            </StaticWebAsset>
+            <StaticWebAsset Update="@(StaticWebAsset)" Condition="'%(Filename)%(Extension)' == 'groups.css'">
+                <ContentRoot>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/$(SharedSource)/wwwroot/'))</ContentRoot>
+            </StaticWebAsset>
+        </ItemGroup>
+    </Target>
+</Project>

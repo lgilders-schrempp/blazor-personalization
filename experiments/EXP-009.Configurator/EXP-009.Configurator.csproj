@@ -7,6 +7,6 @@
     </PropertyGroup>
     <ItemGroup>
         <FrameworkReference Include="Microsoft.AspNetCore.App" />
-        <ProjectReference Include="../../src/Sivas.Personalization.Configurator/Sivas.Personalization.Configurator.csproj" />
+        <ProjectReference Include="../Mvp01/Sivas.Personalization.Configurator/Sivas.Personalization.Configurator.csproj" />
     </ItemGroup>
 </Project>

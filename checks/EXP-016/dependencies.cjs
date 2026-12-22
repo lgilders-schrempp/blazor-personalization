@@ -21,7 +21,7 @@ assert.deepEqual(sources(library).filter(p => /\.(m?js|ts)$/.test(p)), []);
 for (const project of [core, blazor, tools, radzen, 'Sivas.Personalization.PopupGuard'])
     assert.doesNotMatch(code(path.join(repo, 'src', project)), /Sivas\.Personalization\.Native|SivasInputText|SivasInputDate/);
 for (const file of ['SivasInputText.razor', 'SivasInputDate.razor']) {
-    const source = read(path.join(library, file));
+    const source = read(path.join(repo, 'experiments/Mvp01', name, file));
     assert.equal(source.match(/<SivasLayoutItem Reservation="Reservation">/g)?.length, 1);
     assert.match(source, /ValueChanged="Track\(ValueChanged\)"/);
     assert.match(source, /ValueExpression="ValueExpression"/);

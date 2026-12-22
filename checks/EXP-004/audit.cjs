@@ -73,7 +73,7 @@ async function appliedOnce(page, scope) {
 
 async function duringStartup({ page, click, field, wait }) {
     await field('personalize').waitFor();
-    const guard = url => url.pathname.endsWith('/SivasPersonalization.razor.js');
+    const guard = url => url.pathname.endsWith('/documentGuard.js');
     let resume;
     const held = new Promise(resolve => { resume = resolve; });
     await page.route(guard, async route => {

@@ -4,7 +4,7 @@
 @using Sivas.Personalization.Core
 @using Sivas.Personalization.Configurator
 
-<SivasForm @ref="_form" RecordKey="1" EditContext="_context" IdPrefix="first-"
+<SivasForm @ref="_form" EditContext="_context" IdPrefix="first-"
            Configurator="SivasConfigurator.Default" OnLayoutChanged="json => _json = json">
     <ChildContent>
         <SivasSection Id="order">
@@ -31,9 +31,8 @@
     private DateTime? _date = new(2026, 12, 21);
     private string _import = "";
     private string? _json;
-    private int _revision;
 
     protected override void OnInitialized() => _context = new(this);
 
-    private Task Import() => _form.ReceiveAsync(PersonalizationJson.Read(_import), ++_revision);
+    private Task Import() => _form.TryApplyLayoutAsync(PersonalizationJson.Read(_import));
 }

@@ -210,10 +210,10 @@ for (const [policy, mode] of Object.entries(policies)) {
 // Instrument only the browser test. A synchronous event after tryLock
 // beats both the managed callback and MutationObserver delivery.
 async function instrument(page, f) {
-    await page.route(url => url.pathname.endsWith('/SivasPersonalization.razor.js') && !url.search, route =>
+    await page.route(url => url.pathname.endsWith('/documentGuard.js') && !url.search, route =>
         route.fulfill({ contentType: 'text/javascript', body: `
-            export * from './SivasPersonalization.razor.js?original';
-            import { tryLock as original, release as unlock } from './SivasPersonalization.razor.js?original';
+            export * from './documentGuard.js?original';
+            import { tryLock as original, release as unlock } from './documentGuard.js?original';
             function select(step) {
                 if (window.step !== step) return;
                 window.step = null;

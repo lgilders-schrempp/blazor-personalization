@@ -6,7 +6,7 @@
     <section class="property-panel" data-field="@field.Id" aria-label="Field properties" @key="field.Id">
         <fieldset disabled="@State.Interacting">
             <header>
-                <h2>@field.Id</h2>
+                <h2 data-field-name>@field.Id</h2>
                 <span>Field properties</span>
                 <button type="button" data-reset="field" disabled="@(field.Requested == new ComponentPreference())"
                         @onclick="() => ApplyAsync(field, version, new LayoutEdit.Reset())">Reset field</button>
@@ -66,12 +66,13 @@
                     <button type="button" data-reset="group" aria-label="Reset group"
                             disabled="@(field.Requested.Container == null)"
                             @onclick="() => ApplyAsync(field, version, new LayoutEdit.Move(null))">Reset</button>
-                    <small>Default <strong data-default="group">@(field.DefaultGroup ?? "Unnamed")</strong>
-                        · Current <strong data-effective="group">@(field.Group ?? "Unnamed")</strong></small>
+                    <small>Default <strong data-default="group" data-group-name="@field.DefaultGroup">@(field.DefaultGroup ?? "Unnamed")</strong>
+                        · Current <strong data-effective="group" data-group-name="@field.Group">@(field.Group ?? "Unnamed")</strong></small>
                     <small data-reason="group">@field.MoveError</small>
+                    <small>Moves stay within this section.</small>
                     @foreach (var target in field.Destinations.Where(d => d.Error != null && d.Group != field.Group))
                     {
-                        <small data-restricted-group="@target.Group">@(target.Group ?? "Original group") · @target.Error</small>
+                        <small data-restricted-group="@target.Group"><span data-group-name="@target.Group">@(target.Group ?? "Original group")</span> · @target.Error</small>
                     }
                 </div>
             </div>

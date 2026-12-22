@@ -1,3 +1,4 @@
+using MvpFixtures;
 using Microsoft.AspNetCore.Components.Forms;
 using Sivas.Personalization.Blazor;
 
@@ -10,7 +11,7 @@ public partial class DecisionChecks : IAsyncDisposable
         ["A"] = new() { Reference = "Dock 3", Units = 12 },
         ["B"] = new() { Reference = "Dock 7", Units = 24 }
     };
-    private SivasPersonalization _owner = default!;
+    private DocumentHost _owner = default!;
     private EditContext _context = default!;
     private OrderDraft _order = default!;
     private string _record = "A";

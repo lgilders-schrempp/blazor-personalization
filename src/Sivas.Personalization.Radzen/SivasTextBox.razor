@@ -5,8 +5,7 @@
     {
         <label for="@ElementId">@Label</label>
     }
-    <RadzenTextBox @attributes="Forwarded" Attributes="InputAttributes"
-                   ValueChanged="Track(ValueChanged)" Change="Track(Change)" />
+    <RadzenTextBox @attributes="Forwarded" Attributes="InputAttributes" />
     @if (Visible && ValueExpression != null)
     {
         <ValidationMessage For="ValueExpression" />
@@ -16,6 +15,6 @@
 @code {
     private string ElementId => Attributes?.GetValueOrDefault("id")?.ToString() ?? Name ?? InputId;
     private IReadOnlyDictionary<string, object> InputAttributes =>
-        TrackedAttributes == null ? new Dictionary<string, object> { ["id"] = ElementId } :
-        new Dictionary<string, object>(TrackedAttributes) { ["id"] = ElementId };
+        Attributes == null ? new Dictionary<string, object> { ["id"] = ElementId } :
+        new Dictionary<string, object>(Attributes) { ["id"] = ElementId };
 }

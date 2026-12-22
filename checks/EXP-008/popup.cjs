@@ -269,10 +269,10 @@ async function acquisition(ctx) {
     const { page, open, call, day, popup, field, click } = ctx;
     // Pause the return trip after the browser locks the form. The server has
     // not rendered the disabled fieldset or the configurator yet.
-    await page.route(url => url.pathname.endsWith('/SivasPersonalization.razor.js') && !url.search, route =>
+    await page.route(url => url.pathname.endsWith('/documentGuard.js') && !url.search, route =>
         route.fulfill({ contentType: 'text/javascript', body: `
-            export * from './SivasPersonalization.razor.js?original';
-            import { tryLock as original } from './SivasPersonalization.razor.js?original';
+            export * from './documentGuard.js?original';
+            import { tryLock as original } from './documentGuard.js?original';
             export async function tryLock(...args) {
                 const locked = original(...args);
                 if (locked && window.holdLock) {

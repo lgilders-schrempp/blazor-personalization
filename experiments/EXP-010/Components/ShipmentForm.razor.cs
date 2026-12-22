@@ -1,3 +1,4 @@
+using MvpFixtures;
 using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
@@ -21,7 +22,7 @@ public partial class ShipmentForm : IDisposable
         public override string ToString() => $"{Date:yyyy-MM-dd} · {Carrier}";
     }
 
-    private SivasForm _form = default!;
+    private DocumentForm _form = default!;
     private ReviewReadiness _gate = default!;
     private EditContext _context = default!;
     private Shipment _draft = new(), _saved = new();

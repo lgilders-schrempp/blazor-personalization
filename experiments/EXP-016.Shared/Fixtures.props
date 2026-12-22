@@ -1,7 +1,7 @@
 <Project>
     <!-- These four consumers share the application. Only the composition roots vary. -->
     <ItemGroup>
-        <ProjectReference Include="../../src/Sivas.Personalization.Native/Sivas.Personalization.Native.csproj" />
+        <ProjectReference Include="../Mvp01/Sivas.Personalization.Native/Sivas.Personalization.Native.csproj" />
         <Compile Include="../EXP-016.Shared/Program.cs" Link="Program.cs" />
         <Compile Include="../EXP-016.Shared/OrderForm.razor.cs" Link="Components/OrderForm.razor.cs" />
         <RazorComponent Include="../EXP-016.Shared/OrderForm.razor" Link="Components/OrderForm.razor" />

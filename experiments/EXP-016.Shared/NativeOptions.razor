@@ -1,7 +1,8 @@
+@using MvpFixtures
 @implements IDisposable
 
 @* Exercise native options independently of the shipment business rules. *@
-<SivasForm RecordKey="@Prefix" EditContext="_context" IdPrefix="@Prefix" Configurator="Editor" NoValidate OnSubmit="Save" OnSave="Save" OnDiscard="Discard">
+<DocumentForm RecordKey="@Prefix" EditContext="_context" IdPrefix="@Prefix" Configurator="Editor" NoValidate OnSubmit="Save" OnSave="Save" OnDiscard="Discard">
     <Header><h1>Native input options</h1></Header>
     <ChildContent>
         <DataAnnotationsValidator />
@@ -34,7 +35,7 @@
         </SivasSection>
         <button type="submit" class="primary" data-submit>Save options</button>
     </ChildContent>
-</SivasForm>
+</DocumentForm>
 <div class="results">
     <span>Day <output data-day>@(_value.Day?.ToString("yyyy-MM-dd"))</output></span>
     <span>Time <output data-time>@(_value.Time?.ToString("HH:mm"))</output></span>
